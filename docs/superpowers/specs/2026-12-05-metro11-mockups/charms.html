@@ -1,0 +1,100 @@
+<h2>Charms panes over a Windows 11 app (Windows 8.1 faithful)</h2>
+<p class="subtitle">Left: Settings charm. Right: Search charm. Behind both: a maximized Windows 11 app. Labels in <span style="color:#3fb950">green</span> = we draw it; <span style="color:#d29922">amber</span> = opens Windows 11's own panel (option C in the terminal).</p>
+
+<style>
+.scr{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;container-type:inline-size;color:#fff;text-align:left;font-family:"Segoe UI",system-ui,sans-serif;line-height:1.2;background:#fff}
+.scr *{box-sizing:border-box}
+.app{position:absolute;inset:0;background:#fff}
+.app .bar{height:4.2cqw;background:#e9e9ee;display:flex;align-items:flex-end;padding-left:1cqw;gap:.6cqw}
+.app .tab{background:#fff;color:#222;font-size:1.2cqw;padding:.7cqw 1.4cqw;border-radius:.6cqw .6cqw 0 0;width:16cqw}
+.app .tab.off{background:transparent;color:#666}
+.app .ctl{margin-left:auto;display:flex;gap:2.4cqw;color:#333;font-size:1.3cqw;padding:0 1.6cqw 1.2cqw 0}
+.app .addr{height:3.4cqw;background:#fff;border-bottom:1px solid #ddd;display:flex;align-items:center;padding:0 1.5cqw}
+.app .addr div{height:2.2cqw;width:55cqw;background:#f1f1f4;border-radius:1.1cqw}
+.app .pg{position:absolute;left:6cqw;top:11cqw;right:30cqw}
+.app .pg i{display:block;background:#ececf0;margin-bottom:1.4cqw;border-radius:.4cqw}
+.pane{position:absolute;right:0;top:0;bottom:0;width:27cqw;background:#1d1d1d;padding:3.2cqw 2.4cqw;display:flex;flex-direction:column}
+.pane h4{font-size:3.2cqw;font-weight:300;margin:0}
+.pane .ctx{font-size:1.35cqw;opacity:.75;margin:.4cqw 0 2.4cqw}
+.pane .item{font-size:1.6cqw;font-weight:400;margin-bottom:1.6cqw}
+.own{color:#3fb950}
+.os{color:#d29922}
+.qb{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:.6cqw}
+.q{background:#2e2e2e;aspect-ratio:1/0.82;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6cqw;font-size:1.05cqw}
+.q svg{width:2.6cqw;height:2.6cqw}
+.q .v{font-size:1.05cqw}
+.link{margin-top:1.6cqw;font-size:1.4cqw}
+.scope{font-size:1.4cqw;opacity:.85;margin:.6cqw 0 1.4cqw}
+.box{background:#fff;color:#222;height:3.2cqw;display:flex;align-items:center;justify-content:space-between;padding:0 .9cqw;font-size:1.5cqw;margin-bottom:2cqw}
+.r{display:flex;align-items:center;gap:1.1cqw;margin-bottom:1.4cqw;font-size:1.35cqw}
+.r span{flex:none;width:3cqw;height:3cqw;display:flex;align-items:center;justify-content:center;font-size:1.5cqw;background:var(--ic)}
+.r small{display:block;font-size:1.05cqw;opacity:.65}
+.grp-h{font-size:1.15cqw;opacity:.6;text-transform:uppercase;letter-spacing:.1cqw;margin:.6cqw 0 1cqw}
+.notes{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.5rem 1.5rem;font-size:.85rem;color:var(--text-secondary)}
+.notes b{color:var(--text-primary)}
+</style>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Settings charm</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr">
+        <div class="app">
+          <div class="bar"><div class="tab">News — Microsoft Edge</div><div class="tab off">Mail</div><div class="ctl"><span>–</span><span>▢</span><span>✕</span></div></div>
+          <div class="addr"><div></div></div>
+          <div class="pg"><i style="height:4cqw;width:60%"></i><i style="height:18cqw"></i><i style="height:1.6cqw"></i><i style="height:1.6cqw;width:85%"></i><i style="height:1.6cqw;width:70%"></i></div>
+        </div>
+        <div class="pane">
+          <h4>Settings</h4>
+          <div class="ctx">Windows 8 mode</div>
+          <div class="item own">Personalize</div>
+          <div class="item own">Exit Windows 8 mode</div>
+          <div class="item own">About</div>
+          <div class="qb">
+            <div class="q os"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.6" fill="currentColor"/></svg><span class="v">HomeNet</span></div>
+            <div class="q own"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="v">62</span></div>
+            <div class="q own"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="v">Screen</span></div>
+            <div class="q os"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-4 3.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="v">Notifications</span></div>
+            <div class="q own"><svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="v">Power</span></div>
+            <div class="q os"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="v">ENG</span></div>
+          </div>
+          <div class="link os">Change PC settings</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mockup">
+    <div class="mockup-header">Search charm</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr">
+        <div class="app">
+          <div class="bar"><div class="tab">News — Microsoft Edge</div><div class="tab off">Mail</div><div class="ctl"><span>–</span><span>▢</span><span>✕</span></div></div>
+          <div class="addr"><div></div></div>
+          <div class="pg"><i style="height:4cqw;width:60%"></i><i style="height:18cqw"></i><i style="height:1.6cqw"></i><i style="height:1.6cqw;width:85%"></i><i style="height:1.6cqw;width:70%"></i></div>
+        </div>
+        <div class="pane">
+          <h4>Search</h4>
+          <div class="scope">Everywhere ⌄</div>
+          <div class="box">blue<span>⌕</span></div>
+          <div class="grp-h">Apps</div>
+          <div class="r"><span style="--ic:#0063b1">ᛒ</span><div>Bluetooth File Transfer<small>App</small></div></div>
+          <div class="grp-h">Settings</div>
+          <div class="r"><span style="--ic:#555">⚙︎</span><div>Bluetooth &amp; devices<small>Settings</small></div></div>
+          <div class="r"><span style="--ic:#555">⚙︎</span><div>Night light (blue light)<small>Settings</small></div></div>
+          <div class="grp-h">Files</div>
+          <div class="r"><span style="--ic:#00a3a3">◩</span><div>Blue Sky.jpg<small>Pictures</small></div></div>
+          <div class="r"><span style="--ic:#2b579a">W</span><div>blueprint-v2.docx<small>Documents</small></div></div>
+          <div class="r" style="margin-top:auto"><span style="--ic:#1f6fd6">e</span><div>Search the web for “blue”<small>Default browser</small></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div><b>Bars:</b> right-edge swipe / Win+C shows the black charms bar + clock (previous screen). Tap a charm to open its pane.</div>
+  <div><b>Settings pane, ours:</b> Personalize (Start colours), Exit Windows 8 mode, volume + brightness sliders, power menu.</div>
+  <div><b>Settings pane, Windows' own:</b> Wi-Fi list, Notification Center, input language, full Settings app.</div>
+  <div><b>Search pane:</b> apps (our list) + Windows settings pages + files (Windows Search index) + web search in your default browser.</div>
+</div>

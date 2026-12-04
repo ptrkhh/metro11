@@ -1,0 +1,159 @@
+<h2>Start screen + All Apps (Windows 8.1 faithful)</h2>
+<p class="subtitle">Left: Start. Right: All Apps (swipe up on Start, or tap the arrow). Placeholder glyphs; real icons come from your installed apps. Details in the terminal.</p>
+
+<style>
+.scr{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;container-type:inline-size;color:#fff;text-align:left;font-family:"Segoe UI",system-ui,sans-serif;line-height:1.15;background:#3a1567}
+.scr *{box-sizing:border-box}
+.scr .hdr{position:absolute;left:5cqw;top:3cqw;font-size:4.6cqw;font-weight:300}
+.scr .hdr small{font-size:1.7cqw;margin-left:1.2cqw;opacity:.85}
+.scr .top{position:absolute;right:3cqw;top:3.4cqw;display:flex;align-items:center;gap:1.6cqw;font-size:1.8cqw;font-weight:300}
+.scr .top i{display:block;width:3.4cqw;height:3.4cqw;background:linear-gradient(135deg,#9a9a9a,#5a5a5a)}
+.scr .top svg{width:2.2cqw;height:2.2cqw}
+.scr .gname{position:absolute;top:9.6cqw;font-size:1.5cqw;font-weight:300;opacity:.9}
+.scr .grp{position:absolute;top:12.5cqw;display:grid;grid-template-columns:repeat(var(--c),4cqw);grid-auto-rows:4cqw;gap:.5cqw;grid-auto-flow:row dense}
+.scr .t{position:relative;display:flex;align-items:center;justify-content:center;font-size:2.2cqw;overflow:hidden;background:var(--ic)}
+.scr .t b{position:absolute;left:.55cqw;bottom:.35cqw;font-size:.95cqw;font-weight:400;white-space:nowrap}
+.scr .m{grid-column:span 2;grid-row:span 2}
+.scr .w{grid-column:span 4;grid-row:span 2}
+.scr .s{font-size:1.5cqw}
+.scr .s b{display:none}
+.scr .arrow{position:absolute;left:5cqw;bottom:3.2cqw;width:3.6cqw;height:3.6cqw;border:.25cqw solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2cqw}
+.scr .hint{position:absolute;left:10cqw;bottom:3.9cqw;font-size:1.3cqw;opacity:.75}
+.scr.apps{background:#2a0f50}
+.scr .search{position:absolute;right:3cqw;top:4cqw;width:22cqw;height:3.2cqw;background:#fff;color:#666;font-size:1.4cqw;display:flex;align-items:center;justify-content:space-between;padding:0 .9cqw}
+.scr .cols{position:absolute;left:5cqw;top:12cqw;display:flex;gap:3cqw}
+.scr .col{display:flex;flex-direction:column;gap:.75cqw;width:16.5cqw}
+.scr .L{font-size:2.6cqw;font-weight:300;height:3.2cqw;line-height:3.2cqw}
+.scr .a{display:flex;align-items:center;gap:1cqw;font-size:1.45cqw;height:3.2cqw;white-space:nowrap}
+.scr .a span{flex:none;width:3.2cqw;height:3.2cqw;background:var(--ic);display:flex;align-items:center;justify-content:center;font-size:1.5cqw}
+.legend{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.5rem 1.5rem;font-size:.85rem;color:var(--text-secondary)}
+.legend b{color:var(--text-primary);font-weight:600}
+</style>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Start</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr">
+        <div class="hdr">Start</div>
+        <div class="top">User<i></i>
+          <svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="gname" style="left:5cqw">Everyday</div>
+        <div class="grp" style="--c:6;left:5cqw">
+          <div class="t w" style="--ic:#1f6fd6"><span>e</span><b>Microsoft Edge</b></div>
+          <div class="t m" style="--ic:#0a5bc4"><span>✉︎</span><b>Outlook</b></div>
+          <div class="t w" style="--ic:#1b98e0"><span>☀︎</span><b>Weather</b></div>
+          <div class="t m" style="--ic:#8c0095"><span>▦</span><b>Calendar</b></div>
+          <div class="t m" style="--ic:#00a3a3"><span>◩</span><b>Photos</b></div>
+          <div class="t m" style="--ic:#00a600"><span>▣</span><b>Store</b></div>
+          <div class="t m" style="--ic:#1db954"><span>♫</span><b>Spotify</b></div>
+          <div class="t m" style="--ic:#b81b6c"><span>◉</span><b>Camera</b></div>
+          <div class="t s" style="--ic:#555"><span>⚙︎</span><b>Settings</b></div>
+          <div class="t s" style="--ic:#2d89ef"><span>±</span><b>Calculator</b></div>
+          <div class="t m" style="--ic:#107c10"><span>Ⓧ</span><b>Xbox</b></div>
+          <div class="t s" style="--ic:#e3a21a"><span>✎</span><b>Notepad</b></div>
+          <div class="t s" style="--ic:#da532c"><span>◐</span><b>Paint</b></div>
+        </div>
+        <div class="gname" style="left:34.5cqw">Work</div>
+        <div class="grp" style="--c:4;left:34.5cqw">
+          <div class="t m" style="--ic:#f0a30a"><span>▤</span><b>File Explorer</b></div>
+          <div class="t m" style="--ic:#2b2b2b"><span>&gt;_</span><b>Terminal</b></div>
+          <div class="t w" style="--ic:linear-gradient(135deg,#1f6fb2,#7cc4f0)"><span></span><b>Desktop</b></div>
+          <div class="t m" style="--ic:#2b579a"><span>W</span><b>Word</b></div>
+          <div class="t m" style="--ic:#217346"><span>X</span><b>Excel</b></div>
+          <div class="t m" style="--ic:#9f00a7"><span>✂︎</span><b>Snipping Tool</b></div>
+          <div class="t m" style="--ic:#dc572e"><span>▶︎</span><b>Media Player</b></div>
+        </div>
+        <div class="gname" style="left:55cqw">Media</div>
+        <div class="grp" style="--c:4;left:55cqw">
+          <div class="t w" style="--ic:#00aba9"><span>▯</span><b>Phone Link</b></div>
+          <div class="t m" style="--ic:#5133ab"><span>◷</span><b>Clock</b></div>
+          <div class="t m" style="--ic:#c9a400"><span>▱</span><b>Sticky Notes</b></div>
+          <div class="t m" style="--ic:#3b6fd8"><span>✦</span><b>Copilot</b></div>
+          <div class="t m" style="--ic:#5059c9"><span>T</span><b>Teams</b></div>
+        </div>
+        <div class="grp" style="--c:4;left:75.5cqw">
+          <div class="t w" style="--ic:#e66000"><span>◍</span><b>Firefox</b></div>
+          <div class="t m" style="--ic:#e85e00"><span>▲</span><b>VLC</b></div>
+          <div class="t m" style="--ic:#1b2838"><span>◎</span><b>Steam</b></div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="hint">swipe up for all apps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mockup">
+    <div class="mockup-header">All Apps</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr apps">
+        <div class="hdr">Apps<small>by name ⌄</small></div>
+        <div class="search">Search<span>⌕</span></div>
+        <div class="cols">
+          <div class="col">
+            <div class="L">C</div>
+            <div class="a"><span style="--ic:#2d89ef">±</span>Calculator</div>
+            <div class="a"><span style="--ic:#8c0095">▦</span>Calendar</div>
+            <div class="a"><span style="--ic:#b81b6c">◉</span>Camera</div>
+            <div class="a"><span style="--ic:#7b2fd0">◆</span>Clipchamp</div>
+            <div class="a"><span style="--ic:#5133ab">◷</span>Clock</div>
+            <div class="a"><span style="--ic:#3b6fd8">✦</span>Copilot</div>
+            <div class="L">E</div>
+            <div class="a"><span style="--ic:#217346">X</span>Excel</div>
+          </div>
+          <div class="col">
+            <div class="L">F</div>
+            <div class="a"><span style="--ic:#f0a30a">▤</span>File Explorer</div>
+            <div class="a"><span style="--ic:#e66000">◍</span>Firefox</div>
+            <div class="L">G</div>
+            <div class="a"><span style="--ic:#0063b1">?</span>Get Help</div>
+            <div class="L">M</div>
+            <div class="a"><span style="--ic:#dc572e">▶︎</span>Media Player</div>
+            <div class="a"><span style="--ic:#1f6fd6">e</span>Microsoft Edge</div>
+            <div class="a"><span style="--ic:#00a600">▣</span>Microsoft Store</div>
+          </div>
+          <div class="col">
+            <div class="L">N</div>
+            <div class="a"><span style="--ic:#e3a21a">✎</span>Notepad</div>
+            <div class="L">O</div>
+            <div class="a"><span style="--ic:#0a5bc4">✉︎</span>Outlook</div>
+            <div class="L">P</div>
+            <div class="a"><span style="--ic:#da532c">◐</span>Paint</div>
+            <div class="a"><span style="--ic:#00aba9">▯</span>Phone Link</div>
+            <div class="a"><span style="--ic:#00a3a3">◩</span>Photos</div>
+          </div>
+          <div class="col">
+            <div class="L">S</div>
+            <div class="a"><span style="--ic:#555">⚙︎</span>Settings</div>
+            <div class="a"><span style="--ic:#9f00a7">✂︎</span>Snipping Tool</div>
+            <div class="a"><span style="--ic:#1db954">♫</span>Spotify</div>
+            <div class="a"><span style="--ic:#1b2838">◎</span>Steam</div>
+            <div class="a"><span style="--ic:#c9a400">▱</span>Sticky Notes</div>
+            <div class="L">T</div>
+            <div class="a"><span style="--ic:#5059c9">T</span>Teams</div>
+            <div class="a"><span style="--ic:#2b2b2b">&gt;_</span>Terminal</div>
+          </div>
+          <div class="col">
+            <div class="L">V</div>
+            <div class="a"><span style="--ic:#e85e00">▲</span>VLC</div>
+            <div class="L">W</div>
+            <div class="a"><span style="--ic:#1b98e0">☀︎</span>Weather</div>
+            <div class="a"><span style="--ic:#2b579a">W</span>Word</div>
+          </div>
+        </div>
+        <div class="arrow">↑</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="legend">
+  <div><b>Scroll</b> sideways, with momentum (touch, wheel, touchpad)</div>
+  <div><b>Swipe up / arrow</b> — All Apps; swipe down to return</div>
+  <div><b>Pinch</b> — zoomed-out view: Start groups, or A–Z jump list in All Apps</div>
+  <div><b>Press &amp; hold / right-click</b> — customize: move, resize, unpin, name groups</div>
+  <div><b>Type anywhere</b> — starts a search</div>
+  <div><b>Top right</b> — account, power, search (8.1 Update)</div>
+</div>

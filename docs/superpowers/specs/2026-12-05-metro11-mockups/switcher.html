@@ -1,0 +1,83 @@
+<h2>Left-edge switcher (Windows 8.1 faithful)</h2>
+<p class="subtitle">Left: swipe in from the left edge — the previous app follows your finger; let go to switch. Right: swipe in and back out — the switcher list. Details in the terminal.</p>
+
+<style>
+.scr{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;container-type:inline-size;color:#fff;text-align:left;font-family:"Segoe UI",system-ui,sans-serif;line-height:1.2;background:#fff}
+.scr *{box-sizing:border-box}
+.win{position:absolute;background:#fff;overflow:hidden}
+.win .bar{height:12%;display:flex;align-items:center;padding:0 3%;font-size:var(--fs,1.2cqw);color:#222}
+.win .ctl{margin-left:auto;display:flex;gap:1.6em;color:#333}
+.win .body{position:absolute;left:8%;right:8%;top:22%;bottom:8%}
+.win .body i{display:block;background:#ececf0;margin-bottom:5%;border-radius:2px}
+.word .bar{background:#2b579a;color:#fff}
+.word .ctl{color:#fff}
+.edge .bar{background:#e9e9ee}
+.edge .body i{background:#dfe7f5}
+.full{inset:0}
+.card{box-shadow:0 1.2cqw 3cqw rgba(0,0,0,.45);outline:1px solid rgba(0,0,0,.15)}
+.finger{position:absolute;width:4cqw;height:4cqw;border-radius:50%;background:rgba(255,140,0,.55);border:.3cqw solid rgba(255,140,0,.95)}
+.trail{position:absolute;height:.5cqw;background:linear-gradient(90deg,rgba(255,140,0,0),rgba(255,140,0,.8))}
+.lbl{position:absolute;font-size:1.4cqw;color:#222;background:rgba(255,255,255,.9);padding:.4cqw .8cqw;border:1px solid #ccc}
+.strip{position:absolute;left:0;top:0;bottom:0;width:15cqw;background:#1d1d1d;display:flex;flex-direction:column;align-items:center;gap:1.4cqw;padding-top:2.4cqw}
+.th{position:relative;width:12cqw;height:7.5cqw}
+.th .win{inset:0;--fs:.6cqw}
+.th.start{background:#3a1567;display:grid;grid-template-columns:repeat(4,1fr);gap:.3cqw;padding:.8cqw;margin-top:auto;margin-bottom:2cqw}
+.th.start b{background:var(--c)}
+.menu{position:absolute;left:14cqw;top:12cqw;background:#fff;color:#111;font-size:1.4cqw;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.35);min-width:13cqw}
+.menu div{padding:.9cqw 1.4cqw}
+.menu div+div{border-top:1px solid #eee}
+.notes{margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.5rem 1.5rem;font-size:.85rem;color:var(--text-secondary)}
+.notes b{color:var(--text-primary)}
+</style>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">1 · Pull in the previous app</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr">
+        <div class="win word full">
+          <div class="bar" style="height:5cqw">Report.docx — Word<span class="ctl"><span>–</span><span>▢</span><span>✕</span></span></div>
+          <div class="body" style="left:18%;right:18%;top:14%"><i style="height:3cqw;width:55%"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw;width:80%"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw;width:65%"></i></div>
+        </div>
+        <div class="trail" style="left:0;top:31cqw;width:20cqw"></div>
+        <div class="win edge card" style="left:8cqw;top:16cqw;width:34cqw;height:21.25cqw;--fs:.9cqw">
+          <div class="bar">News — Microsoft Edge<span class="ctl"><span>–</span><span>▢</span><span>✕</span></span></div>
+          <div class="body"><i style="height:2cqw;width:60%"></i><i style="height:7cqw"></i><i style="height:1cqw"></i></div>
+        </div>
+        <div class="finger" style="left:18cqw;top:29cqw"></div>
+        <div class="lbl" style="left:46cqw;top:24cqw">let go here → switch to Edge</div>
+        <div class="lbl" style="left:2cqw;top:46cqw">drag back to the edge → switcher list</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mockup">
+    <div class="mockup-header">2 · Switcher list (in and back out)</div>
+    <div class="mockup-body" style="padding:0">
+      <div class="scr">
+        <div class="win word full">
+          <div class="bar" style="height:5cqw">Report.docx — Word<span class="ctl"><span>–</span><span>▢</span><span>✕</span></span></div>
+          <div class="body" style="left:24%;right:12%;top:14%"><i style="height:3cqw;width:55%"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw;width:80%"></i><i style="height:1.4cqw"></i><i style="height:1.4cqw;width:65%"></i></div>
+        </div>
+        <div class="strip">
+          <div class="th"><div class="win edge"><div class="bar">Edge</div><div class="body"><i style="height:1cqw;width:60%"></i><i style="height:2.5cqw"></i></div></div></div>
+          <div class="th"><div class="win" style="background:#202020"><div class="bar" style="background:#2b2b2b;color:#ddd">Terminal</div><div class="body"><i style="height:.6cqw;width:70%;background:#3a3a3a"></i><i style="height:.6cqw;width:50%;background:#3a3a3a"></i></div></div></div>
+          <div class="th"><div class="win"><div class="bar" style="background:#f3f3f3">File Explorer</div><div class="body"><i style="height:.8cqw"></i><i style="height:.8cqw"></i><i style="height:.8cqw;width:70%"></i></div></div></div>
+          <div class="th"><div class="win" style="background:#121212"><div class="bar" style="background:#1db954;color:#000">Spotify</div><div class="body"><i style="height:2.4cqw;width:40%;background:#2a2a2a"></i></div></div></div>
+          <div class="th start"><b style="--c:#1f6fd6"></b><b style="--c:#0a5bc4"></b><b style="--c:#00a600"></b><b style="--c:#8c0095"></b><b style="--c:#00a3a3"></b><b style="--c:#f0a30a"></b><b style="--c:#2b579a"></b><b style="--c:#dc572e"></b></div>
+        </div>
+        <div class="menu"><div>Snap left</div><div>Snap right</div><div>Close</div></div>
+        <div class="finger" style="left:9cqw;top:13cqw"></div>
+        <div class="lbl" style="left:30cqw;top:30cqw">press &amp; hold a thumbnail → menu</div>
+        <div class="lbl" style="left:30cqw;top:36cqw">drag a thumbnail out → switch, or drop at a side → snap</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div><b>Entries:</b> one per app window (like Alt+Tab), most recent first, live thumbnails. Start sits at the bottom.</div>
+  <div><b>Quick flick</b> from the left edge: jump straight to the previous app.</div>
+  <div><b>Mouse:</b> top-left corner shows the previous app; slide down the edge for the list. <b>Keyboard:</b> Win+Tab.</div>
+  <div><b>Snap</b> uses Windows 11's own snap, so forced-maximize leaves it alone.</div>
+</div>

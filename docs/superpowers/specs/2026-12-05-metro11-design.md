@@ -1,0 +1,390 @@
+# metro11 design: Windows 8.1 touch UI on Windows 11
+
+Date: 2026-12-05. Status: draft, awaiting the user's approval.
+
+**Who decided what.** Each statement carries a tag:
+
+- **[U]** The user decided it.
+- **[P]** Claude proposed it in conversation; the user saw it and did not object.
+- **[C]** Claude's call in this document, not yet discussed. The user should check these.
+
+Note for the builder: the user asked to be asked, not assumed. If this document leaves open something that changes what the user sees or does, ask the user. What section 16 lists is yours to decide.
+
+## 1. Intent
+
+The user wants "the touch paradigm of Windows 8/8.1, but with the apps of Windows 11" [U]. That means Windows 8's way of working (edge swipes, full-screen apps, a tile Start screen, charms, left-swipe app switching) applied to today's desktop and Store apps. It does not bring back Windows 8's own apps.
+
+- Main device: the user's Lenovo Snapdragon 2-in-1, Windows 11 on ARM64 [U]. It is used both as a laptop (keyboard, touchpad) and as a tablet.
+- It "has to be robust" [U].
+- Release: public, unsigned, on GitHub Releases [U].
+
+Why build it: Windhawk mods by babamohammed2022 (Oct–Nov 2026) already recreate the Windows 8.1 Start screen and charms bar, but only for mouse and keyboard (touch request: ramensoftware/windhawk-mods#7699). Smooth touch is the user's core goal, and it is exactly what is missing.
+
+## 2. What success looks like
+
+- The user lives in the mode daily on the 2-in-1. Start, charms, switching and snapping all work by touch and feel like Windows 8.1.
+- Start and charms motion match Windows 8.1: "Animation must be right, including the charms animations too" [U].
+- Robust means [P]:
+  - It keeps working through Windows updates, Explorer restarts, sleep, screen rotation, keyboard attach/detach, monitor plug/unplug, and admin apps.
+  - It restarts itself after a crash.
+  - It never traps the user behind a frozen overlay. The Win key and Ctrl+Alt+Del always get out.
+
+## 3. Goals (v1)
+
+1. **Mode:** always on, in laptop and tablet use alike [U]. A menu exits to stock Windows 11 [U].
+2. **Taskbar:** auto-hidden while the mode is on [U].
+3. **Charms:** Search, Start, Settings. No Share or Devices, because Windows 11 apps don't support them [U].
+4. **Start screen** that also lists all apps [U], with Windows 8.1 behaviour [P].
+5. **Left-edge switcher:** swipe in to pull in the last app; swipe in and back out for the app list [U].
+6. **Forced maximize**, with Windows 11 snap allowed [U].
+7. **Top-edge drag to a side** to snap an app [U].
+8. **Sign-in lands on Start** [U].
+9. **Windows 8.1 motion** for Start and charms [U].
+10. **Mouse and keyboard equivalents** for all of it: hot corners and shortcuts [P].
+
+## 4. Non-goals
+
+Not in v1, but the design leaves a seam [U]:
+
+- **Live tiles.** Tiles are static (icon and name). The layout file leaves room for live-tile plugins.
+- **Own Windows 8.1-style panes** for Search, Wi-Fi, notifications and input language. v1 opens Windows' own panels. Each charm and quick-button action is defined in one place, so an own pane can replace it later.
+
+Out, because the user said don't [U]:
+
+- Drag from the top edge down to close an app.
+- Windows 8's volume and brightness indicator.
+- Windows 8-style notifications.
+- A Windows 8.1-style Start button on the taskbar.
+- Start background patterns.
+- Share and Devices charms.
+
+Not in v1 [C]:
+
+- Screen-reader (UI Automation) support for our custom-drawn UI. Keyboard navigation is in.
+- Auto-update. About shows the version and links to the releases page.
+- Languages other than English.
+- Windows 10.
+
+## 5. Anti-goals: failure even if it works
+
+- Crashing or hanging Explorer (taskbar, desktop).
+- Leaving Windows changed after exit, a crash loop, or removal: taskbar stuck on auto-hide, edge swipes stuck off.
+- A full-screen overlay of ours that stays up when our app hangs.
+- Launching apps as administrator. Start must run unelevated [P].
+- Taking mouse, touchpad or pen clicks at screen edges: scrollbars at the right edge, browser tabs at the top, the close button in the top-right corner [C].
+- Motion that is "close enough" but visibly off from Windows 8.1 [U].
+- Shipping Microsoft's Windows 8 files: artwork, icons, sounds [P].
+- Going online: no telemetry, nothing downloaded [C].
+- Hooks that depend on Explorer's internal struct offsets [C].
+
+## 6. Constraints
+
+- **Windows versions:** Windows 11 24H2 and newer, ARM64 and x64, with or without a touchscreen [P]. The 2-in-1 is the main test device.
+- **Unsigned** [U]. Consequences:
+  - No `uiAccess`. Our windows can't sit above Windows' own system UI (Start menu, Search, Quick Settings, Notification Center), and `RegisterPointerInputTarget` is unavailable.
+  - UIPI: an unelevated process can't move, maximize, or send input to elevated windows.
+  - Smart App Control blocks unsigned EXEs and has no per-app exception, so it must be off. SmartScreen warns on first run. The README explains both [P].
+- **Windhawk** (v1.6 or newer, for ARM64) is required for the Start button and Win key redirect [U, approach 1].
+- **Emulated apps:** many apps on Snapdragon run emulated as x64. Nothing is injected into apps; the only code inside another process is the Explorer mod [P].
+- **Copyright:** we redraw everything. Fonts that ship with Windows (Segoe UI, Segoe UI Symbol, Segoe Fluent Icons) are fine to use [P]. WinJS (MIT) gets credit in About for the motion values [C].
+
+## 7. Approaches
+
+1. **Own app plus a small Windhawk mod. Picked [U].** The app does all UI, gestures and window rules. A small mod inside explorer.exe only hands the Start button and Win key to our Start.
+   - For: a normal multi-file project with a debugger and tests, so motion is quick to tune. If the app crashes, the taskbar and desktop keep working. A small mod breaks less often on Windows updates.
+   - Against: users install both Windhawk and our app. The app is unsigned, so Smart App Control must be off.
+2. **Windhawk mods only**, the way the existing Windows 8 mods are built.
+   - For: one place to install from. No unsigned EXE, since Windhawk compiles mods on the user's PC.
+   - Against: one huge C++ file per mod. A bug crashes Explorer, taking the taskbar and desktop with it. Debugging and motion tuning are slow.
+3. **Own app only, no Windhawk.**
+   - For: a single download.
+   - Against: tapping the taskbar's Start button briefly shows Windows 11's Start before ours replaces it. There is no clean way to intercept it from outside Explorer.
+
+Why 1: the user wants robust and exact motion. Approach 1 keeps our crashes away from Explorer and gives the fastest tuning loop. The mod is the only clean way to own the Start button.
+
+## 8. Architecture
+
+Three parts:
+
+| Part | Runs as | Does |
+| --- | --- | --- |
+| **metro11 app** | normal user; native ARM64 or x64; one instance | All UI, gestures, hot corners, shortcuts, forced maximize, mode on/off, settings, tray icon |
+| **Start redirect mod** (Windhawk) | inside explorer.exe | Hands the Start button and Win key to our Start; nothing else |
+| **Admin helper** (optional) | elevated; started at sign-in by a scheduled task | Maximizes elevated windows by the same rules; nothing else |
+
+**App and mod** [C]:
+
+- When Windows 11's Start is about to open, the mod checks that the mode is on and the app is alive. If so, it grants the app foreground rights (`AllowSetForegroundWindow`), posts it a "toggle Start" message, and suppresses Windows' Start. Otherwise it does nothing, and Windows' Start opens.
+- The mod never blocks Explorer waiting for the app. If the app doesn't confirm within a short timeout (about 300 ms; tune it), Windows' Start opens instead. A hung app never leaves the Win key dead.
+- Symbol hooks only. Candidates from prior art, in twinui.pcshell.dll: `XamlLauncher::ShowStartView`, `OnStartButtonPressed`, `OnHotkeyInvoke`, `Dismiss`, `HideStartAndCortana`. The Win8.1 Start Screen mod and swipe-for-10start hook these.
+- If a hook can't be resolved on some Windows build, the mod stays inactive and About shows "mod inactive".
+- Without the mod, the app still runs. The Win key and Start button then open Windows 11's Start, and the app explains once how to add the mod.
+
+**Admin helper** [P helper; C details]:
+
+- Optional. Offered on first run and in About. Installing it costs one UAC prompt: it creates a scheduled task that runs at sign-in with highest privileges.
+- It takes no commands. It only watches elevated top-level windows and applies the forced-maximize rules while the mode is on. It never launches anything.
+- Anything it reads from user-writable places is untrusted. Keep that parsing trivial.
+
+**Crash and hang recovery** [P restart; C details]:
+
+- A watchdog restarts the app after a crash, or when its UI thread hangs.
+- After 3 crashes within 5 minutes, the watchdog restores stock Windows settings, stops, and shows a notice. This bounds the damage of a crash loop.
+
+**Settings we change, and restore** [C]:
+
+- Before changing a Windows setting (taskbar auto-hide; left- and right-edge swipes), record its original value. Exiting the mode restores it.
+- About has "Uninstall": it exits the mode, restores settings, and removes autostart and the helper task. Then the user deletes the folder. The README also lists the manual restore steps.
+
+**Packaging** [C]:
+
+- One zip per architecture (ARM64, x64) on GitHub Releases. No installer. Unzip and run `metro11.exe`.
+- First run registers autostart (HKCU Run key), offers the admin helper, and shows how to add the mod.
+- The mod ships as a `.wh.cpp` file in the repo and in each release. In v1 the user adds it in Windhawk's editor (new mod, paste, compile). Submitting it to the Windhawk catalog can come later.
+- Settings and the Start layout are JSON files in `%LOCALAPPDATA%\metro11`.
+
+## 9. Behaviour
+
+### 9.1 The mode
+
+- **Entering** [U/P]:
+  - Taskbar auto-hide on.
+  - Windows' left- and right-edge swipes off.
+  - Win key and Start button go to our Start.
+  - Forced maximize, charms, switcher, hot corners and shortcuts on.
+- **Exiting**, from Settings charm > "Exit Windows 8 mode" [P]:
+  - Everything above goes back to stock Windows 11.
+  - Open windows stay maximized; they don't return to their old sizes.
+  - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
+- The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
+- Tray menu [C]: Enter or Exit Windows 8 mode, and Quit. Quit exits the mode first.
+
+### 9.2 Taskbar
+
+- Use Windows' own auto-hide (`SHAppBarMessage` with `ABM_SETSTATE`) [U]. Swiping up from the bottom, or moving the mouse to the bottom edge, shows it. That is Windows' own behaviour [U].
+- We never touch the bottom edge. Don't use the `AllowEdgeSwipe` policy: it turns off all edges, probably including the bottom swipe [P].
+
+### 9.3 Input
+
+**Touch edges:**
+
+- Right edge: charms. Left edge: switcher. Top edge: snap gesture [U/P].
+- Edge swipes are touch only. Pen and mouse use the corners [C].
+- Mechanism [P]:
+  - Turn off Windows' own left- and right-edge swipes with their per-edge setting: Settings > Bluetooth & devices > Touch. Community sources name the registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch`, split per edge since late-2024 builds. They are undocumented: verify on the device that changes apply without signing out.
+  - Thin topmost windows of ours along the left, right and top edges catch touches that start there, so the app underneath doesn't react too.
+  - The finger position comes from pointer messages. If those prove unreliable, use the digitizer's Raw Input instead. swipe-for-10start found Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) reliable without special rights.
+- **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used. The prototype (section 15) proves it.
+- Edge strips exist only on touch displays [C].
+- Edges stay active over full-screen apps, as in Windows 8 [C].
+
+**Mouse: hot corners** [P]:
+
+- Top-left: previous app. Slide down the left edge: the switcher list.
+- Bottom-left: Start.
+- Top-right or bottom-right: charms hint; the bar turns solid when the mouse slides along the edge.
+- As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C].
+
+**Keyboard** [P]:
+
+- Win: Start. Win again: back to the last app.
+- Win+C: charms. Win+Tab: switcher. Win+I: Settings charm. Win+Q: Search.
+- These replace Windows 11's meanings only while the mode is on.
+- Known limit [C]: while an elevated app has focus, an unelevated app can't see these keys. The Win key isn't affected, because it goes through Explorer. Routing the other shortcuts through the mod too is the builder's call.
+
+### 9.4 Charms [P unless tagged]
+
+- **Open:** right-edge swipe, right corners, or Win+C.
+- **Bar:** solid black, full height, at the right edge. Search, Start, Settings, with Start in the middle.
+- **Clock box:** shows bottom-left while the bar is open: time, date, Wi-Fi and battery.
+- **Start charm:** opens Start, or returns to the app if Start is already open.
+- **Search charm:** opens Windows Search (Win+S) [U].
+- **Settings charm:** opens our pane. Title "Settings", subtitle "Windows 8 mode".
+  - Items: Personalize (Start colours and background), Exit Windows 8 mode, About.
+  - Six quick buttons, each with its current value under the icon:
+    - Wi-Fi (network name): Windows' network list [U/P].
+    - Volume (level): Quick Settings [P].
+    - Screen: Quick Settings [P].
+    - Notifications: Notification Center [P].
+    - Power: our own menu with Sleep, Shut down and Restart [P]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C].
+    - Keyboard (input language): Windows' input switcher [P].
+  - "Change PC settings": opens the Settings app [P].
+- **Close a pane or the bar:** tap outside it, swipe it back to the right, or press Esc.
+- Every charm and quick-button action goes through one dispatch point, so own panes can replace Windows' panels later [U].
+
+### 9.5 Start screen [P unless tagged]
+
+- **Open:** Win key, Start charm, bottom-left corner, or the taskbar Start button.
+- **Layout:** full screen, over the taskbar. Header "Start". Tiles in named groups scroll sideways with momentum (touch, mouse wheel, touchpad).
+- **Top right:** as in Windows 8.1 Update:
+  - User name and picture, with a menu: Lock, Sign out.
+  - Power: Sleep, Shut down, Restart.
+  - Search: opens Windows Search.
+- **Tiles:** small, medium, wide and large. Static: icon and name [U].
+  - Store apps: background colour from the package manifest, and the package's own tile images where it has them [C].
+  - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
+- **Tap a tile:** switch to the app's most recent window if one is open; otherwise launch the app. The press-and-hold menu has "Open new window" [C].
+- **Desktop tile:** shows the desktop, like Win+D.
+- **Customize:** press-and-hold or right-click a tile to move, resize or unpin it. Groups can be named. Dragging a tile into a gap between groups makes a new group.
+- **Pinch:** zoomed-out view of all groups (semantic zoom).
+- **Background:** the Windows 8.1 colour palette, purple by default, with an option to use the desktop wallpaper. Set in Personalize.
+- **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
+- **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
+- **Typing on Start:** opens Windows Search and passes the typed text on, if a reliable way exists [P; C details].
+- **Keyboard:** arrow keys move between tiles; Enter launches; Esc or Win returns to the last app [C].
+
+**All Apps** [P]:
+
+- Swipe up on Start, or tap the down arrow. Swipe down, or tap the up arrow, to return.
+- Lists every app in Windows' Apps folder: the same list Windows 11's Start shows, desktop and Store apps.
+- A–Z columns, sorted by name or by install date ("by name ⌄"). Pinch for an A–Z jump list.
+- Press-and-hold an app to pin it to Start. Newly installed apps get a "NEW" badge.
+- The search box opens Windows Search [C, follows the user's decision on Search].
+- Tapping an app behaves like tapping its tile [C].
+
+### 9.6 Switcher [P]
+
+- **Swipe in from the left edge:** the previous window (second in most-recent order) follows the finger as a live thumbnail card.
+  - Let go past a threshold: switch to it.
+  - A quick flick switches straight away.
+  - Drag back to the edge: the switcher list opens.
+  - If no other window is open, the swipe does nothing.
+- **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. Start sits at the bottom.
+- **In the list:**
+  - Tap a thumbnail to switch to it.
+  - Drag a thumbnail out to switch, or drop it at a side of the screen to snap it.
+  - Press-and-hold: Snap left, Snap right, Close.
+- **Mouse:** top-left corner, then slide down the edge. **Keyboard:** Win+Tab.
+- Windows from all monitors appear in one list [C].
+
+### 9.7 Top-edge snap [U yes; P mechanics]
+
+- Drag down from the top edge: the current app shrinks to a card under the finger, as in Windows 8.
+- Drop it at the left or right side: it snaps there.
+- Drop it anywhere else: it goes back to maximized. It never closes the app [U].
+
+All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
+
+### 9.8 Forced maximize [U/P]
+
+- Only resizable main windows get maximized: top-level, visible, unowned, not a tool window, resizable with a maximize box, not cloaked, not ours, not shell UI. Dialogs, fixed-size windows and popups are left alone [P].
+- Title bars stay [P].
+- Minimize is allowed. A restored window comes back maximized [P].
+- Windows snapped by Windows 11 (halves, thirds, quarters, snap layouts) are left alone [U].
+- Apply the rule when a window appears, when it is restored, and when a move or resize ends without a snap.
+- Work from outside the apps, through window events [P]. Elevated windows only with the admin helper [P].
+- Never fight an app: give up on a window after a few failed attempts [C].
+- The settings file holds an exclusion list of apps. No UI for it in v1 [C].
+- Maximize on the monitor the window is on [C].
+
+### 9.9 Sign-in
+
+- The app starts at sign-in. In the mode, it opens Start once the desktop is ready [U/P].
+
+## 10. Look and motion
+
+**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and clock box, and the Windows 8.1 Start palette.
+
+Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`. They are HTML fragments from the brainstorm viewer.
+
+- `visual-style.html`: the user chose option A.
+- `charms.html` predates two decisions. The Search pane it shows is a later option; v1 opens Windows Search. Volume and Screen now open Quick Settings instead of our own sliders.
+- Icons and colours on the tiles are placeholders; real ones come from the installed apps.
+
+**Motion** [U: essential]:
+
+- Start from the values in Microsoft's WinJS `Animations.js` (MIT) [P]:
+
+| Animation | Values |
+| --- | --- |
+| Main easing curve | `cubic-bezier(0.1, 0.9, 0.2, 1)` |
+| Panels in and out (charms panes) | translate 364 px, 550 ms |
+| Edge UI in and out | translate 70 px, 367 ms |
+| Popups in (menus) | opacity 83 ms; translate 50 px, 367 ms |
+| Press down and up (tiles, buttons) | scale 0.975, 167 ms |
+| Content enter | translate 28 px, 550 ms; opacity 170 ms |
+| Page enter | items staggered 0, 83, 166 … ms, capped at 333 ms; 1000 ms each |
+| Fade in, fade out, cross-fade | 250 ms, 167 ms, 167 ms |
+
+- Caveat [C]: WinJS on GitHub is version 4, which retuned some animations for Windows 10. Where Windows 8.1 differs, Windows 8.1 wins.
+- Then match Windows 8.1 frame by frame from screen recordings [P]: Start open and close, tile press and tilt, app launch zoom, All Apps transition, zoom-out, charms bar and clock box in and out, panes, switcher.
+- Animations run on the system compositor, so they stay smooth when our UI thread is busy [P].
+- Targets [C]:
+  - No dropped frames at the display's refresh rate on the 2-in-1.
+  - Start starts animating within 100 ms of the Win key or tap.
+  - Anything that follows a finger is at most one frame behind the latest touch position.
+
+## 11. Robustness: required behaviour
+
+| Event | Required behaviour |
+| --- | --- |
+| App crash | The watchdog restarts the app; the mode carries on. Crash loop: restore stock settings, stop, notify [C]. |
+| App hang | The Win key falls back to Windows' Start (mod timeout). The watchdog restarts the hung app [C]. |
+| Explorer restart | The mod reloads with Explorer (Windhawk does this). The app re-adds its tray icon and re-applies taskbar auto-hide if it was lost. |
+| A Windows update breaks a mod hook | The mod stays inactive, Windows' Start works, and About shows "mod inactive" [C]. |
+| Sleep, lock, resume | Everything works after resume. No stale overlays. |
+| Rotation, scale or resolution change | Re-layout. Edge strips move with the screen edges. |
+| Keyboard attach or detach | Nothing changes; the mode is always on [U]. |
+| Monitor plug or unplug | Corners and strips follow the monitors. |
+| Elevated apps | Maximized only with the helper; otherwise left alone. Our app never crashes or hangs over them. |
+| UAC prompt, Ctrl+Alt+Del, lock screen | Our UI doesn't show there, and carries on afterwards. |
+
+## 12. Platform details [C]
+
+- No touchscreen: everything works by mouse and keyboard, and there are no edge strips.
+- Several monitors:
+  - Start, charms and switcher open on the monitor where they were invoked: the corner's or edge's monitor, or for shortcuts, the foreground window's monitor.
+  - Hot corners work on every monitor. Edge strips exist only on touch displays.
+- Per-monitor DPI aware (v2). WinJS pixel values are effective pixels at 100% scale.
+
+## 13. Technology
+
+- C++ for the app and the mod [U: accepted Claude's recommendation].
+- App [C]: C++20 and C++/WinRT.
+  - Windows.UI.Composition for the visual tree and animations, including `InteractionTracker` for finger-driven scrolling with inertia.
+  - Direct2D and DirectWrite, drawn into composition surfaces.
+  - DWM thumbnails for live window previews.
+  - No XAML and no WinUI 3, so there is no runtime to ship [P].
+- Build [C]: CMake and MSVC (Visual Studio Build Tools), for ARM64 and x64. GitHub Actions builds the release zips. The dev PC has no MSVC yet; installing it is a plan step.
+- Mod: one Windhawk `.wh.cpp` file, compiled by Windhawk on the user's PC.
+
+## 14. Testing and verification [C]
+
+- Unit tests for pure logic: window rules, most-recent order, the layout model and file, gesture recognizers.
+- Gesture recognizers are tested by replaying touch traces recorded on the 2-in-1.
+- Motion: side-by-side frame comparison with Windows 8.1 recordings.
+- On the 2-in-1: a manual checklist covering section 11.
+- The x64 build gets a smoke test on the dev PC.
+
+## 15. Risks, and what to build first
+
+1. **Edge capture (highest risk).** Build a throwaway prototype first and run it on the 2-in-1 [P]. It must show:
+   - Windows' left and right swipes switch off and back on without signing out.
+   - Edge touches reach our strip, and the app beneath doesn't react.
+   - Finger tracking is smooth.
+   - Mouse, touchpad and pen clicks pass through at the edges.
+   - All of this works over elevated, full-screen and Store-app windows.
+
+   If it fails, stop and take the options back to the user. One fallback is to keep Windows' own swipe recognizer and redirect its result through the mod, but that loses the finger-following motion.
+2. **Mod hooks drift with Windows updates.** The fail-safe in section 8 covers this. Check after each Windows feature update.
+3. **Motion fidelity** depends on good Windows 8.1 references. Get them early.
+4. **Smart App Control** must be off. The README says so.
+5. **Snap has no API.** The Win+Arrow route may misbehave with some apps, and fails for elevated windows without the helper.
+
+## 16. Left to the builder
+
+- Internal structure, file layout, IPC details, and the watchdog mechanism.
+- The exact Explorer functions to hook.
+- The detailed window filters: the Alt+Tab-like list and the forced-maximize rules.
+- How to trigger Windows' snap, open Windows' panels, and pass typed text to Windows Search.
+- Tile grid metrics and Windows 8.1 palette values, measured from references.
+- Glyphs and icons: Segoe glyphs or our own drawings.
+- Settings and layout file formats.
+
+## 17. References
+
+- Prior art: [Charms Bar Recreation PR #6367](https://github.com/ramensoftware/windhawk-mods/pull/6367), [Start Screen PR #6851](https://github.com/ramensoftware/windhawk-mods/pull/6851), [touch issue #7699](https://github.com/ramensoftware/windhawk-mods/issues/7699), [swipe-for-10start](https://github.com/Zhanyuanium/swipe-for-10start).
+- Motion: [WinJS Animations.js](https://raw.githubusercontent.com/winjs/winjs/master/src/js/WinJS/Animations.js), [WinJS licence (MIT)](https://raw.githubusercontent.com/winjs/winjs/master/License.txt).
+- Edge swipes: [Elevenforum: edge swipe settings](https://www.elevenforum.com/t/enable-or-disable-touch-screen-edge-swipe-gestures-in-windows-11.3717), [AllowEdgeSwipe policy](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-lockdown).
+- Unsigned apps: [Smart App Control FAQ](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003).
+- Windhawk on ARM64: [Windhawk v1.6](https://ramensoftware.com/?p=3214).
