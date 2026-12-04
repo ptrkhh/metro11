@@ -49,7 +49,9 @@ Not in v1, but the design leaves a seam [U]:
 - **Live tiles.** Tiles are static (icon and name). The layout file leaves room for live-tile plugins.
 - **Own Windows 8.1-style panes** for Search, Wi-Fi, notifications and input language. v1 opens Windows' own panels. Each charm and quick-button action is defined in one place, so an own pane can replace it later.
 
-Out, because the user said don't [U]:
+Out, by the user's decision [U]:
+
+- Changing touchpad gestures or three-finger touchscreen gestures. They keep their Windows 11 meaning in the mode.
 
 - Drag from the top edge down to close an app.
 - Windows 8's volume and brightness indicator.
@@ -80,6 +82,7 @@ Not in v1 [C]:
 ## 6. Constraints
 
 - **Windows versions:** Windows 11 24H2 and newer, ARM64 and x64, with or without a touchscreen [P]. The 2-in-1 is the main test device.
+- **Development happens on the 2-in-1 itself** [U]. Claude Code runs there, builds natively for ARM64 and runs the tests; the user does the gestures. The code lives in a public GitHub repo [U].
 - **Unsigned** [U]. Consequences:
   - No `uiAccess`. Our windows can't sit above Windows' own system UI (Start menu, Search, Quick Settings, Notification Center), and `RegisterPointerInputTarget` is unavailable.
   - UIPI: an unelevated process can't move, maximize, or send input to elevated windows.
@@ -122,8 +125,10 @@ Three parts:
 
 **Admin helper** [P helper; C details]:
 
-- Optional. Offered on first run and in About. Installing it costs one UAC prompt: it creates a scheduled task that runs at sign-in with highest privileges.
-- It takes no commands. It only watches elevated top-level windows and applies the forced-maximize rules while the mode is on. It never launches anything.
+- Optional. Offered on first run and in About. Installing it costs one UAC prompt. During that prompt it copies itself into `%ProgramFiles%\metro11` and creates a scheduled task that runs it from there at sign-in, with highest privileges.
+- It never runs from the unzipped folder. Any program can write there, and would get administrator rights at the next sign-in.
+- It is passive and takes no commands. It only watches elevated top-level windows and applies the forced-maximize rules while the mode is on. It never launches anything.
+- So Windows may block snapping or closing an elevated window by gesture. When that happens, the card springs back and a one-time hint explains why.
 - Anything it reads from user-writable places is untrusted. Keep that parsing trivial.
 
 **Crash and hang recovery** [P restart; C details]:
@@ -134,7 +139,7 @@ Three parts:
 **Settings we change, and restore** [C]:
 
 - Before changing a Windows setting (taskbar auto-hide; left- and right-edge swipes), record its original value. Exiting the mode restores it.
-- About has "Uninstall": it exits the mode, restores settings, and removes autostart and the helper task. Then the user deletes the folder. The README also lists the manual restore steps.
+- About has "Uninstall": it exits the mode, restores settings, and removes autostart. If the admin helper is installed, it also removes the helper's task and its `%ProgramFiles%\metro11` folder, which costs one UAC prompt. Then the user deletes the unzipped folder. The README also lists the manual restore steps.
 
 **Packaging** [C]:
 
@@ -175,6 +180,8 @@ Three parts:
   - Thin topmost windows of ours along the left, right and top edges catch touches that start there, so the app underneath doesn't react too.
   - The finger position comes from pointer messages. If those prove unreliable, use the digitizer's Raw Input instead. swipe-for-10start found Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) reliable without special rights.
 - **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used. The prototype (section 15) proves it.
+- **Edge taps** [U]: a tap in the outermost few pixels goes to us, not to the app. That is accepted. Strips are as thin as the touchscreen allows; the prototype measures how thin.
+- **Scrollbars stay reachable** [U]: a strip stays well under a scrollbar's width. Scrollbars at the right edge of a maximized app can still be dragged by touch, and fully by mouse, touchpad and pen.
 - Edge strips exist only on touch displays [C].
 - Edges stay active over full-screen apps, as in Windows 8 [C].
 
@@ -265,6 +272,8 @@ Three parts:
 
 All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
 
+Each gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
+
 ### 9.8 Forced maximize [U/P]
 
 - Only resizable main windows get maximized: top-level, visible, unowned, not a tool window, resizable with a maximize box, not cloaked, not ours, not shell UI. Dialogs, fixed-size windows and popups are left alone [P].
@@ -307,7 +316,11 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 | Fade in, fade out, cross-fade | 250 ms, 167 ms, 167 ms |
 
 - Caveat [C]: WinJS on GitHub is version 4, which retuned some animations for Windows 10. Where Windows 8.1 differs, Windows 8.1 wins.
-- Then match Windows 8.1 frame by frame from screen recordings [P]: Start open and close, tile press and tilt, app launch zoom, All Apps transition, zoom-out, charms bar and clock box in and out, panes, switcher.
+- Then match Windows 8.1 frame by frame against references [P]: Start open and close, tile press and tilt, app launch zoom, All Apps transition, zoom-out, charms bar and clock box in and out, panes, switcher.
+- References [U]:
+  - The user has a Windows 8.1 ISO. A Windows 8.1 virtual machine on an x64 PC records motion triggered by mouse or keyboard. The 2-in-1 can't run 8.1, because 8.1 has no ARM64 version.
+  - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
+  - The user's eye, on the 2-in-1, is the final judge.
 - Animations run on the system compositor, so they stay smooth when our UI thread is busy [P].
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.
@@ -345,7 +358,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - Direct2D and DirectWrite, drawn into composition surfaces.
   - DWM thumbnails for live window previews.
   - No XAML and no WinUI 3, so there is no runtime to ship [P].
-- Build [C]: CMake and MSVC (Visual Studio Build Tools), for ARM64 and x64. GitHub Actions builds the release zips. The dev PC has no MSVC yet; installing it is a plan step.
+- Build [C]: CMake and MSVC (Visual Studio Build Tools), for ARM64 and x64. GitHub Actions builds the release zips. Installing the toolchain on the 2-in-1 is a plan step.
 - Mod: one Windhawk `.wh.cpp` file, compiled by Windhawk on the user's PC.
 
 ## 14. Testing and verification [C]
@@ -354,7 +367,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 - Gesture recognizers are tested by replaying touch traces recorded on the 2-in-1.
 - Motion: side-by-side frame comparison with Windows 8.1 recordings.
 - On the 2-in-1: a manual checklist covering section 11.
-- The x64 build gets a smoke test on the dev PC.
+- The x64 build gets a smoke test under x64 emulation on the 2-in-1.
 
 ## 15. Risks, and what to build first
 
@@ -363,13 +376,14 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
    - Edge touches reach our strip, and the app beneath doesn't react.
    - Finger tracking is smooth.
    - Mouse, touchpad and pen clicks pass through at the edges.
+   - A scrollbar at the right edge of a maximized app can still be dragged by touch and by mouse.
    - All of this works over elevated, full-screen and Store-app windows.
 
    If it fails, stop and take the options back to the user. One fallback is to keep Windows' own swipe recognizer and redirect its result through the mod, but that loses the finger-following motion.
 2. **Mod hooks drift with Windows updates.** The fail-safe in section 8 covers this. Check after each Windows feature update.
 3. **Motion fidelity** depends on good Windows 8.1 references. Get them early.
 4. **Smart App Control** must be off. The README says so.
-5. **Snap has no API.** The Win+Arrow route may misbehave with some apps, and fails for elevated windows without the helper.
+5. **Snap has no API.** The Win+Arrow route may misbehave with some apps, and Windows blocks it for elevated windows (section 8).
 
 ## 16. Left to the builder
 
