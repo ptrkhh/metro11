@@ -1,6 +1,6 @@
 # metro11 design: Windows 8.1 touch UI on Windows 11
 
-Date: 2026-12-05. Status: draft, awaiting the user's approval.
+Date: 2026-12-05. Status: approved by the user on 2026-12-05.
 
 **Who decided what.** Each statement carries a tag:
 
