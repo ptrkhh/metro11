@@ -1,0 +1,79 @@
+#include <windows.h>
+#include <shellapi.h>
+#include <array>
+#include "files.h"
+#include "mode.h"
+
+namespace {
+// Windows keeps the live touch settings in win32k; HKCU\...\Wisp\Touch is only its saved copy, so writing the
+// registry changes nothing until the next sign-in. Settings > Bluetooth & devices > Touch uses these
+// undocumented SystemParametersInfo actions (docs/prototypes/edge-spike-findings.md): 17 DWORDs, Windows' edge
+// swipes at [14] (left) and [15] (right). With SPIF_UPDATEINIFILE, win32k writes the 17 registry values itself.
+constexpr UINT kSpiGetTouchSettings = 0x92, kSpiSetTouchSettings = 0x93;
+constexpr size_t kLeftEdge = 14, kRightEdge = 15;
+using TouchSettings = std::array<DWORD, 17>;
+constexpr wchar_t kWispTouch[] = L"Software\\Microsoft\\Wisp\\Touch";
+
+std::optional<TouchSettings> GetTouchSettings() {
+    TouchSettings t{};
+    if (!SystemParametersInfoW(kSpiGetTouchSettings, sizeof t, t.data(), 0)) return std::nullopt;
+    return t;
+}
+
+bool SetTouchSettings(TouchSettings t) {
+    return SystemParametersInfoW(kSpiSetTouchSettings, sizeof t, t.data(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != FALSE;
+}
+
+std::optional<DWORD> ReadSavedEdge(const wchar_t* name) {
+    DWORD v = 0, size = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, kWispTouch, name, RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS)
+        return std::nullopt;
+    return v;
+}
+
+std::optional<EdgeSwipes> ReadEdgeSwipes() {
+    const auto t = GetTouchSettings();
+    if (!t) return std::nullopt;
+    return EdgeSwipes{(*t)[kLeftEdge] != 0, (*t)[kRightEdge] != 0};
+}
+
+bool WriteEdgeSwipes(EdgeSwipes s) {
+    const auto original = GetTouchSettings();
+    if (!original) return false;
+    TouchSettings t = *original;
+    t[kLeftEdge] = s.left ? 1 : 0;
+    t[kRightEdge] = s.right ? 1 : 0;
+    if (!SetTouchSettings(t)) return false;
+    // A different struct layout on some Windows build would have changed another touch setting. win32k
+    // just saved the struct, so the saved edge values show whether we hit the right fields.
+    if (ReadSavedEdge(L"Left_Edgy_Enabled") != t[kLeftEdge] || ReadSavedEdge(L"Right_Edgy_Enabled") != t[kRightEdge]) {
+        SetTouchSettings(*original);
+        Log("edge swipes: unknown touch settings layout, left alone");
+        return false;
+    }
+    return true;
+}
+
+void SaveEdgeSwipes(EdgeSwipes s) {
+    const DWORD left = s.left ? 1 : 0, right = s.right ? 1 : 0;
+    RegSetKeyValueW(HKEY_CURRENT_USER, kWispTouch, L"Left_Edgy_Enabled", REG_DWORD, &left, sizeof left);
+    RegSetKeyValueW(HKEY_CURRENT_USER, kWispTouch, L"Right_Edgy_Enabled", REG_DWORD, &right, sizeof right);
+}
+
+bool ReadTaskbarAutoHide() {
+    APPBARDATA abd{sizeof abd};
+    return (SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE) != 0;
+}
+
+bool WriteTaskbarAutoHide(bool on) {
+    APPBARDATA abd{sizeof abd};
+    abd.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    abd.lParam = on ? ABS_AUTOHIDE : 0;
+    SHAppBarMessage(ABM_SETSTATE, &abd);
+    return ReadTaskbarAutoHide() == on;
+}
+}   // namespace
+
+WindowsSettings RealWindowsSettings() {
+    return {ReadTaskbarAutoHide, WriteTaskbarAutoHide, ReadEdgeSwipes, WriteEdgeSwipes, SaveEdgeSwipes};
+}
