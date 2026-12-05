@@ -11,6 +11,7 @@ std::vector<HWINEVENTHOOK> g_hooks;
 std::vector<std::wstring> g_exclusions;
 std::unordered_map<HWND, std::wstring> g_exeNames;   // per window: a window's process doesn't change
 FightGuard g_guard;
+std::unordered_map<HWND, uint64_t> g_lastAttempt;   // per window: when we last tried to maximize it
 HWND g_moving = nullptr;   // the window in a move or resize, if any
 
 std::wstring ExeName(HWND w) {
@@ -59,13 +60,26 @@ void MaybeMaximize(HWND w) {
     WindowFacts f = Facts(w);
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
     f.exe = ExeName(w);
-    if (!NeedsMaximize(f, g_exclusions) || !g_guard.Allow(uintptr_t(w), GetTickCount64())) return;
+    if (!NeedsMaximize(f, g_exclusions)) return;
+    // Our maximize lands asynchronously: events within 1 s of an attempt are its echo, not the app fighting back.
+    const uint64_t now = GetTickCount64();
+    if (const auto it = g_lastAttempt.find(w); it != g_lastAttempt.end() && now - it->second < 1000) return;
+    if (!g_guard.Allow(uintptr_t(w), now)) return;
+    g_lastAttempt[w] = now;
     Log("maximize: %ls (%ls)", f.exe.c_str(), f.className.c_str());
     ShowWindowAsync(w, SW_MAXIMIZE);   // async, so a hung app can't block us; maximizes on the window's monitor
 }
 
 void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG child, DWORD, DWORD) {
-    if (!w || object != OBJID_WINDOW || child != CHILDID_SELF || GetAncestor(w, GA_ROOT) != w) return;
+    if (!w || object != OBJID_WINDOW || child != CHILDID_SELF) return;
+    if (event == EVENT_OBJECT_DESTROY) {   // before the root check: the window is already gone, so it has no root
+        g_guard.Forget(uintptr_t(w));
+        g_exeNames.erase(w);
+        g_lastAttempt.erase(w);
+        if (g_moving == w) g_moving = nullptr;
+        return;
+    }
+    if (GetAncestor(w, GA_ROOT) != w) return;
     switch (event) {
     case EVENT_SYSTEM_MOVESIZESTART:
         g_moving = w;
@@ -73,11 +87,8 @@ void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG chil
     case EVENT_SYSTEM_MOVESIZEEND:   // a move or resize that didn't end in a snap ends maximized
         g_moving = nullptr;
         break;
-    case EVENT_OBJECT_DESTROY:
-        g_guard.Forget(uintptr_t(w));
-        g_exeNames.erase(w);
-        return;
     case EVENT_OBJECT_SHOW:             // a window appears
+    case EVENT_OBJECT_UNCLOAKED:        // a Store app or a window on another desktop becomes visible
     case EVENT_SYSTEM_MINIMIZEEND:      // restored from the taskbar
     case EVENT_OBJECT_LOCATIONCHANGE:   // restored down, or resized by its app
         if (w == g_moving) return;
@@ -99,6 +110,7 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
     hook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND);
     hook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND);
     hook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_SHOW);
+    hook(EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_UNCLOAKED);
     hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE);
     EnumWindows([](HWND w, LPARAM) -> BOOL { MaybeMaximize(w); return TRUE; }, 0);
 }
@@ -107,6 +119,7 @@ void StopMaximizer() {
     for (const HWINEVENTHOOK h : g_hooks) UnhookWinEvent(h);
     g_hooks.clear();
     g_exeNames.clear();
+    g_lastAttempt.clear();
     g_guard = FightGuard{};
     g_moving = nullptr;
 }
