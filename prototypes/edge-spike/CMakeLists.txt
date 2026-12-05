@@ -10,4 +10,4 @@ foreach(t swipe_test edgy_test strip_geometry_test pose_test)
 endforeach()
 
 add_executable(edge-spike main.cpp overlay.cpp)
-target_link_libraries(edge-spike PRIVATE edge_spike_core user32 shcore windowsapp CoreMessaging)
+target_link_libraries(edge-spike PRIVATE edge_spike_core user32 shcore windowsapp CoreMessaging hid)

@@ -5,12 +5,18 @@
 #include <DispatcherQueue.h>
 #include <shellscalingapi.h>
 #include "overlay.h"
+#include <winternl.h>   // NTSTATUS, needed by hidpi.h
+#include <hidusage.h>
+#include <hidpi.h>
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "edgy.h"
 #include "strip_geometry.h"
 #include "swipe.h"
@@ -176,6 +182,80 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     }
 }
 
+// Raw Input probe: does the digitizer still report the touches Windows swallows at the top edge?
+// Logs each contact's start and end, normalized 0-1 in the digitizer's own axes.
+struct RawContact {
+    float x0, y0, x, y;
+    ULONGLONG startMs;
+};
+std::map<ULONG, RawContact> g_rawContacts;
+std::map<HANDLE, std::vector<BYTE>> g_preparsed;
+
+void OnRawInput(HRAWINPUT input) {
+    UINT size = 0;
+    GetRawInputData(input, RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER));
+    std::vector<BYTE> buffer(size);
+    if (GetRawInputData(input, RID_INPUT, buffer.data(), &size, sizeof(RAWINPUTHEADER)) != size) return;
+    const auto* ri = reinterpret_cast<const RAWINPUT*>(buffer.data());
+    if (ri->header.dwType != RIM_TYPEHID) return;
+
+    std::vector<BYTE>& pp = g_preparsed[ri->header.hDevice];
+    if (pp.empty()) {
+        UINT n = 0;
+        GetRawInputDeviceInfoW(ri->header.hDevice, RIDI_PREPARSEDDATA, nullptr, &n);
+        pp.resize(n);
+        if (GetRawInputDeviceInfoW(ri->header.hDevice, RIDI_PREPARSEDDATA, pp.data(), &n) != n) return pp.clear();
+    }
+    const auto ppd = reinterpret_cast<PHIDP_PREPARSED_DATA>(pp.data());
+    HIDP_CAPS caps;
+    if (HidP_GetCaps(ppd, &caps) != HIDP_STATUS_SUCCESS) return;
+    std::vector<HIDP_VALUE_CAPS> values(caps.NumberInputValueCaps);
+    USHORT valueCount = caps.NumberInputValueCaps;
+    HidP_GetValueCaps(HidP_Input, values.data(), &valueCount, ppd);
+    auto capsFor = [&](USAGE usage, USHORT link) -> const HIDP_VALUE_CAPS* {
+        for (const auto& v : values)
+            if (v.UsagePage == HID_USAGE_PAGE_GENERIC && !v.IsRange && v.NotRange.Usage == usage && v.LinkCollection == link)
+                return &v;
+        return nullptr;
+    };
+    auto normalized = [](ULONG v, const HIDP_VALUE_CAPS* c) {
+        return float(LONG(v) - c->LogicalMin) / float(c->LogicalMax - c->LogicalMin);
+    };
+
+    const ULONG reportSize = ri->data.hid.dwSizeHid;
+    for (DWORD r = 0; r < ri->data.hid.dwCount; ++r) {
+        auto report = reinterpret_cast<PCHAR>(const_cast<BYTE*>(ri->data.hid.bRawData) + r * reportSize);
+        for (const auto& v : values) {   // one X per contact slot (link collection)
+            if (v.UsagePage != HID_USAGE_PAGE_GENERIC || v.IsRange || v.NotRange.Usage != HID_USAGE_GENERIC_X) continue;
+            const USHORT link = v.LinkCollection;
+            const HIDP_VALUE_CAPS* yCaps = capsFor(HID_USAGE_GENERIC_Y, link);
+            ULONG x = 0, y = 0, id = 0;
+            if (!yCaps || HidP_GetUsageValue(HidP_Input, HID_USAGE_PAGE_GENERIC, link, HID_USAGE_GENERIC_X, &x, ppd,
+                                             report, reportSize) != HIDP_STATUS_SUCCESS)
+                continue;
+            HidP_GetUsageValue(HidP_Input, HID_USAGE_PAGE_GENERIC, link, HID_USAGE_GENERIC_Y, &y, ppd, report, reportSize);
+            HidP_GetUsageValue(HidP_Input, HID_USAGE_PAGE_DIGITIZER, link, HID_USAGE_DIGITIZER_CONTACT_IDENTIFIER, &id, ppd,
+                               report, reportSize);
+            USAGE usages[16];
+            ULONG usageCount = 16;
+            HidP_GetUsages(HidP_Input, HID_USAGE_PAGE_DIGITIZER, link, usages, &usageCount, ppd, report, reportSize);
+            const bool tip = std::find(usages, usages + usageCount, HID_USAGE_DIGITIZER_TIP_SWITCH) != usages + usageCount;
+            const float xn = normalized(x, &v), yn = normalized(y, yCaps);
+            const auto it = g_rawContacts.find(id);
+            if (tip && it == g_rawContacts.end()) {
+                g_rawContacts[id] = {xn, yn, xn, yn, GetTickCount64()};
+            } else if (tip) {
+                it->second.x = xn;
+                it->second.y = yn;
+            } else if (it != g_rawContacts.end()) {
+                const RawContact& c = it->second;
+                Log("rawcontact,%lu,%.3f,%.3f,%.3f,%.3f,%llu", id, c.x0, c.y0, xn, yn, GetTickCount64() - c.startMs);
+                g_rawContacts.erase(it);
+            }
+        }
+    }
+}
+
 LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     Strip* s = nullptr;
     for (Strip& t : g_strips)
@@ -213,6 +293,9 @@ LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_DPICHANGED:
         PlaceStrips();
         return 0;
+    case WM_INPUT:
+        OnRawInput(reinterpret_cast<HRAWINPUT>(lp));
+        return DefWindowProcW(hwnd, msg, wp, lp);   // lets the system free the input
     case WM_ENDSESSION:
         if (wp) RestoreOnce();
         return 0;
@@ -300,6 +383,9 @@ int wmain(int argc, wchar_t** argv) {
     }
     PlaceStrips();
     SetConsoleCtrlHandler(OnConsoleEvent, TRUE);
+    const RAWINPUTDEVICE digitizer{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK,
+                                   g_strips[0].hwnd};
+    if (!RegisterRawInputDevices(&digitizer, 1, sizeof digitizer)) Log("raw,register-failed,%lu", GetLastError());
 
     if (keepWindowsSwipes) {
         Log("edgy,kept");
