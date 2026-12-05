@@ -45,7 +45,20 @@ void EnterModeNow() {
                       L"Turn them off in Settings > Bluetooth & devices > Touch.");
 }
 
-void ExitModeNow() { Log("app: exit mode, ok=%d", ExitMode(RealWindowsSettings(), BackupPath())); }
+void ExitModeNow() {
+    const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
+    Log("app: exit mode, ok=%d", ok);
+    std::error_code ec;
+    if (!ok && std::filesystem::exists(BackupPath(), ec))   // no backup just means there was nothing to restore
+        g_tray.Notify(L"Windows' settings aren't all back",
+                      L"metro11 couldn't restore taskbar auto-hide or the edge swipes. It tries again the next time it "
+                      L"starts; signing out and in also brings the edge swipes back.");
+}
+
+void QuitNow() {
+    if (g_settings.mode) ExitModeNow();   // "stop for now": the setting stays, so the next start enters again
+    PostQuitMessage(0);
+}
 
 void ShowMenu(HWND hwnd, POINT at) {
     const HMENU menu = CreatePopupMenu();
@@ -62,8 +75,7 @@ void ShowMenu(HWND hwnd, POINT at) {
         g_settings.mode ? EnterModeNow() : ExitModeNow();
         UpdateTip();
     } else if (cmd == kCmdQuit) {
-        if (g_settings.mode) ExitModeNow();   // "stop for now": the setting stays, so the next start enters again
-        PostQuitMessage(0);
+        QuitNow();
     }
 }
 
@@ -83,6 +95,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_tray.Add(hwnd, kTrayMessage);
         const WindowsSettings w = RealWindowsSettings();
         if (g_settings.mode && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
+        return 0;
+    }
+    if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind
+        QuitNow();
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
