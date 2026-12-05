@@ -244,6 +244,10 @@ void OnRawInput(HRAWINPUT input) {
             const auto it = g_rawContacts.find(id);
             if (tip && it == g_rawContacts.end()) {
                 g_rawContacts[id] = {xn, yn, xn, yn, GetTickCount64()};
+                // Touch is in use: bring click-through strips back, even with the pointer parked on
+                // them [Review Focus 3]. This touch already has its target; the next one is ours.
+                for (Strip& s : g_strips)
+                    if (s.passthrough) SetPassthrough(s, false);
             } else if (tip) {
                 it->second.x = xn;
                 it->second.y = yn;
