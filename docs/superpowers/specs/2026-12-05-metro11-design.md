@@ -134,7 +134,7 @@ Three parts:
 **Crash and hang recovery** [P restart; C details]:
 
 - A watchdog restarts the app after a crash, or when its UI thread hangs.
-- After 3 crashes within 5 minutes, the watchdog restores stock Windows settings, stops, and shows a notice. This bounds the damage of a crash loop.
+- After 3 crashes within 5 minutes, the watchdog restores stock Windows settings, turns the mode off so the next start begins with only the tray icon [U], stops, and shows a notice. This bounds the damage of a crash loop.
 
 **Settings we change, and restore** [C]:
 
@@ -162,7 +162,8 @@ Three parts:
   - Open windows stay maximized; they don't return to their old sizes.
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
-- Tray menu [C]: Enter or Exit Windows 8 mode, and Quit. Quit exits the mode first.
+- Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
