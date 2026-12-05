@@ -13,3 +13,5 @@ enable_testing()
 add_executable(smoke_test tests/smoke_test.cpp)
 target_include_directories(smoke_test PRIVATE tests)
 add_test(NAME smoke_test COMMAND smoke_test)
+
+add_subdirectory(prototypes/edge-spike)
