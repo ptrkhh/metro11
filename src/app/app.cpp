@@ -1,0 +1,122 @@
+#include "app.h"
+#include <windows.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <string>
+#include "files.h"
+#include "mode.h"
+#include "settings.h"
+#include "tray.h"
+
+namespace {
+constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;
+constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+UINT g_taskbarCreated = 0;
+Settings g_settings;
+Tray g_tray;
+
+// First run: start with Windows (HKCU Run key). Later: keep an existing entry pointing at this exe, in case
+// the folder moved. An entry the user deleted stays deleted.
+void UpdateAutostart(bool firstRun) {
+    const std::wstring command = L"\"" + ExePath() + L"\"";
+    wchar_t current[MAX_PATH + 3] = L"";
+    DWORD size = sizeof current;
+    const bool exists =
+        RegGetValueW(HKEY_CURRENT_USER, kRunKey, L"metro11", RRF_RT_REG_SZ, nullptr, current, &size) == ERROR_SUCCESS;
+    if ((firstRun && !exists) || (exists && command != current))
+        RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, L"metro11", REG_SZ, command.c_str(),
+                        DWORD((command.size() + 1) * sizeof(wchar_t)));
+}
+
+void UpdateTip() {
+    g_tray.SetTip(g_settings.mode ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
+}
+
+void EnterModeNow() {
+    const EnterResult r = EnterMode(RealWindowsSettings(), BackupPath());
+    Log("app: enter mode, ok=%d edgeSwipesOff=%d", r.ok, r.edgeSwipesOff);
+    if (!r.ok)
+        g_tray.Notify(L"Windows 8 mode didn't start", L"metro11 couldn't save Windows' own settings, so it changed nothing.");
+    else if (!r.edgeSwipesOff)
+        g_tray.Notify(L"Windows' edge swipes are still on",
+                      L"metro11 can't switch them off on this Windows version. "
+                      L"Turn them off in Settings > Bluetooth & devices > Touch.");
+}
+
+void ExitModeNow() { Log("app: exit mode, ok=%d", ExitMode(RealWindowsSettings(), BackupPath())); }
+
+void ShowMenu(HWND hwnd, POINT at) {
+    const HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_settings.mode ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
+    SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
+    const UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
+    const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN | align, at.x, at.y, hwnd, nullptr);
+    DestroyMenu(menu);
+    if (cmd == kCmdToggleMode) {
+        g_settings.mode = !g_settings.mode;
+        SaveSettings(SettingsPath(), g_settings);
+        g_settings.mode ? EnterModeNow() : ExitModeNow();
+        UpdateTip();
+    } else if (cmd == kCmdQuit) {
+        if (g_settings.mode) ExitModeNow();   // "stop for now": the setting stays, so the next start enters again
+        PostQuitMessage(0);
+    }
+}
+
+LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == kTrayMessage) {
+        switch (LOWORD(lp)) {
+        case WM_CONTEXTMENU:
+        case NIN_SELECT:
+        case NIN_KEYSELECT:
+            ShowMenu(hwnd, {GET_X_LPARAM(wp), GET_Y_LPARAM(wp)});
+            break;
+        }
+        return 0;
+    }
+    if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted
+        Log("app: Explorer restarted");
+        g_tray.Add(hwnd, kTrayMessage);
+        const WindowsSettings w = RealWindowsSettings();
+        if (g_settings.mode && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+}   // namespace
+
+int RunApp() {
+    CreateMutexW(nullptr, FALSE, L"Local\\metro11-app");   // held until the process ends
+    if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    const LoadedSettings loaded = LoadSettings(SettingsPath());
+    g_settings = loaded.settings;
+    if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);
+    UpdateAutostart(!loaded.existed);
+    Log("app: start, mode=%d firstRun=%d", g_settings.mode, !loaded.existed);
+
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = kAppWindowClass;
+    RegisterClassW(&wc);
+    const HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kAppWindowClass, L"metro11", WS_POPUP, 0, 0, 0, 0, nullptr,
+                                      nullptr, wc.hInstance, nullptr);
+    g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    g_tray.Add(hwnd, kTrayMessage);
+    UpdateTip();
+    if (g_settings.mode) EnterModeNow();
+    else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
+
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    g_tray.Remove();
+    Log("app: quit");
+    return 0;
+}
