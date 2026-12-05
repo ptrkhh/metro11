@@ -11,9 +11,11 @@ struct EdgySettings {
     bool operator==(const EdgySettings&) const = default;
 };
 
-// Registry errors other than "value absent" throw std::system_error.
-EdgySettings ReadEdgy(const std::wstring& subkey);                    // HKCU\<subkey>
-void WriteEdgy(const std::wstring& subkey, const EdgySettings& s);   // nullopt deletes the value
+// For kWispTouchKey these read and change Windows' live setting (see edgy.cpp); any other
+// subkey is a plain HKCU registry key, so tests never touch the real setting.
+// Errors other than "value absent" throw.
+EdgySettings ReadEdgy(const std::wstring& subkey);
+void WriteEdgy(const std::wstring& subkey, const EdgySettings& s);   // registry: nullopt deletes the value
 std::string FormatBackup(const EdgySettings& s);                      // "left=0\nright=absent\n"
 std::optional<EdgySettings> ParseBackup(const std::string& text);
 // Writes the backup only if it doesn't exist yet, then writes {0, 0}.

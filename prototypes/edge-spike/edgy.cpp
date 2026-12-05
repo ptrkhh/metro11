@@ -1,5 +1,6 @@
 #include "edgy.h"
 #include <windows.h>
+#include <array>
 #include <charconv>
 #include <fstream>
 #include <sstream>
@@ -26,11 +27,52 @@ static void WriteDword(const std::wstring& subkey, const wchar_t* name, std::opt
     if (r != ERROR_SUCCESS) throw std::system_error(r, std::system_category(), "writing an edge swipe value");
 }
 
+// Windows keeps the live touch settings in win32k; HKCU\...\Wisp\Touch is only its saved copy, so
+// writing the registry changes nothing until the next sign-in. Settings > Bluetooth & devices > Touch
+// uses these undocumented SystemParametersInfo actions instead (found on build 26300 with Process
+// Monitor and the disassembly of SettingsHandlers_Touch.dll): 17 DWORDs, edge swipes at [14] and [15].
+// With SPIF_UPDATEINIFILE, win32k also writes the 17 registry values itself.
+constexpr UINT kSpiGetTouchSettings = 0x92, kSpiSetTouchSettings = 0x93;
+constexpr size_t kLeftEdgy = 14, kRightEdgy = 15;
+using TouchSettings = std::array<DWORD, 17>;
+
+static TouchSettings GetTouchSettings() {
+    TouchSettings t{};
+    if (!SystemParametersInfoW(kSpiGetTouchSettings, sizeof t, t.data(), 0))
+        throw std::system_error(int(GetLastError()), std::system_category(), "reading the touch settings");
+    return t;
+}
+
+static void SetTouchSettings(TouchSettings t) {
+    if (!SystemParametersInfoW(kSpiSetTouchSettings, sizeof t, t.data(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE))
+        throw std::system_error(int(GetLastError()), std::system_category(), "writing the touch settings");
+}
+
+static void WriteLive(const EdgySettings& s) {
+    const TouchSettings original = GetTouchSettings();
+    TouchSettings t = original;
+    t[kLeftEdgy] = s.left.value_or(1);   // absent means Windows' default: on
+    t[kRightEdgy] = s.right.value_or(1);
+    SetTouchSettings(t);
+    // A different struct layout on another Windows build would change some other touch setting.
+    // win32k just saved the struct, so the saved edge values show whether we hit the right fields.
+    if (ReadDword(kWispTouchKey, L"Left_Edgy_Enabled") != t[kLeftEdgy] ||
+        ReadDword(kWispTouchKey, L"Right_Edgy_Enabled") != t[kRightEdgy]) {
+        SetTouchSettings(original);
+        throw std::runtime_error("unknown touch settings layout on this Windows build");
+    }
+}
+
 EdgySettings ReadEdgy(const std::wstring& subkey) {
+    if (subkey == kWispTouchKey) {
+        const TouchSettings t = GetTouchSettings();
+        return {t[kLeftEdgy], t[kRightEdgy]};
+    }
     return {ReadDword(subkey, L"Left_Edgy_Enabled"), ReadDword(subkey, L"Right_Edgy_Enabled")};
 }
 
 void WriteEdgy(const std::wstring& subkey, const EdgySettings& s) {
+    if (subkey == kWispTouchKey) return WriteLive(s);
     WriteDword(subkey, L"Left_Edgy_Enabled", s.left);
     WriteDword(subkey, L"Right_Edgy_Enabled", s.right);
 }
