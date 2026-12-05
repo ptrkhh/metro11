@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <string_view>
 #include "files.h"
 
 using namespace winrt::Windows::Data::Json;
@@ -17,8 +18,10 @@ std::string SettingsToJson(const Settings& s) {
 }
 
 std::optional<Settings> SettingsFromJson(const std::string& json) {
+    std::string_view text = json;
+    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);   // a UTF-8 BOM would make TryParse fail
     JsonObject o{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(json), o)) return std::nullopt;
+    if (!JsonObject::TryParse(winrt::to_hstring(text), o)) return std::nullopt;
     Settings s;
     if (o.HasKey(L"mode")) {
         const IJsonValue v = o.GetNamedValue(L"mode");
@@ -38,7 +41,13 @@ std::filesystem::path SettingsPath() { return DataDir() / L"settings.json"; }
 
 LoadedSettings LoadSettings(const std::filesystem::path& file) {
     const auto text = ReadWholeFile(file);
-    if (!text) return {};
+    if (!text) {
+        std::error_code ec;
+        if (!std::filesystem::exists(file, ec)) return {};   // first run
+        // It's there but unreadable (locked?). Don't call it a first run: the caller would save defaults over it.
+        Log("settings: %ls exists but can't be read; using defaults", file.c_str());
+        return {Settings{}, true};
+    }
     if (const auto s = SettingsFromJson(*text)) return {*s, true};
     Log("settings: %ls is broken; set aside as .bad, using defaults", file.c_str());
     std::filesystem::path bad = file;

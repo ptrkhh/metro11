@@ -22,5 +22,6 @@ struct LoadedSettings {
     bool existed = false;   // false on the first run
 };
 // A missing file gives defaults with existed = false. A broken one is renamed to <file>.bad and gives defaults.
+// One that exists but can't be read gives defaults with existed = true and is left where it is.
 LoadedSettings LoadSettings(const std::filesystem::path& file);
 bool SaveSettings(const std::filesystem::path& file, const Settings& s);

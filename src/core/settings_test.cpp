@@ -1,6 +1,7 @@
 #include "check.h"
 #include "files.h"
 #include "settings.h"
+#include <windows.h>
 
 int main() {
     // round trips
@@ -10,6 +11,9 @@ int main() {
     // missing keys keep their defaults; unknown keys are ignored
     CHECK(SettingsFromJson("{}") == Settings{});
     CHECK(SettingsFromJson("{\"version\":7,\"future\":[1,2]}") == Settings{});
+    // a UTF-8 BOM (Notepad, PowerShell 5.1) is skipped
+    CHECK(SettingsFromJson("\xEF\xBB\xBF{}") == Settings{});
+    CHECK(SettingsFromJson("\xEF\xBB\xBF{\"mode\":false}") == Settings{false, {}});
     // broken input, or a known key with the wrong type, is rejected
     CHECK(!SettingsFromJson("not json").has_value());
     CHECK(!SettingsFromJson("[]").has_value());
@@ -32,6 +36,15 @@ int main() {
     const LoadedSettings broken = LoadSettings(file);
     CHECK(broken.existed && broken.settings == Settings{});
     CHECK(std::filesystem::exists(dir / L"settings.json.bad"));
+    // a file that exists but can't be opened is not a first run, and is left alone
+    CHECK(SaveSettings(file, custom));
+    HANDLE lock = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    const LoadedSettings locked = LoadSettings(file);
+    CHECK(locked.existed && locked.settings == Settings{});
+    CloseHandle(lock);
+    CHECK(LoadSettings(file).settings == custom);
     CHECK(SettingsPath() == DataDir() / L"settings.json");
     std::filesystem::remove_all(dir);
 }
