@@ -1,0 +1,12 @@
+add_library(metro11_core STATIC files.cpp)
+target_include_directories(metro11_core PUBLIC .)
+
+# A unit test: <name>.cpp beside the code, linked to metro11_core, run by CTest.
+function(metro11_test name)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE metro11_core)
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+metro11_test(files_test)

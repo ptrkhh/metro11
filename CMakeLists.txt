@@ -15,3 +15,5 @@ target_include_directories(smoke_test PRIVATE tests)
 add_test(NAME smoke_test COMMAND smoke_test)
 
 add_subdirectory(prototypes/edge-spike)
+
+add_subdirectory(src)
