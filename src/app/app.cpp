@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <string>
 #include "files.h"
+#include "maximizer.h"
 #include "mode.h"
 #include "settings.h"
 #include "tray.h"
@@ -43,9 +44,11 @@ void EnterModeNow() {
         g_tray.Notify(L"Windows' edge swipes are still on",
                       L"metro11 can't switch them off on this Windows version. "
                       L"Turn them off in Settings > Bluetooth & devices > Touch.");
+    StartMaximizer(g_settings.maximizeExclusions);
 }
 
 void ExitModeNow() {
+    StopMaximizer();   // open windows stay maximized (spec 9.1)
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
     std::error_code ec;
