@@ -1,6 +1,40 @@
 #include "check.h"
 #include "files.h"
 #include "mode.h"
+#include <windows.h>
+#include <aclapi.h>
+
+// Makes `file` unreadable with a deny-read ACE while it can still be replaced, so a read that fails can't be
+// mistaken for a missing file by a write that fails too (a share lock would block both). Undone on destruction.
+struct ReadDenied {
+    std::filesystem::path file;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    PACL original = nullptr;
+
+    explicit ReadDenied(std::filesystem::path f) : file(std::move(f)) {
+        CHECK(GetNamedSecurityInfoW(file.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &original,
+                                    nullptr, &descriptor) == ERROR_SUCCESS);
+        BYTE everyone[SECURITY_MAX_SID_SIZE];
+        DWORD size = sizeof everyone;
+        CHECK(CreateWellKnownSid(WinWorldSid, nullptr, everyone, &size));
+        EXPLICIT_ACCESSW deny{};
+        deny.grfAccessPermissions = FILE_READ_DATA;
+        deny.grfAccessMode = DENY_ACCESS;
+        BuildTrusteeWithSidW(&deny.Trustee, everyone);
+        PACL denied = nullptr;
+        CHECK(SetEntriesInAclW(1, &deny, original, &denied) == ERROR_SUCCESS);
+        Apply(denied);
+        LocalFree(denied);
+    }
+    ~ReadDenied() {
+        Apply(original);
+        LocalFree(descriptor);
+    }
+    void Apply(PACL dacl) {
+        CHECK(SetNamedSecurityInfoW(const_cast<wchar_t*>(file.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl,
+                                    nullptr) == ERROR_SUCCESS);
+    }
+};
 
 struct FakeWindows {
     bool autoHide = false;
@@ -79,6 +113,21 @@ int main() {
         win.autoHide = true;
         CHECK(WriteFileAtomic(backup, "garbage"));
         CHECK(EnterMode(win.Api(), backup).ok);
+        CHECK(ParseStock(*ReadWholeFile(backup)) == original);
+        std::filesystem::remove(backup);
+    }
+    {   // a backup that exists but can't be read: Windows holds the mode's own values after a crash, so entering
+        // must change nothing and must not write a backup from them
+        FakeWindows win;
+        win.autoHide = true;
+        win.swipes = EdgeSwipes{false, false};
+        CHECK(WriteFileAtomic(backup, FormatStock(original)));
+        {
+            const ReadDenied denied(backup);
+            CHECK(!ReadWholeFile(backup));
+            CHECK(!EnterMode(win.Api(), backup).ok);
+            CHECK(win.autoHide && win.swipes == EdgeSwipes{false, false});
+        }
         CHECK(ParseStock(*ReadWholeFile(backup)) == original);
         std::filesystem::remove(backup);
     }

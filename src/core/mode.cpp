@@ -5,6 +5,12 @@ std::filesystem::path BackupPath() { return DataDir() / L"stock-backup.txt"; }
 
 EnterResult EnterMode(const WindowsSettings& w, const std::filesystem::path& backup) {
     const auto text = ReadWholeFile(backup);
+    std::error_code ignored;
+    if (!text && std::filesystem::exists(backup, ignored)) {
+        // Not a missing backup: after a crash Windows holds the mode's own values, so they are not the originals.
+        Log("mode: backup exists but can't be read; leaving Windows alone");
+        return {};
+    }
     std::optional<Stock> stock = text ? ParseStock(*text) : std::nullopt;
     if (!stock) {
         // No backup: Windows' current values are the originals. A broken one: Windows' defaults are the best guess.

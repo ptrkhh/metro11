@@ -17,7 +17,7 @@ WindowsSettings RealWindowsSettings();
 std::filesystem::path BackupPath();   // DataDir()\stock-backup.txt
 
 struct EnterResult {
-    bool ok = false;              // false: no backup could be written, so nothing was changed
+    bool ok = false;              // false: no backup could be written or an existing one can't be read, so nothing was changed
     bool edgeSwipesOff = false;   // false: Windows' edge swipes were left on
 };
 // Saves Windows' values to `backup` unless one is already there (it then holds the true originals, for
