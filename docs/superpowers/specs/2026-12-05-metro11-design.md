@@ -175,12 +175,16 @@ Three parts:
 
 - Right edge: charms. Left edge: switcher. Top edge: snap gesture [U/P].
 - Edge swipes are touch only. Pen and mouse use the corners [C].
-- Mechanism [P]:
-  - Turn off Windows' own left- and right-edge swipes with their per-edge setting: Settings > Bluetooth & devices > Touch. Community sources name the registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch`, split per edge since late-2024 builds. They are undocumented: verify on the device that changes apply without signing out.
-  - Thin topmost windows of ours along the left, right and top edges catch touches that start there, so the app underneath doesn't react too.
-  - The finger position comes from pointer messages. If those prove unreliable, use the digitizer's Raw Input instead. swipe-for-10start found Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) reliable without special rights.
-- **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used. The prototype (section 15) proves it.
-- **Edge taps** [U]: a tap in the outermost few pixels goes to us, not to the app. That is accepted. Strips are as thin as the touchscreen allows; the prototype measures how thin.
+- Mechanism [P; changed by the prototype, see `docs/prototypes/edge-spike-findings.md`]:
+  - Turn off Windows' own left- and right-edge swipes the way Settings > Bluetooth & devices > Touch does [U]:
+    - The undocumented `SystemParametersInfo` actions 0x92 (get) and 0x93 (set) work on a 17-DWORD touch-settings struct; the left edge is index 14, the right edge index 15.
+    - The registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch` are only win32k's saved copy. Writing them changes nothing until the next sign-in.
+    - Guard against a different struct layout on other Windows builds: check the values win32k saves. If the check fails, leave Windows' swipes alone and tell the user [C].
+  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 6 DIP.
+  - On the left and right, the finger position comes from pointer messages.
+  - The top edge comes from the digitizer's Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) [U]. Windows swallows quick swipes from the top bezel before any window sees them, so a strip can't catch them, and no app reacts to them either.
+- **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used (any Raw Input contact). The prototype proved this. The touch that brings a strip back still goes to the app underneath; the next one is ours.
+- **Edge taps** [U]: a tap in the outermost few pixels goes to us, not to the app. That is accepted. Strips are as thin as the touchscreen allows; see the widths above.
 - **Scrollbars stay reachable** [U]: a strip stays well under a scrollbar's width. Scrollbars at the right edge of a maximized app can still be dragged by touch, and fully by mouse, touchpad and pen.
 - Edge strips exist only on touch displays [C].
 - Edges stay active over full-screen apps, as in Windows 8 [C].
@@ -380,6 +384,8 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
    - All of this works over elevated, full-screen and Store-app windows.
 
    If it fails, stop and take the options back to the user. One fallback is to keep Windows' own swipe recognizer and redirect its result through the mod, but that loses the finger-following motion.
+
+   Result (2026-12-05): passed for the left and right edges once Windows' swipes were switched through `SystemParametersInfo`. The top edge needs Raw Input. The user decided to go ahead [U]. Details: `docs/prototypes/edge-spike-findings.md`.
 2. **Mod hooks drift with Windows updates.** The fail-safe in section 8 covers this. Check after each Windows feature update.
 3. **Motion fidelity** depends on good Windows 8.1 references. Get them early.
 4. **Smart App Control** must be off. The README says so.
