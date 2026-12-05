@@ -1,5 +1,6 @@
 #include "watchdog.h"
 #include <windows.h>
+#include <filesystem>
 #include <string>
 #include <vector>
 #include "app.h"
@@ -49,10 +50,17 @@ void GiveUp() {
     s.settings.mode = false;   // the next start comes back with the mode off
     SaveSettings(SettingsPath(), s.settings);
     Log("watchdog: crash loop; Windows restored=%d; stopping", restored);
+    std::error_code ec;
+    const bool incomplete = !restored && std::filesystem::exists(BackupPath(), ec);   // a backup is left to restore
     MessageBoxW(nullptr,
-                L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
-                L"Windows' own taskbar and edge-swipe settings are back. The next time metro11 starts, "
-                L"Windows 8 mode is off; turn it on from the tray icon.",
+                incomplete
+                    ? L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
+                      L"It couldn't put all of Windows' own taskbar and edge-swipe settings back; the next time "
+                      L"metro11 starts, it tries again (signing out and in also brings the edge swipes back). "
+                      L"Windows 8 mode stays off until you turn it on from the tray icon."
+                    : L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
+                      L"Windows' own taskbar and edge-swipe settings are back. The next time metro11 starts, "
+                      L"Windows 8 mode is off; turn it on from the tray icon.",
                 L"metro11", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
 }
 }   // namespace
@@ -67,18 +75,18 @@ int RunWatchdog() {
     for (;;) {
         STARTUPINFOW si{sizeof si};
         PROCESS_INFORMATION app{};
-        if (!CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &app)) {
-            Log("watchdog: can't start the app (error %lu)", GetLastError());
-            return 1;
+        if (CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &app)) {
+            CloseHandle(app.hThread);
+            const DWORD code = Supervise(app);
+            CloseHandle(app.hProcess);
+            if (code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN)) {   // quit, or sign-out/shutdown
+                Log("watchdog: the app ended (0x%lx); stopping", code);
+                return 0;
+            }
+            Log("watchdog: the app crashed (0x%lx)", code);
+        } else {
+            Log("watchdog: can't start the app (error %lu)", GetLastError());   // counts like a crash
         }
-        CloseHandle(app.hThread);
-        const DWORD code = Supervise(app);
-        CloseHandle(app.hProcess);
-        if (code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN)) {   // quit, or sign-out/shutdown
-            Log("watchdog: the app ended (0x%lx); stopping", code);
-            return 0;
-        }
-        Log("watchdog: the app crashed (0x%lx)", code);
         crashes.push_back(GetTickCount64());
         if (IsCrashLoop(crashes)) {
             GiveUp();
