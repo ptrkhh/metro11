@@ -51,16 +51,16 @@
   - Presets `arm64-debug`, `arm64-release`, `x64-debug` and `x64-release`, each for configure, build and test. Binary dir: `build/<preset>`.
   - `scripts/build.ps1 [-Arch arm64|x64] [-Config Debug|Release] [-NoTest]`: configures, builds and tests; exits non-zero on any failure.
 
-- [ ] **Step 1: Check that Smart App Control is off**
+- [x] **Step 1: Check that Smart App Control is off**
 
 Run: `reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState`
 Expected: `0x0`. For any other value, ask the user to turn Smart App Control off: Windows Security > App & browser control > Smart App Control settings > Off. Our unsigned builds, test programs included, won't run until it is off.
 
-- [ ] **Step 2: Check that the repo is on the Windows filesystem**
+- [x] **Step 2: Check that the repo is on the Windows filesystem**
 
 The repo must be under a Windows drive path such as `C:\git\metro11`, not inside WSL's own filesystem; MSVC and CMake can't build from `\\wsl$` paths. If Claude Code runs in WSL, work in the `/mnt/c/...` path and call Windows tools through `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...`.
 
-- [ ] **Step 3: Install the build tools if they are missing**
+- [x] **Step 3: Install the build tools if they are missing**
 
 Run: `& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`
 
@@ -72,7 +72,7 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet -
 
 Expected: the vswhere command now prints an installation path.
 
-- [ ] **Step 4: Write the test harness and the smoke test**
+- [x] **Step 4: Write the test harness and the smoke test**
 
 `tests/check.h` (variadic, so commas inside braces work):
 
@@ -98,7 +98,7 @@ Expected: the vswhere command now prints an installation path.
 int main() { CHECK(1 + 1 == 2); }
 ```
 
-- [ ] **Step 5: Write `CMakeLists.txt`**
+- [x] **Step 5: Write `CMakeLists.txt`**
 
 - `cmake_minimum_required(VERSION 3.25)`, `project(metro11 LANGUAGES CXX)`.
 - C++20, required, no extensions.
@@ -106,14 +106,14 @@ int main() { CHECK(1 + 1 == 2); }
 - `enable_testing()`.
 - Target `smoke_test` from `tests/smoke_test.cpp`, include dir `tests`, `add_test(NAME smoke_test COMMAND smoke_test)`.
 
-- [ ] **Step 6: Write `CMakePresets.json`**
+- [x] **Step 6: Write `CMakePresets.json`**
 
 - Version 6.
 - A hidden configure preset `base` with generator `Ninja` and binaryDir `${sourceDir}/build/${presetName}`.
 - Four configure presets that inherit `base`: `arm64-debug`, `arm64-release`, `x64-debug`, `x64-release`, with `CMAKE_BUILD_TYPE` set to `Debug` or `Release`.
 - Build presets and test presets with the same four names. Test presets set `"output": {"outputOnFailure": true}`.
 
-- [ ] **Step 7: Write `scripts/build.ps1`**
+- [x] **Step 7: Write `scripts/build.ps1`**
 
 - Start with `$ErrorActionPreference = 'Stop'`.
 - Find Visual Studio with the vswhere command from Step 3.
@@ -125,12 +125,12 @@ int main() { CHECK(1 + 1 == 2); }
 - Skip `ctest` when `-NoTest` is given, or when the target is arm64 and the host is x64 (arm64 tests can't run there). On the 2-in-1, x64 tests run under emulation.
 - After each native command: `if ($LASTEXITCODE) { exit $LASTEXITCODE }`.
 
-- [ ] **Step 8: Build and test both architectures**
+- [x] **Step 8: Build and test both architectures**
 
 Run: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Arch arm64`, then the same with `-Arch x64`.
 Expected, each time: output ends with `100% tests passed, 0 tests failed out of 1`.
 
-- [ ] **Step 9: Ignore build output and commit**
+- [x] **Step 9: Ignore build output and commit**
 
 Append `build/` to `.gitignore`.
 
@@ -174,7 +174,7 @@ public:
 
 - Also produces the static library target `edge_spike_core`, with public include dir `prototypes/edge-spike`. Later tasks add their sources to it.
 
-- [ ] **Step 1: Write the failing test `prototypes/edge-spike/swipe_test.cpp`**
+- [x] **Step 1: Write the failing test `prototypes/edge-spike/swipe_test.cpp`**
 
 ```cpp
 #include "check.h"
@@ -211,7 +211,7 @@ int main() {
 }
 ```
 
-- [ ] **Step 2: Add the header, an empty `swipe.cpp` and the targets, then run the test to see it fail**
+- [x] **Step 2: Add the header, an empty `swipe.cpp` and the targets, then run the test to see it fail**
 
 In `prototypes/edge-spike/CMakeLists.txt`:
 - `add_library(edge_spike_core STATIC swipe.cpp)` with public include dir `.`.
@@ -220,7 +220,7 @@ In `prototypes/edge-spike/CMakeLists.txt`:
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: FAIL with `LNK2019` unresolved externals for `EdgeSwipe` members.
 
-- [ ] **Step 3: Implement `EdgeSwipe` in `swipe.cpp`**
+- [x] **Step 3: Implement `EdgeSwipe` in `swipe.cpp`**
 
 `Up` decides in this order:
 1. Never engaged: `Tap` if `upMs - downMs <= tapMaxMs`, otherwise `Cancel`.
@@ -230,12 +230,12 @@ Expected: FAIL with `LNK2019` unresolved externals for `EdgeSwipe` members.
 
 Release speed = (inward at `Up` − inward of the oldest sample within the last 50 ms) ÷ the time between those two samples. If that span is 0 ms, use the previous sample instead.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: `100% tests passed, 0 tests failed out of 2`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add CMakeLists.txt prototypes/edge-spike
@@ -270,7 +270,7 @@ bool RestoreWindowsSwipes(const std::wstring& subkey, const std::filesystem::pat
 - `TurnOffWindowsSwipes` writes the backup file only if it doesn't exist yet, then writes `{0, 0}`.
 - `RestoreWindowsSwipes` writes the backup's values back and deletes the file. It returns false if there is no backup file, or the file doesn't parse.
 
-- [ ] **Step 1: Write the failing test `prototypes/edge-spike/edgy_test.cpp`**
+- [x] **Step 1: Write the failing test `prototypes/edge-spike/edgy_test.cpp`**
 
 ```cpp
 #include "check.h"
@@ -316,23 +316,23 @@ int main() {
 }
 ```
 
-- [ ] **Step 2: Add the header, an empty `edgy.cpp` and the test target, then run the test to see it fail**
+- [x] **Step 2: Add the header, an empty `edgy.cpp` and the test target, then run the test to see it fail**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: FAIL with `LNK2019` unresolved externals for the `edgy.h` functions.
 
-- [ ] **Step 3: Implement `edgy.cpp`**
+- [x] **Step 3: Implement `edgy.cpp`**
 
 - Read with `RegGetValueW` (`RRF_RT_REG_DWORD`). A missing value or key gives `nullopt`.
 - Write with `RegSetKeyValueW` (`REG_DWORD`); this creates the key if needed. Delete with `RegDeleteKeyValueW`.
 - Backup: create the parent folder with `std::filesystem::create_directories`.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: `100% tests passed, 0 tests failed out of 3`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add prototypes/edge-spike
@@ -386,7 +386,7 @@ bool StripShouldReturn(const RECT& strip, UINT dpi, float marginDip, POINT curso
   - `click-on-strip,<left|right|top>,mouse|pen`
   - `exit`
 
-- [ ] **Step 1: Write the failing test `prototypes/edge-spike/strip_geometry_test.cpp`**
+- [x] **Step 1: Write the failing test `prototypes/edge-spike/strip_geometry_test.cpp`**
 
 ```cpp
 #include "check.h"
@@ -416,17 +416,17 @@ int main() {
 }
 ```
 
-- [ ] **Step 2: Add the header, an empty `strip_geometry.cpp` and the test target, then run the test to see it fail**
+- [x] **Step 2: Add the header, an empty `strip_geometry.cpp` and the test target, then run the test to see it fail**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: FAIL with `LNK2019` unresolved externals for `StripRect`, `InwardDip`, `StripShouldReturn`.
 
-- [ ] **Step 3: Implement `strip_geometry.cpp`, then run the tests to see them pass**
+- [x] **Step 3: Implement `strip_geometry.cpp`, then run the tests to see them pass**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: `100% tests passed, 0 tests failed out of 4`
 
-- [ ] **Step 4: Write `main.cpp`**
+- [x] **Step 4: Write `main.cpp`**
 
 Startup and exit:
 - **Single instance:** a named mutex `Local\metro11-edge-spike`. If it already exists, print `already running` and exit with code 1.
@@ -465,7 +465,7 @@ Quitting:
 - `WM_CLOSE` on any strip quits.
 - The `--seconds` timer quits.
 
-- [ ] **Step 5: Build and self-check without touching the screen**
+- [x] **Step 5: Build and self-check without touching the screen**
 
 1. Run `scripts/build.ps1 -Arch arm64`.
 2. Run `reg query HKCU\Software\Microsoft\Wisp\Touch` and note the result; this is the baseline.
@@ -477,7 +477,7 @@ Quitting:
    - `reg query` matches the baseline (absent values are absent again).
    - The log contains a `strips,3,...` line and ends with `edgy,restored` and then `exit`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add prototypes/edge-spike
@@ -520,7 +520,7 @@ public:
 };
 ```
 
-- [ ] **Step 1: Write the failing test `prototypes/edge-spike/pose_test.cpp`**
+- [x] **Step 1: Write the failing test `prototypes/edge-spike/pose_test.cpp`**
 
 ```cpp
 #include "check.h"
@@ -537,17 +537,17 @@ int main() {
 }
 ```
 
-- [ ] **Step 2: Add the header, an empty `pose.cpp` and the test target, then run the test to see it fail**
+- [x] **Step 2: Add the header, an empty `pose.cpp` and the test target, then run the test to see it fail**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: FAIL with `LNK2019` unresolved external `PoseFor`.
 
-- [ ] **Step 3: Implement `PoseFor`, then run the tests to see them pass**
+- [x] **Step 3: Implement `PoseFor`, then run the tests to see them pass**
 
 Run: `scripts/build.ps1 -Arch arm64`
 Expected: `100% tests passed, 0 tests failed out of 5`
 
-- [ ] **Step 4: Implement `Overlay` and wire it into `main.cpp`**
+- [x] **Step 4: Implement `Overlay` and wire it into `main.cpp`**
 
 Setup, in `main`, before creating the `Overlay`:
 1. `winrt::init_apartment(winrt::apartment_type::single_threaded)`
@@ -576,12 +576,12 @@ Wiring in `main.cpp`:
 - On each move while engaged: call `Track`.
 - On up: call `End(result == SwipeResult::Commit)`.
 
-- [ ] **Step 5: Build and smoke-check with the user**
+- [x] **Step 5: Build and smoke-check with the user**
 
 Run `scripts/build.ps1 -Arch arm64`, then start `edge-spike.exe --seconds 120`. Ask the user to swipe in once each from the left, right and top edges.
 Expected: a placeholder follows the finger and settles smoothly on release, and the log has three `gesture` lines.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add prototypes/edge-spike
@@ -597,7 +597,7 @@ git commit -m "proto: add composition placeholder that follows the finger"
 - Consumes: the `edge-spike.exe` command line and the log format (Task 4).
 - Produces: the findings that Plans 2 and 3 build on: the strip width, the swipe thresholds, the result of each check, and the user's go/no-go decision.
 
-- [ ] **Step 1: Prepare the session**
+- [x] **Step 1: Prepare the session**
 
 Ask the user for about 30 minutes with the 2-in-1, and to open these windows:
 - Edge, maximized on a long page, opened after another page so it has history to go back to.
@@ -609,12 +609,12 @@ Ask the user for about 30 minutes with the 2-in-1, and to open these windows:
 
 Record the Windows version from `reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v DisplayVersion` and `/v CurrentBuild`.
 
-- [ ] **Step 2: Baseline, with the prototype not running**
+- [x] **Step 2: Baseline, with the prototype not running**
 
 Ask the user to swipe in from the left edge and from the right edge.
 Expected: Widgets and Notification Center open. Record the result.
 
-- [ ] **Step 3: Measure how thin the strips can be**
+- [x] **Step 3: Measure how thin the strips can be**
 
 1. Run `edge-spike.exe --width 24 --show-strips`.
 2. Ask the user for 10 slow and 10 fast swipes from each edge, each starting on the bezel. Quit with Ctrl+C.
@@ -622,7 +622,7 @@ Expected: Widgets and Notification Center open. Record the result.
 4. W is the smallest whole DIP that is above 95% of those values, with a minimum of 2.
 5. If W is more than 8, stop and ask the user. A strip that wide covers too much of a scrollbar; the spec says "well under a scrollbar's width".
 
-- [ ] **Step 4: Run the checks with `edge-spike.exe --width W`**
+- [x] **Step 4: Run the checks with `edge-spike.exe --width W`**
 
 For each check, record the result and the matching log lines.
 
@@ -641,18 +641,18 @@ For each check, record the result and the matching log lines.
 | C11 | Quit with Ctrl+C, then swipe in from the left and right edges | The log ends with `edgy,restored` and `exit`. Widgets and Notification Center open again without signing out. |
 | C12 | Start it again, run `taskkill /f /im edge-spike.exe`, then `edge-spike.exe --restore`, then swipe in from the left and right | Windows' panels open again. |
 
-- [ ] **Step 5: If C1 fails (Windows' own panel still opens), investigate**
+- [x] **Step 5: If C1 fails (Windows' own panel still opens), investigate**
 
 1. Confirm with `reg query` that both values are `0x0`.
 2. Install Sysinternals Process Monitor (`winget search "Process Monitor"` finds it; it needs one UAC prompt). Filter on `SystemSettings.exe`, then ask the user to flip the two edge switches in Settings > Bluetooth & devices > Touch.
 3. Record every registry write and other operation it makes besides the two values. Try those in `edgy.cpp`.
 4. If only signing out applies the change, record that and ask the user how to proceed before Plan 2.
 
-- [ ] **Step 6: If C2 fails, retry wider, then stop if it still fails**
+- [x] **Step 6: If C2 fails, retry wider, then stop if it still fails**
 
 Retry C2 with W + 4, staying at 8 or below. If it still fails, stop. Write the findings and take the options to the user.
 
-- [ ] **Step 7: Write `docs/prototypes/edge-spike-findings.md`**
+- [x] **Step 7: Write `docs/prototypes/edge-spike-findings.md`**
 
 Sections:
 - **Windows version.**
@@ -666,7 +666,7 @@ Sections:
 - **Recommendation for Plans 2 and 3.**
 - **The user's decision.**
 
-- [ ] **Step 8: Commit and ask the user to decide**
+- [x] **Step 8: Commit and ask the user to decide**
 
 ```bash
 git add docs/prototypes/edge-spike-findings.md
