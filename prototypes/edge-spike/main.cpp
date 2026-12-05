@@ -2,7 +2,9 @@
 // Thin topmost strips on the primary monitor's left, right and top edges catch touch swipes;
 // mouse, touchpad and pen pass through. Everything is logged for the device session.
 #include <windows.h>
+#include <DispatcherQueue.h>
 #include <shellscalingapi.h>
+#include "overlay.h"
 #include <cstdarg>
 #include <cstdio>
 #include <filesystem>
@@ -31,10 +33,13 @@ struct Gesture {   // the one touch gesture in progress; strip == nullptr when t
     UINT32 id = 0;
     EdgeSwipe swipe;
     float downDip = 0, lastDip = 0;
+    float fingerXDip = 0, fingerYDip = 0;   // monitor-relative, for the overlay
     uint64_t downMs = 0, lastMs = 0;
     double latencySumMs = 0;
     int latencyCount = 0;
+    bool overlayShown = false;
 } g_gesture;
+Overlay* g_overlay = nullptr;
 
 constexpr UINT_PTR kReturnTimer = 1, kQuitTimer = 2;
 std::filesystem::path g_backup;
@@ -102,6 +107,10 @@ void SetPassthrough(Strip& s, bool on) {
     Log("passthrough,%s,%s", EdgeName(s.edge), on ? "on" : "off");
 }
 
+void RaiseStrips() {
+    for (Strip& s : g_strips) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 bool CursorSuppressed() {   // Windows hides the cursor while touch or pen is in use
     CURSORINFO ci{sizeof ci};
     return GetCursorInfo(&ci) && (ci.flags & CURSOR_SUPPRESSED);
@@ -116,6 +125,8 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     if (active && haveInfo) {
         g.lastDip = InwardDip(g.strip->edge, g_monitor, g_dpi, pi.ptPixelLocation);
         g.lastMs = pi.dwTime;
+        g.fingerXDip = float(pi.ptPixelLocation.x - g_monitor.left) * 96.0f / float(g_dpi);
+        g.fingerYDip = float(pi.ptPixelLocation.y - g_monitor.top) * 96.0f / float(g_dpi);
     }
     switch (msg) {
     case WM_POINTERDOWN:
@@ -135,6 +146,14 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     case WM_POINTERUPDATE:
         if (active && haveInfo) {
             g.swipe.Move(g.lastDip, g.lastMs);
+            if (g.swipe.Engaged()) {
+                if (!g.overlayShown) {
+                    g_overlay->Begin(g.strip->edge, g_monitor, g_dpi);
+                    RaiseStrips();   // keep the strips above the overlay for the next swipe
+                    g.overlayShown = true;
+                }
+                g_overlay->Track(g.fingerXDip, g.fingerYDip);
+            }
             if (pi.PerformanceCount) {
                 LARGE_INTEGER now;
                 QueryPerformanceCounter(&now);
@@ -151,6 +170,8 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         const SwipeResult r = g.swipe.Up(g.lastDip, g.lastMs);
         Log("gesture,%s,%.1f,%.1f,%.1f,%llu,%s,%.2f", EdgeName(g.strip->edge), g.downDip, g.swipe.MaxInward(),
             g.lastDip, g.lastMs - g.downMs, ResultName(r), g.latencyCount ? g.latencySumMs / g.latencyCount : 0.0);
+        if (g.overlayShown) g_overlay->End(r == SwipeResult::Commit);
+        g.overlayShown = false;
         g.strip = nullptr;
     }
 }
@@ -202,9 +223,7 @@ LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
-    for (Strip& s : g_strips) SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-}
+void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) { RaiseStrips(); }
 
 BOOL WINAPI OnConsoleEvent(DWORD) {   // all events: Ctrl+C, Ctrl+Break, close, logoff, shutdown
     RestoreOnce();
@@ -257,6 +276,14 @@ int wmain(int argc, wchar_t** argv) {
         puts("already running");
         return 1;
     }
+
+    winrt::init_apartment(winrt::apartment_type::single_threaded);
+    const DispatcherQueueOptions queueOptions{sizeof queueOptions, DQTYPE_THREAD_CURRENT, DQTAT_COM_STA};
+    winrt::Windows::System::DispatcherQueueController queue{nullptr};
+    winrt::check_hresult(CreateDispatcherQueueController(
+        queueOptions, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(winrt::put_abi(queue))));
+    Overlay overlay;
+    g_overlay = &overlay;
 
     WNDCLASSW wc{};
     wc.lpfnWndProc = StripProc;
