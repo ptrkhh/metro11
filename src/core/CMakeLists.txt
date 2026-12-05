@@ -25,3 +25,6 @@ target_link_libraries(system_check PRIVATE metro11_core)
 
 target_sources(metro11_core PRIVATE crash_loop.cpp)
 metro11_test(crash_loop_test)
+
+target_sources(metro11_core PRIVATE window_rules.cpp)
+metro11_test(window_rules_test)
