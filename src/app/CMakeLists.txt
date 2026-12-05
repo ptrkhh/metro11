@@ -1,2 +1,2 @@
-add_executable(metro11 WIN32 main.cpp app.cpp tray.cpp)
+add_executable(metro11 WIN32 main.cpp app.cpp tray.cpp watchdog.cpp)
 target_link_libraries(metro11 PRIVATE metro11_core)

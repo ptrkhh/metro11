@@ -1,0 +1,89 @@
+#include "watchdog.h"
+#include <windows.h>
+#include <string>
+#include <vector>
+#include "app.h"
+#include "crash_loop.h"
+#include "files.h"
+#include "mode.h"
+#include "settings.h"
+
+namespace {
+constexpr DWORD kCheckMs = 5000;   // how often the app's window is asked to answer
+constexpr UINT kReplyMs = 5000;    // how long it gets
+constexpr int kHungChecks = 2;     // unanswered checks in a row before the app counts as hung
+constexpr UINT kHungExitCode = 0xE11D;
+
+HWND FindAppWindow(DWORD pid) {
+    for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, kAppWindowClass, nullptr)) != nullptr;) {
+        DWORD owner = 0;
+        GetWindowThreadProcessId(w, &owner);
+        if (owner == pid) return w;
+    }
+    return nullptr;
+}
+
+// Waits for the app to exit. If its window stops answering, kills it. Returns the exit code.
+DWORD Supervise(const PROCESS_INFORMATION& app) {
+    int unanswered = 0;
+    while (WaitForSingleObject(app.hProcess, kCheckMs) == WAIT_TIMEOUT) {
+        const HWND w = FindAppWindow(app.dwProcessId);
+        if (!w) continue;   // still starting
+        DWORD_PTR ignored = 0;
+        if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, kReplyMs, &ignored)) {
+            unanswered = 0;
+        } else if (++unanswered >= kHungChecks) {
+            Log("watchdog: the app isn't responding, killing it");
+            TerminateProcess(app.hProcess, kHungExitCode);
+            WaitForSingleObject(app.hProcess, 5000);
+        }
+    }
+    DWORD code = 1;
+    GetExitCodeProcess(app.hProcess, &code);
+    return code;
+}
+
+void GiveUp() {
+    const bool restored = ExitMode(RealWindowsSettings(), BackupPath());
+    LoadedSettings s = LoadSettings(SettingsPath());
+    s.settings.mode = false;   // the next start comes back with the mode off
+    SaveSettings(SettingsPath(), s.settings);
+    Log("watchdog: crash loop; Windows restored=%d; stopping", restored);
+    MessageBoxW(nullptr,
+                L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
+                L"Windows' own taskbar and edge-swipe settings are back. The next time metro11 starts, "
+                L"Windows 8 mode is off; turn it on from the tray icon.",
+                L"metro11", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+}
+}   // namespace
+
+int RunWatchdog() {
+    CreateMutexW(nullptr, FALSE, L"Local\\metro11");   // held until the process ends
+    if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    RotateLog();
+    Log("watchdog: start");
+    std::wstring commandLine = L"\"" + ExePath() + L"\" --app";
+    std::vector<uint64_t> crashes;
+    for (;;) {
+        STARTUPINFOW si{sizeof si};
+        PROCESS_INFORMATION app{};
+        if (!CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &app)) {
+            Log("watchdog: can't start the app (error %lu)", GetLastError());
+            return 1;
+        }
+        CloseHandle(app.hThread);
+        const DWORD code = Supervise(app);
+        CloseHandle(app.hProcess);
+        if (code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN)) {   // quit, or sign-out/shutdown
+            Log("watchdog: the app ended (0x%lx); stopping", code);
+            return 0;
+        }
+        Log("watchdog: the app crashed (0x%lx)", code);
+        crashes.push_back(GetTickCount64());
+        if (IsCrashLoop(crashes)) {
+            GiveUp();
+            return 1;
+        }
+        Sleep(1000);
+    }
+}
