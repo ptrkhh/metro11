@@ -14,3 +14,7 @@ metro11_test(files_test)
 target_sources(metro11_core PRIVATE settings.cpp)
 target_link_libraries(metro11_core PUBLIC windowsapp)
 metro11_test(settings_test)
+
+target_sources(metro11_core PRIVATE stock.cpp mode.cpp)
+metro11_test(stock_test)
+metro11_test(mode_test)

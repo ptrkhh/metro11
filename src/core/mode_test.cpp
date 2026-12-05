@@ -1,0 +1,92 @@
+#include "check.h"
+#include "files.h"
+#include "mode.h"
+
+struct FakeWindows {
+    bool autoHide = false;
+    std::optional<EdgeSwipes> swipes = EdgeSwipes{true, true};   // nullopt: unreadable
+    bool swipesWritable = true;                                  // false: the live switch refuses
+    std::optional<EdgeSwipes> saved;                             // the last registry-only save
+
+    WindowsSettings Api() {
+        return {
+            [this] { return autoHide; },
+            [this](bool on) { autoHide = on; return true; },
+            [this] { return swipes; },
+            [this](EdgeSwipes s) {
+                if (!swipesWritable || !swipes) return false;
+                swipes = s;
+                return true;
+            },
+            [this](EdgeSwipes s) { saved = s; },
+        };
+    }
+};
+
+int main() {
+    const auto dir = std::filesystem::temp_directory_path() / L"metro11-mode-test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto backup = dir / L"stock-backup.txt";
+    const Stock original{false, EdgeSwipes{true, true}};
+
+    {   // enter, then exit: the originals come back and the backup goes
+        FakeWindows win;
+        const EnterResult r = EnterMode(win.Api(), backup);
+        CHECK(r.ok && r.edgeSwipesOff);
+        CHECK(win.autoHide && win.swipes == EdgeSwipes{false, false});
+        CHECK(ParseStock(*ReadWholeFile(backup)) == original);
+        CHECK(ExitMode(win.Api(), backup));
+        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
+        CHECK(!std::filesystem::exists(backup));
+    }
+    {   // entering again (a second start, or a restart after a crash) keeps the first backup
+        FakeWindows win;
+        EnterMode(win.Api(), backup);
+        EnterMode(win.Api(), backup);   // Windows now holds the mode's values
+        CHECK(ParseStock(*ReadWholeFile(backup)) == original);
+        CHECK(ExitMode(win.Api(), backup));
+        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
+    }
+    {   // edge swipes that can't be read are left alone
+        FakeWindows win;
+        win.swipes = std::nullopt;
+        const EnterResult r = EnterMode(win.Api(), backup);
+        CHECK(r.ok && !r.edgeSwipesOff && win.autoHide);
+        CHECK(ParseStock(*ReadWholeFile(backup)) == Stock{false, std::nullopt});
+        CHECK(ExitMode(win.Api(), backup));
+        CHECK(!win.autoHide);
+    }
+    {   // the live switch refuses (unknown layout): the swipes stay on; exit saves them for the next
+        // sign-in and keeps the backup for another try
+        FakeWindows win;
+        win.swipesWritable = false;
+        const EnterResult r = EnterMode(win.Api(), backup);
+        CHECK(r.ok && !r.edgeSwipesOff && win.swipes == EdgeSwipes{true, true});
+        CHECK(!ExitMode(win.Api(), backup));
+        CHECK(win.saved == EdgeSwipes{true, true} && !win.autoHide);
+        CHECK(std::filesystem::exists(backup));
+        std::filesystem::remove(backup);
+    }
+    {   // exit without a backup changes nothing
+        FakeWindows win;
+        win.autoHide = true;
+        CHECK(!ExitMode(win.Api(), backup));
+        CHECK(win.autoHide);
+    }
+    {   // a broken backup counts as Windows' defaults
+        FakeWindows win;
+        win.autoHide = true;
+        CHECK(WriteFileAtomic(backup, "garbage"));
+        CHECK(EnterMode(win.Api(), backup).ok);
+        CHECK(ParseStock(*ReadWholeFile(backup)) == original);
+        std::filesystem::remove(backup);
+    }
+    {   // no backup can be written: nothing changes
+        FakeWindows win;
+        CHECK(!EnterMode(win.Api(), dir / L"no-such-dir" / L"b.txt").ok);
+        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
+    }
+    CHECK(BackupPath() == DataDir() / L"stock-backup.txt");
+    std::filesystem::remove_all(dir);
+}
