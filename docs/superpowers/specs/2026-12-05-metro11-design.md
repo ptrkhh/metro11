@@ -281,7 +281,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 
 ### 9.8 Forced maximize [U/P]
 
-- Only resizable main windows get maximized: top-level, visible, unowned, not a tool window, resizable with a maximize box, not cloaked, not ours, not shell UI. Dialogs, fixed-size windows and popups are left alone [P].
+- Only resizable main windows get maximized: top-level, visible, unowned, not a tool window, resizable with a maximize box, not cloaked, not ours, not shell UI. Dialogs, fixed-size windows and popups are left alone [P]. The exception is the shell's own Open/Save file pickers and folder pickers: they are maximized too, for room to work by touch, as Windows 8's pickers were full screen [U].
 - Title bars stay [P].
 - Minimize is allowed. A restored window comes back maximized [P].
 - Windows snapped by Windows 11 (halves, thirds, quarters, snap layouts) are left alone [U].
