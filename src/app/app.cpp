@@ -73,6 +73,9 @@ void ShowMenu(HWND hwnd, POINT at) {
     const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN | align, at.x, at.y, hwnd, nullptr);
     DestroyMenu(menu);
     if (cmd == kCmdToggleMode) {
+        // v1 has no UI for the exclusions, so keep what the user edited by hand since start (if it still parses)
+        if (const auto text = ReadWholeFile(SettingsPath()))
+            if (const auto onDisk = SettingsFromJson(*text)) g_settings.maximizeExclusions = onDisk->maximizeExclusions;
         g_settings.mode = !g_settings.mode;
         SaveSettings(SettingsPath(), g_settings);
         g_settings.mode ? EnterModeNow() : ExitModeNow();
@@ -97,7 +100,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         Log("app: Explorer restarted");
         g_tray.Add(hwnd, kTrayMessage);
         const WindowsSettings w = RealWindowsSettings();
-        if (g_settings.mode && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
+        std::error_code ec;   // a backup proves Windows' originals are saved; without one, EnterMode failed
+        if (g_settings.mode && std::filesystem::exists(BackupPath(), ec) && !w.readTaskbarAutoHide())
+            w.writeTaskbarAutoHide(true);
         return 0;
     }
     if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind

@@ -85,6 +85,7 @@ int RunWatchdog() {
             }
             Log("watchdog: the app crashed (0x%lx)", code);
         } else {
+            if (GetSystemMetrics(SM_SHUTTINGDOWN)) return 0;   // sign-out: leave the mode's settings in place
             Log("watchdog: can't start the app (error %lu)", GetLastError());   // counts like a crash
         }
         crashes.push_back(GetTickCount64());

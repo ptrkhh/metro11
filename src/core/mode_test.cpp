@@ -40,12 +40,17 @@ struct FakeWindows {
     bool autoHide = false;
     std::optional<EdgeSwipes> swipes = EdgeSwipes{true, true};   // nullopt: unreadable
     bool swipesWritable = true;                                  // false: the live switch refuses
+    bool autoHideWritable = true;                                // false: the taskbar refuses
     std::optional<EdgeSwipes> saved;                             // the last registry-only save
 
     WindowsSettings Api() {
         return {
             [this] { return autoHide; },
-            [this](bool on) { autoHide = on; return true; },
+            [this](bool on) {
+                if (!autoHideWritable) return false;
+                autoHide = on;
+                return true;
+            },
             [this] { return swipes; },
             [this](EdgeSwipes s) {
                 if (!swipesWritable || !swipes) return false;
@@ -114,6 +119,23 @@ int main() {
         CHECK(WriteFileAtomic(backup, "garbage"));
         CHECK(EnterMode(win.Api(), backup).ok);
         CHECK(ParseStock(*ReadWholeFile(backup)) == original);
+        std::filesystem::remove(backup);
+    }
+    {   // exit with a broken backup restores Windows' defaults, the same assumption entering makes
+        FakeWindows win;
+        win.autoHide = true;
+        win.swipes = EdgeSwipes{false, false};
+        CHECK(WriteFileAtomic(backup, "garbage"));
+        CHECK(ExitMode(win.Api(), backup));
+        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
+        CHECK(!std::filesystem::exists(backup));
+    }
+    {   // a taskbar write that fails on exit keeps the backup for another try
+        FakeWindows win;
+        CHECK(EnterMode(win.Api(), backup).ok);
+        win.autoHideWritable = false;
+        CHECK(!ExitMode(win.Api(), backup));
+        CHECK(std::filesystem::exists(backup));
         std::filesystem::remove(backup);
     }
     {   // a backup that exists but can't be read: Windows holds the mode's own values after a crash, so entering

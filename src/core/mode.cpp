@@ -24,8 +24,12 @@ EnterResult EnterMode(const WindowsSettings& w, const std::filesystem::path& bac
 
 bool ExitMode(const WindowsSettings& w, const std::filesystem::path& backup) {
     const auto text = ReadWholeFile(backup);
-    const std::optional<Stock> stock = text ? ParseStock(*text) : std::nullopt;
-    if (!stock) return false;
+    if (!text) return false;   // missing or unreadable: keep it and try again later
+    std::optional<Stock> stock = ParseStock(*text);
+    if (!stock) {
+        Log("mode: broken backup, restoring Windows' defaults");   // the same guess EnterMode makes
+        stock = Stock{false, EdgeSwipes{}};
+    }
     bool ok = w.writeTaskbarAutoHide(stock->taskbarAutoHide);
     if (stock->edgeSwipes && !w.writeEdgeSwipes(*stock->edgeSwipes)) {
         w.saveEdgeSwipes(*stock->edgeSwipes);   // at least the next sign-in gets them back

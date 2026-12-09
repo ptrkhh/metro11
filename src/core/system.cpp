@@ -10,25 +10,31 @@ namespace {
 // undocumented SystemParametersInfo actions (docs/prototypes/edge-spike-findings.md): 17 DWORDs, Windows' edge
 // swipes at [14] (left) and [15] (right). With SPIF_UPDATEINIFILE, win32k writes the 17 registry values itself.
 constexpr UINT kSpiGetTouchSettings = 0x92, kSpiSetTouchSettings = 0x93;
+// ponytail: still assumed: the struct is 68 bytes (17 DWORDs), win32k saves synchronously inside the SET call,
+// and a moved layout with no saved values yet is caught only by the check after a write.
 constexpr size_t kLeftEdge = 14, kRightEdge = 15;
 using TouchSettings = std::array<DWORD, 17>;
 constexpr wchar_t kWispTouch[] = L"Software\\Microsoft\\Wisp\\Touch";
-
-std::optional<TouchSettings> GetTouchSettings() {
-    TouchSettings t{};
-    if (!SystemParametersInfoW(kSpiGetTouchSettings, sizeof t, t.data(), 0)) return std::nullopt;
-    return t;
-}
-
-bool SetTouchSettings(TouchSettings t) {
-    return SystemParametersInfoW(kSpiSetTouchSettings, sizeof t, t.data(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != FALSE;
-}
 
 std::optional<DWORD> ReadSavedEdge(const wchar_t* name) {
     DWORD v = 0, size = sizeof v;
     if (RegGetValueW(HKEY_CURRENT_USER, kWispTouch, name, RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS)
         return std::nullopt;
     return v;
+}
+
+std::optional<TouchSettings> GetTouchSettings() {
+    TouchSettings t{};
+    if (!SystemParametersInfoW(kSpiGetTouchSettings, sizeof t, t.data(), 0)) return std::nullopt;
+    // win32k rewrites the saved values on every write, so on the known layout they equal the live ones; a
+    // missing saved value stays "unknown". A mismatch means [14]/[15] moved on this build.
+    const auto left = ReadSavedEdge(L"Left_Edgy_Enabled"), right = ReadSavedEdge(L"Right_Edgy_Enabled");
+    if ((left && *left != t[kLeftEdge]) || (right && *right != t[kRightEdge])) return std::nullopt;
+    return t;
+}
+
+bool SetTouchSettings(TouchSettings t) {
+    return SystemParametersInfoW(kSpiSetTouchSettings, sizeof t, t.data(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != FALSE;
 }
 
 std::optional<EdgeSwipes> ReadEdgeSwipes() {
@@ -47,7 +53,7 @@ bool WriteEdgeSwipes(EdgeSwipes s) {
     // A different struct layout on some Windows build would have changed another touch setting. win32k
     // just saved the struct, so the saved edge values show whether we hit the right fields.
     if (ReadSavedEdge(L"Left_Edgy_Enabled") != t[kLeftEdge] || ReadSavedEdge(L"Right_Edgy_Enabled") != t[kRightEdge]) {
-        SetTouchSettings(*original);
+        if (!SetTouchSettings(*original)) Log("edge swipes: restoring the touch settings failed");
         Log("edge swipes: unknown touch settings layout, left alone");
         return false;
     }
@@ -68,6 +74,7 @@ bool ReadTaskbarAutoHide() {
 bool WriteTaskbarAutoHide(bool on) {
     APPBARDATA abd{sizeof abd};
     abd.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (!abd.hWnd) return false;   // no taskbar: nothing was applied
     abd.lParam = on ? ABS_AUTOHIDE : 0;
     SHAppBarMessage(ABM_SETSTATE, &abd);
     return ReadTaskbarAutoHide() == on;

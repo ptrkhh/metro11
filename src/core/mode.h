@@ -23,6 +23,7 @@ struct EnterResult {
 // Saves Windows' values to `backup` unless one is already there (it then holds the true originals, for
 // example after a crash), then turns taskbar auto-hide on and Windows' edge swipes off.
 EnterResult EnterMode(const WindowsSettings& w, const std::filesystem::path& backup);
-// Writes the backup's values back and deletes the backup. Edge swipes that can't be restored live are saved
-// for the next sign-in. False, with the backup kept, if there is no usable backup or a live write failed.
+// Writes the backup's values back and deletes the backup. A backup that doesn't parse counts as Windows'
+// defaults, as in EnterMode. Edge swipes that can't be restored live are saved for the next sign-in. False,
+// with the backup kept, if there is no backup or it can't be read, or a live write failed.
 bool ExitMode(const WindowsSettings& w, const std::filesystem::path& backup);
