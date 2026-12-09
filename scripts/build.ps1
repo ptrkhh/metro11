@@ -5,10 +5,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
-    -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-    -property installationPath
-if (-not $vs) { throw 'No Visual Studio with the ARM64 and x64 C++ tools found (see plan 1, task 1, step 3).' }
+$tools = @{ arm64 = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'; x64 = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }[$Arch]
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires $tools -property installationPath
+if (-not $vs) { throw "No Visual Studio with the $Arch C++ tools found (see plan 1, task 1, step 3)." }
 
 $hostArch = @{ ARM64 = 'arm64'; AMD64 = 'amd64' }[$env:PROCESSOR_ARCHITECTURE]
 $targetArch = @{ arm64 = 'arm64'; x64 = 'amd64' }[$Arch]
