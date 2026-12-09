@@ -24,6 +24,17 @@ int main() {
     CHECK(!IsManaged(normal, {L"NOTEPAD.EXE"}));   // excluded, any case
     CHECK(IsManaged(normal, {L"vlc.exe"}));
 
+    // the shell's Open/Save and folder pickers are the one dialog that is managed
+    const WindowFacts picker = with([](WindowFacts& f) {
+        f.owned = true;
+        f.maximizeBox = false;
+        f.fileDialog = true;
+        f.className = L"#32770";
+    });
+    CHECK(IsManaged(picker, none) && NeedsMaximize(picker, none));
+    CHECK(!IsManaged(with([&](WindowFacts& f) { f = picker; f.sizable = false; }), none));   // fixed size
+    CHECK(!IsManaged(picker, {L"notepad.exe"}));                                              // excluded app
+
     // managed, but already as it should be
     CHECK(!NeedsMaximize(with([](WindowFacts& f) { f.minimized = true; }), none));
     CHECK(!NeedsMaximize(with([](WindowFacts& f) { f.maximized = true; }), none));

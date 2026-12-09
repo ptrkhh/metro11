@@ -53,6 +53,20 @@ WindowFacts Facts(HWND w) {
     wchar_t className[256] = L"";
     GetClassNameW(w, className, 256);
     f.className = className;
+    if (f.className == L"#32770") {   // a dialog: is it the shell's file or folder picker?
+        bool found = false;
+        EnumChildWindows(
+            w,
+            [](HWND child, LPARAM out) -> BOOL {
+                wchar_t name[32] = L"";
+                GetClassNameW(child, name, 32);
+                if (wcscmp(name, L"SHELLDLL_DefView") != 0) return TRUE;
+                *reinterpret_cast<bool*>(out) = true;
+                return FALSE;   // found: stop
+            },
+            reinterpret_cast<LPARAM>(&found));
+        f.fileDialog = found;
+    }
     return f;
 }
 

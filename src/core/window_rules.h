@@ -14,11 +14,13 @@ struct WindowFacts {
     bool arranged = false;                     // snapped by Windows (IsWindowArranged)
     bool coversMonitor = false;                // full screen, e.g. a browser after F11
     bool ours = false;
+    bool fileDialog = false;                   // the shell's Open/Save or folder picker: a #32770 dialog hosting SHELLDLL_DefView
     std::wstring className, exe;               // exe: the file name, e.g. L"notepad.exe"
 };
 
 // Spec 9.8: only resizable main windows are managed: top-level, visible, unowned, not a tool window,
-// resizable with a maximize box, not cloaked, not ours, not shell UI. `exclusions` are exe names, any case.
+// resizable with a maximize box, not cloaked, not ours, not shell UI. The one dialog that is managed is the
+// shell's file or folder picker (owned, but resizable). `exclusions` are exe names, any case.
 bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions);
 // A managed window shown normally: not minimized, maximized, snapped or full screen.
 bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclusions);

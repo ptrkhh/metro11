@@ -20,8 +20,9 @@ bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions
                                    [&](const wchar_t* c) { return w.className == c; });
     const bool excluded =
         std::any_of(exclusions.begin(), exclusions.end(), [&](const std::wstring& e) { return SameText(e, w.exe); });
-    return w.visible && !w.cloaked && !w.child && !w.owned && !w.toolWindow && w.sizable && w.maximizeBox && !w.ours &&
-           !shell && !excluded;
+    const bool mainWindow = !w.owned && !w.toolWindow && w.maximizeBox;
+    return w.visible && !w.cloaked && !w.child && w.sizable && (mainWindow || w.fileDialog) && !w.ours && !shell &&
+           !excluded;
 }
 
 bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclusions) {
