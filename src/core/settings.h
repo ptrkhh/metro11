@@ -19,9 +19,10 @@ std::filesystem::path SettingsPath();   // DataDir()\settings.json
 
 struct LoadedSettings {
     Settings settings;
-    bool existed = false;   // false on the first run
+    bool existed = false;      // false on the first run
+    bool unreadable = false;   // there, but it couldn't be read (locked?): don't save over it
 };
 // A missing file gives defaults with existed = false. A broken one is renamed to <file>.bad and gives defaults.
-// One that exists but can't be read gives defaults with existed = true and is left where it is.
+// One that exists but can't be read gives defaults with existed = unreadable = true and is left where it is.
 LoadedSettings LoadSettings(const std::filesystem::path& file);
 bool SaveSettings(const std::filesystem::path& file, const Settings& s);

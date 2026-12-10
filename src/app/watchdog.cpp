@@ -13,6 +13,7 @@ namespace {
 constexpr DWORD kCheckMs = 5000;   // how often the app's window is asked to answer
 constexpr UINT kReplyMs = 5000;    // how long it gets
 constexpr int kHungChecks = 2;     // unanswered checks in a row before the app counts as hung
+constexpr int kStartChecks = 6;    // checks with no window yet before a starting app counts as hung (30 s)
 constexpr UINT kHungExitCode = 0xE11D;
 
 HWND FindAppWindow(DWORD pid) {
@@ -24,19 +25,23 @@ HWND FindAppWindow(DWORD pid) {
     return nullptr;
 }
 
-// Waits for the app to exit. If its window stops answering, kills it. Returns the exit code.
+// Waits for the app to exit. If its window stops answering, or never appears, kills it. Returns the exit code.
 DWORD Supervise(const PROCESS_INFORMATION& app) {
-    int unanswered = 0;
+    const auto kill = [&](const char* why) {
+        Log("watchdog: %s, killing it", why);
+        TerminateProcess(app.hProcess, kHungExitCode);
+        WaitForSingleObject(app.hProcess, 5000);
+    };
+    int starting = 0, unanswered = 0;
     while (WaitForSingleObject(app.hProcess, kCheckMs) == WAIT_TIMEOUT) {
         const HWND w = FindAppWindow(app.dwProcessId);
-        if (!w) continue;   // still starting
         DWORD_PTR ignored = 0;
-        if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, kReplyMs, &ignored)) {
+        if (!w) {
+            if (++starting >= kStartChecks) kill("the app hasn't made its window");
+        } else if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, kReplyMs, &ignored)) {
             unanswered = 0;
         } else if (++unanswered >= kHungChecks) {
-            Log("watchdog: the app isn't responding, killing it");
-            TerminateProcess(app.hProcess, kHungExitCode);
-            WaitForSingleObject(app.hProcess, 5000);
+            kill("the app isn't responding");
         }
     }
     DWORD code = 1;
@@ -85,8 +90,12 @@ int RunWatchdog() {
             }
             Log("watchdog: the app crashed (0x%lx)", code);
         } else {
-            if (GetSystemMetrics(SM_SHUTTINGDOWN)) return 0;   // sign-out: leave the mode's settings in place
-            Log("watchdog: can't start the app (error %lu)", GetLastError());   // counts like a crash
+            const DWORD error = GetLastError();   // before any other call can change it
+            if (GetSystemMetrics(SM_SHUTTINGDOWN)) {   // sign-out: leave the mode's settings in place
+                Log("watchdog: signing out; stopping");
+                return 0;
+            }
+            Log("watchdog: can't start the app (error %lu)", error);   // counts like a crash
         }
         crashes.push_back(GetTickCount64());
         if (IsCrashLoop(crashes)) {

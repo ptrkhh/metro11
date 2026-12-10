@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <array>
+#include <utility>
 #include "files.h"
 #include "mode.h"
 
@@ -11,7 +12,8 @@ namespace {
 // swipes at [14] (left) and [15] (right). With SPIF_UPDATEINIFILE, win32k writes the 17 registry values itself.
 constexpr UINT kSpiGetTouchSettings = 0x92, kSpiSetTouchSettings = 0x93;
 // ponytail: still assumed: the struct is 68 bytes (17 DWORDs), win32k saves synchronously inside the SET call,
-// and a moved layout with no saved values yet is caught only by the check after a write.
+// and a moved layout with no saved values yet is caught only by the check after a write. A registry-only write
+// (ExitMode's fallback, SaveEdgeSwipes) also trips the read-time check until the next sign-in; that fails safe.
 constexpr size_t kLeftEdge = 14, kRightEdge = 15;
 using TouchSettings = std::array<DWORD, 17>;
 constexpr wchar_t kWispTouch[] = L"Software\\Microsoft\\Wisp\\Touch";
@@ -29,7 +31,11 @@ std::optional<TouchSettings> GetTouchSettings() {
     // win32k rewrites the saved values on every write, so on the known layout they equal the live ones; a
     // missing saved value stays "unknown". A mismatch means [14]/[15] moved on this build.
     const auto left = ReadSavedEdge(L"Left_Edgy_Enabled"), right = ReadSavedEdge(L"Right_Edgy_Enabled");
-    if ((left && *left != t[kLeftEdge]) || (right && *right != t[kRightEdge])) return std::nullopt;
+    if ((left && *left != t[kLeftEdge]) || (right && *right != t[kRightEdge])) {
+        static bool logged = false;   // read often (every strip refresh): say it once
+        if (!std::exchange(logged, true)) Log("edge swipes: saved and live values differ; leaving them alone");
+        return std::nullopt;
+    }
     return t;
 }
 

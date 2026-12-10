@@ -46,7 +46,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         if (!std::filesystem::exists(file, ec)) return {};   // first run
         // It's there but unreadable (locked?). Don't call it a first run: the caller would save defaults over it.
         Log("settings: %ls exists but can't be read; using defaults", file.c_str());
-        return {Settings{}, true};
+        return {Settings{}, true, true};
     }
     if (const auto s = SettingsFromJson(*text)) return {*s, true};
     Log("settings: %ls is broken; set aside as .bad, using defaults", file.c_str());

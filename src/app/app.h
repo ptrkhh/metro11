@@ -4,3 +4,6 @@ inline constexpr wchar_t kAppWindowClass[] = L"metro11-app";   // the watchdog f
 
 // The app: hidden window, tray icon, Windows 8 mode. Returns 0 when the user quits.
 int RunApp();
+
+// Turns Windows 8 mode on or off and saves the choice (tray menu; Settings pane). UI thread only.
+void SetMode(bool on);

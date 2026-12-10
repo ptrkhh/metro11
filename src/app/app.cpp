@@ -17,6 +17,7 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 UINT g_taskbarCreated = 0;
 Settings g_settings;
 Tray g_tray;
+bool g_modeApplied = false;   // EnterMode worked: Windows' originals are saved, so auto-hide may be put back
 
 // First run: start with Windows (HKCU Run key). Later: keep an existing entry pointing at this exe, in case
 // the folder moved. An entry the user deleted stays deleted.
@@ -37,6 +38,7 @@ void UpdateTip() {
 
 void EnterModeNow() {
     const EnterResult r = EnterMode(RealWindowsSettings(), BackupPath());
+    g_modeApplied = r.ok;
     Log("app: enter mode, ok=%d edgeSwipesOff=%d", r.ok, r.edgeSwipesOff);
     if (!r.ok)
         g_tray.Notify(L"Windows 8 mode didn't start", L"metro11 couldn't save Windows' own settings, so it changed nothing.");
@@ -49,6 +51,7 @@ void EnterModeNow() {
 
 void ExitModeNow() {
     StopMaximizer();   // open windows stay maximized (spec 9.1)
+    g_modeApplied = false;
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
     std::error_code ec;
@@ -64,6 +67,9 @@ void QuitNow() {
 }
 
 void ShowMenu(HWND hwnd, POINT at) {
+    static bool showing = false;   // TrackPopupMenuEx runs its own message loop: a second click would nest menus
+    if (showing) return;
+    showing = true;
     const HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_settings.mode ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -72,17 +78,9 @@ void ShowMenu(HWND hwnd, POINT at) {
     const UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
     const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN | align, at.x, at.y, hwnd, nullptr);
     DestroyMenu(menu);
-    if (cmd == kCmdToggleMode) {
-        // v1 has no UI for the exclusions, so keep what the user edited by hand since start (if it still parses)
-        if (const auto text = ReadWholeFile(SettingsPath()))
-            if (const auto onDisk = SettingsFromJson(*text)) g_settings.maximizeExclusions = onDisk->maximizeExclusions;
-        g_settings.mode = !g_settings.mode;
-        SaveSettings(SettingsPath(), g_settings);
-        g_settings.mode ? EnterModeNow() : ExitModeNow();
-        UpdateTip();
-    } else if (cmd == kCmdQuit) {
-        QuitNow();
-    }
+    showing = false;
+    if (cmd == kCmdToggleMode) SetMode(!g_settings.mode);
+    else if (cmd == kCmdQuit) QuitNow();
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -100,9 +98,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         Log("app: Explorer restarted");
         g_tray.Add(hwnd, kTrayMessage);
         const WindowsSettings w = RealWindowsSettings();
-        std::error_code ec;   // a backup proves Windows' originals are saved; without one, EnterMode failed
-        if (g_settings.mode && std::filesystem::exists(BackupPath(), ec) && !w.readTaskbarAutoHide())
-            w.writeTaskbarAutoHide(true);
+        if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
         return 0;
     }
     if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind
@@ -112,6 +108,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 }   // namespace
+
+void SetMode(bool on) {
+    // v1 has no UI for the exclusions, so take any the user edited by hand since start. LoadSettings sets a broken
+    // file aside as .bad; one that can't be read is left alone and not saved over.
+    const LoadedSettings disk = LoadSettings(SettingsPath());
+    if (!disk.unreadable) g_settings.maximizeExclusions = disk.settings.maximizeExclusions;
+    g_settings.mode = on;
+    if (disk.unreadable) Log("app: settings.json can't be read, so the mode change isn't saved");
+    else SaveSettings(SettingsPath(), g_settings);
+    on ? EnterModeNow() : ExitModeNow();
+    UpdateTip();
+}
 
 int RunApp() {
     CreateMutexW(nullptr, FALSE, L"Local\\metro11-app");   // held until the process ends
