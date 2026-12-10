@@ -24,7 +24,7 @@ Reading the state:
 | A8 | Kill the app 3 times within 5 minutes | The notice. The values from before are back; `"mode":false`; no `metro11.exe` running. Started again: tray icon, mode off. | pass 2026-12-06 (9813414 and 9c42543); also when the restart itself fails |
 | A9 | Restart Explorer: `taskkill /f /im explorer.exe`, then `explorer.exe` | The tray icon comes back; the taskbar still auto-hides. | pass 2026-12-09 (de089c8) |
 | A10 | Sleep, then wake | Tray icon; `autohide=1 left=0 right=0`. | pass 2026-12-09 (de089c8) |
-| A11 | Sign out, then sign in | metro11 starts by itself; the taskbar is auto-hidden from the start. In metro11.log there is no "the app crashed" line at the sign-out time. | pending: signing out ends the Claude Code session |
+| A11 | Sign out, then sign in | metro11 starts by itself; the taskbar is auto-hidden from the start. In metro11.log there is no "the app crashed" line at the sign-out time. | pending: the user removed the dev-build autostart; run it with the Plan 6 package |
 | A12 | After a Windows feature update, with metro11 quit | `system_check.exe` prints real values (no `?`), and `system_check.exe --flip` prints four ok lines. | pending: no update yet |
 | M1 | Open Notepad | It opens maximized. | pass 2026-12-06 (32e6f89) |
 | M2 | Notepad: wait 2 s, then restore down (the title-bar button) | Maximized again. | pass 2026-12-06 (32e6f89) |
