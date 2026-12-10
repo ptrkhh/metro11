@@ -218,10 +218,10 @@ Three parts:
     - Volume (level): Quick Settings [P].
     - Screen: Quick Settings [P].
     - Notifications: Notification Center [P].
-    - Power: our own menu with Sleep, Shut down and Restart [P]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C].
-    - Keyboard (input language): Windows' input switcher [P].
+    - Power: our own menu with Sleep, Shut down and Restart [P]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C]. On a PC with only Modern Standby, Sleep turns the display off, which enters standby and locks the PC as Windows' own Sleep does [C; tried on the 2-in-1, 2026-12-11].
+    - Keyboard (input language): Windows' input switcher, through Win+Space [U]. It switches to the next keyboard at once; Windows 11 can't show its list without switching.
   - "Change PC settings": opens the Settings app [P].
-- **Close a pane or the bar:** tap outside it, swipe it back to the right, or press Esc.
+- **Close a pane or the bar:** tap outside it, swipe it back to the right, or press Esc. The tap outside also reaches what it lands on [U]: the bar and panes are windows only as big as they look, so a hung app never leaves a screen-wide layer behind.
 - Every charm and quick-button action goes through one dispatch point, so own panes can replace Windows' panels later [U].
 
 ### 9.5 Start screen [P unless tagged]
