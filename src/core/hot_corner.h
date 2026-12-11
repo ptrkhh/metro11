@@ -15,8 +15,9 @@ struct CornerParams {
 class HotCorner {
 public:
     explicit HotCorner(CornerParams p = {});
-    // fromRight: distance from the monitor's last pixel column (0 = on it). y: from its top. outer: nothing lies
-    // beyond this right edge (a corner between two monitors doesn't count).
+    // fromRight: distance from the monitor's last pixel column in DIPs, exactly 0 on it (only that column is the
+    // corner). y: from its top. outer: nothing lies beyond this right edge (a corner between two monitors doesn't
+    // count).
     CornerEvent Update(float fromRight, float y, float height, bool outer);
     // The bar was opened or closed some other way. Back to idle; the corner counts again only after the cursor
     // has left it, so a cursor resting there doesn't reopen what was just closed.

@@ -35,6 +35,7 @@ int main() {
         CHECK(c.Update(0, 400, h, true) == CornerEvent::None);
         CHECK(c.Update(2, 0, h, true) == CornerEvent::None);
         CHECK(c.Update(0, 0, h, false) == CornerEvent::None);
+        CHECK(c.Update(0.8f, 0, h, true) == CornerEvent::None);   // the next column in, at 125% (1 px = 0.8 DIP)
     }
     {   // after a reset, the corner counts again only once the cursor has left it
         HotCorner c;

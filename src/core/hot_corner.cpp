@@ -4,7 +4,7 @@
 HotCorner::HotCorner(CornerParams p) : p_(p) {}
 
 CornerEvent HotCorner::Update(float fromRight, float y, float height, bool outer) {
-    const bool inCorner = outer && fromRight < 1.0f && (y < p_.cornerDip || y > height - p_.cornerDip);
+    const bool inCorner = outer && fromRight <= 0.0f && (y < p_.cornerDip || y > height - p_.cornerDip);
     switch (state_) {
     case State::Idle:
         if (!inCorner) armed_ = true;
