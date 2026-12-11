@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <string>
 #include "files.h"
+#include "keys.h"
 #include "maximizer.h"
 #include "mode.h"
 #include "settings.h"
@@ -14,6 +15,7 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
+HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
 Settings g_settings;
 Tray g_tray;
@@ -36,6 +38,17 @@ void UpdateTip() {
     g_tray.SetTip(g_settings.mode ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
 }
 
+// Everything the mode runs besides Windows' own settings. Both are safe to call when already done.
+void StartModeUi() {
+    StartMaximizer(g_settings.maximizeExclusions);
+    StartKeys(g_hwnd);
+}
+
+void StopModeUi() {
+    StopKeys();
+    StopMaximizer();
+}
+
 void EnterModeNow() {
     const EnterResult r = EnterMode(RealWindowsSettings(), BackupPath());
     g_modeApplied = r.ok;
@@ -46,11 +59,11 @@ void EnterModeNow() {
         g_tray.Notify(L"Windows' edge swipes are still on",
                       L"metro11 can't switch them off on this Windows version. "
                       L"Turn them off in Settings > Bluetooth & devices > Touch.");
-    StartMaximizer(g_settings.maximizeExclusions);
+    StartModeUi();
 }
 
 void ExitModeNow() {
-    StopMaximizer();   // open windows stay maximized (spec 9.1)
+    StopModeUi();   // open windows stay maximized (spec 9.1)
     g_modeApplied = false;
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
@@ -101,6 +114,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
         return 0;
     }
+    if (msg == kKeysMessage) {
+        Log("app: %s", Shortcut(wp) == Shortcut::Charms ? "Win+C" : "Win+I");
+        return 0;
+    }
     if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind
         QuitNow();
         return 0;
@@ -136,10 +153,10 @@ int RunApp() {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = kAppWindowClass;
     RegisterClassW(&wc);
-    const HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kAppWindowClass, L"metro11", WS_POPUP, 0, 0, 0, 0, nullptr,
-                                      nullptr, wc.hInstance, nullptr);
+    g_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kAppWindowClass, L"metro11", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
+                             wc.hInstance, nullptr);
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    g_tray.Add(hwnd, kTrayMessage);
+    g_tray.Add(g_hwnd, kTrayMessage);
     UpdateTip();
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
