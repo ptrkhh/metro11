@@ -53,7 +53,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     std::filesystem::path bad = file;
     bad += L".bad";
     MoveFileExW(file.c_str(), bad.c_str(), MOVEFILE_REPLACE_EXISTING);
-    return {Settings{}, true};
+    return {Settings{}, true, false, true};
 }
 
 bool SaveSettings(const std::filesystem::path& file, const Settings& s) {

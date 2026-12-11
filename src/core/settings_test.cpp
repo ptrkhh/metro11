@@ -30,14 +30,17 @@ int main() {
     const LoadedSettings first = LoadSettings(file);   // first run
     CHECK(!first.existed && first.settings == Settings{});
     CHECK(!first.unreadable);
+    CHECK(!first.Parsed());
     CHECK(SaveSettings(file, custom));
     const LoadedSettings again = LoadSettings(file);
     CHECK(again.existed && again.settings == custom);
     CHECK(!again.unreadable);
+    CHECK(again.Parsed() && !again.broken);
     CHECK(WriteFileAtomic(file, "{broken"));   // a broken file is set aside
     const LoadedSettings broken = LoadSettings(file);
     CHECK(broken.existed && broken.settings == Settings{});
     CHECK(!broken.unreadable);
+    CHECK(broken.broken && !broken.Parsed());
     CHECK(std::filesystem::exists(dir / L"settings.json.bad"));
     // a file that exists but can't be opened is not a first run, and is left alone
     CHECK(SaveSettings(file, custom));
@@ -46,6 +49,7 @@ int main() {
     CHECK(lock != INVALID_HANDLE_VALUE);
     const LoadedSettings locked = LoadSettings(file);
     CHECK(locked.existed && locked.unreadable && locked.settings == Settings{});
+    CHECK(!locked.Parsed());
     CloseHandle(lock);
     CHECK(LoadSettings(file).settings == custom);
     CHECK(SettingsPath() == DataDir() / L"settings.json");

@@ -110,10 +110,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }   // namespace
 
 void SetMode(bool on) {
-    // v1 has no UI for the exclusions, so take any the user edited by hand since start. LoadSettings sets a broken
-    // file aside as .bad; one that can't be read is left alone and not saved over.
+    // v1 has no UI for the exclusions, so take hand edits since start, only from a file that was read and parsed.
+    // A broken one is set aside as .bad and the list from memory is saved; a missing one is recreated from memory;
+    // one that can't be read is left alone and not saved over.
     const LoadedSettings disk = LoadSettings(SettingsPath());
-    if (!disk.unreadable) g_settings.maximizeExclusions = disk.settings.maximizeExclusions;
+    if (disk.Parsed()) g_settings.maximizeExclusions = disk.settings.maximizeExclusions;
     g_settings.mode = on;
     if (disk.unreadable) Log("app: settings.json can't be read, so the mode change isn't saved");
     else SaveSettings(SettingsPath(), g_settings);
