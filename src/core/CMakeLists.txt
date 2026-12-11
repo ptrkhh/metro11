@@ -32,3 +32,6 @@ metro11_test(window_rules_test)
 target_sources(metro11_core PRIVATE edge_swipe.cpp edge_geometry.cpp)
 metro11_test(edge_swipe_test)
 metro11_test(edge_geometry_test)
+
+target_sources(metro11_core PRIVATE hot_corner.cpp)
+metro11_test(hot_corner_test)
