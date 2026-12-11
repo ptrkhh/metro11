@@ -10,6 +10,4 @@ add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 enable_testing()
 
-add_subdirectory(prototypes/edge-spike)
-
 add_subdirectory(src)

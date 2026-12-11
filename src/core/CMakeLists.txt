@@ -28,3 +28,7 @@ metro11_test(crash_loop_test)
 
 target_sources(metro11_core PRIVATE window_rules.cpp)
 metro11_test(window_rules_test)
+
+target_sources(metro11_core PRIVATE edge_swipe.cpp edge_geometry.cpp)
+metro11_test(edge_swipe_test)
+metro11_test(edge_geometry_test)

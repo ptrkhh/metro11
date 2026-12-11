@@ -2,6 +2,8 @@
 
 Device session on 2026-12-05, on the user's 2-in-1.
 
+The prototype's code was deleted in Plan 3; its swipe recognizer and strip geometry moved to `src/core/`. The Raw Input contact parsing for the top edge is still in git: `git show ed124f4:prototypes/edge-spike/main.cpp`, function `OnRawInput`.
+
 ## Windows version
 
 Windows 11 26H2, build 26300.9974, ARM64 (Snapdragon). Primary screen 1920 x 1200 at 120 dpi (125%).

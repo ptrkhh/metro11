@@ -1,4 +1,4 @@
-#include "swipe.h"
+#include "edge_swipe.h"
 #include <algorithm>
 
 EdgeSwipe::EdgeSwipe(SwipeParams p) : p_(p) {}

@@ -1,5 +1,5 @@
 #include "check.h"
-#include "swipe.h"
+#include "edge_swipe.h"
 
 int main() {
     {   // a tap at the edge stays a tap
