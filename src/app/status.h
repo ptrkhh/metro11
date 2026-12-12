@@ -1,0 +1,19 @@
+#pragma once
+#include <string>
+
+// Values the charms show (spec 9.4), read when they open.
+std::wstring TimeText();   // "10:42": the user's format without AM/PM, as Windows 8.1's clock box showed it
+std::wstring DayText();    // "Thursday"
+std::wstring DateText();   // "December 11", in the user's month-day order
+
+struct Network {
+    bool connected = false, wifi = false;
+    std::wstring name;   // the Wi-Fi network, or the connection's profile name
+};
+Network GetNetwork();   // needs no location permission (probe, 2026-12-11)
+
+struct Battery {
+    bool present = false;
+    int percent = 0;
+};
+Battery GetBattery();

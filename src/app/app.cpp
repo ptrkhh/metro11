@@ -3,12 +3,14 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <string>
+#include "charms.h"
 #include "files.h"
 #include "keys.h"
 #include "maximizer.h"
 #include "mode.h"
 #include "settings.h"
 #include "tray.h"
+#include "ui.h"
 
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
@@ -42,9 +44,11 @@ void UpdateTip() {
 void StartModeUi() {
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
+    WarmCharms();
 }
 
 void StopModeUi() {
+    CloseCharms(false);
     StopKeys();
     StopMaximizer();
 }
@@ -115,7 +119,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kKeysMessage) {
-        Log("app: %s", Shortcut(wp) == Shortcut::Charms ? "Win+C" : "Win+I");
+        if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
+        if (Shortcut(wp) == Shortcut::Charms) CharmsToggle();
+        else Log("app: Win+I (the Settings pane arrives in Task 9)");
         return 0;
     }
     if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind
@@ -142,6 +148,8 @@ void SetMode(bool on) {
 int RunApp() {
     CreateMutexW(nullptr, FALSE, L"Local\\metro11-app");   // held until the process ends
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    winrt::init_apartment(winrt::apartment_type::single_threaded);   // the compositor needs an STA thread
+    EnableMouseInPointer(TRUE);   // mouse input arrives as WM_POINTER*, like touch and pen
     const LoadedSettings loaded = LoadSettings(SettingsPath());
     g_settings = loaded.settings;
     if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);
@@ -155,6 +163,7 @@ int RunApp() {
     RegisterClassW(&wc);
     g_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kAppWindowClass, L"metro11", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
                              wc.hInstance, nullptr);
+    ui::Init();
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     g_tray.Add(g_hwnd, kTrayMessage);
     UpdateTip();

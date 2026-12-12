@@ -1,0 +1,306 @@
+#include "ui.h"
+#include <DispatcherQueue.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <shellscalingapi.h>
+#include <windows.ui.composition.interop.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.DirectX.h>
+#include <winrt/Windows.System.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include "files.h"
+#include "look.h"
+#include "motion.h"
+
+namespace ui {
+namespace {
+namespace abi = ABI::Windows::UI::Composition;
+namespace dx = winrt::Windows::Graphics::DirectX;
+
+winrt::Windows::System::DispatcherQueueController g_queue{nullptr};
+wuc::Compositor g_compositor{nullptr};
+wuc::CompositionGraphicsDevice g_graphics{nullptr};
+wuc::CompositionEasingFunction g_ease{nullptr}, g_linear{nullptr};
+winrt::com_ptr<ID2D1Factory1> g_d2d;
+winrt::com_ptr<IDWriteFactory> g_dwrite;
+winrt::com_ptr<ID2D1PathGeometry> g_logo;
+HWND g_previous = nullptr;
+
+// Direct2D on a new Direct3D device: the GPU's, or WARP (software) if the GPU can't make one.
+winrt::com_ptr<ID2D1Device> NewDevice() {
+    winrt::com_ptr<ID3D11Device> d3d;
+    HRESULT hr = E_FAIL;
+    for (const D3D_DRIVER_TYPE type : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
+        hr = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+                               d3d.put(), nullptr, nullptr);
+        if (SUCCEEDED(hr)) break;
+    }
+    winrt::check_hresult(hr);
+    winrt::com_ptr<ID2D1Device> d2d;
+    winrt::check_hresult(g_d2d->CreateDevice(d3d.as<IDXGIDevice>().get(), d2d.put()));
+    return d2d;
+}
+
+// Draws into `surface`. After a GPU reset or removal (driver update, sleep), moves drawing to a new device first.
+void Draw(const wuc::CompositionDrawingSurface& surface, float scale, const DrawFn& draw) {
+    const auto interop = surface.as<abi::ICompositionDrawingSurfaceInterop>();
+    winrt::com_ptr<ID2D1DeviceContext> dc;
+    POINT offset{};
+    HRESULT hr = interop->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), dc.put_void(), &offset);
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        Log("ui: the graphics device was lost; making a new one");
+        winrt::check_hresult(g_graphics.as<abi::ICompositionGraphicsDeviceInterop>()->SetRenderingDevice(NewDevice().get()));
+        hr = interop->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), dc.put_void(), &offset);
+    }
+    if (FAILED(hr)) {
+        Log("ui: can't draw (0x%08lx)", static_cast<unsigned long>(hr));
+        return;
+    }
+    dc->SetDpi(96.0f * scale, 96.0f * scale);   // from here on, the drawing code works in DIPs
+    dc->SetTransform(D2D1::Matrix3x2F::Translation(float(offset.x) / scale, float(offset.y) / scale));
+    dc->Clear(D2D1::ColorF(0, 0.0f));
+    draw(dc.get());
+    interop->EndDraw();
+}
+
+winrt::com_ptr<IDWriteTextFormat> Format(const wchar_t* font, float size, DWRITE_FONT_WEIGHT weight) {
+    winrt::com_ptr<IDWriteTextFormat> f;
+    winrt::check_hresult(g_dwrite->CreateTextFormat(font, nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
+                                                    DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", f.put()));
+    f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+    winrt::com_ptr<IDWriteInlineObject> ellipsis;   // a long name ends in "..." instead of running out of its box
+    if (SUCCEEDED(g_dwrite->CreateEllipsisTrimmingSign(f.get(), ellipsis.put()))) f->SetTrimming(&trimming, ellipsis.get());
+    return f;
+}
+
+winrt::com_ptr<ID2D1SolidColorBrush> Brush(ID2D1DeviceContext* dc, uint32_t argb) {
+    winrt::com_ptr<ID2D1SolidColorBrush> b;
+    winrt::check_hresult(dc->CreateSolidColorBrush(D2D1::ColorF(argb & 0xFFFFFF, float(argb >> 24) / 255.0f), b.put()));
+    return b;
+}
+
+void Write(ID2D1DeviceContext* dc, std::wstring_view text, const wchar_t* font, float size, DWRITE_FONT_WEIGHT weight,
+           D2D1_RECT_F box, uint32_t argb, DWRITE_TEXT_ALIGNMENT align, DWRITE_PARAGRAPH_ALIGNMENT valign) {
+    const auto format = Format(font, size, weight);
+    format->SetTextAlignment(align);
+    format->SetParagraphAlignment(valign);
+    dc->DrawText(text.data(), UINT32(text.size()), format.get(), box, Brush(dc, argb).get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+}   // namespace
+
+void Init() {
+    const DispatcherQueueOptions options{sizeof options, DQTYPE_THREAD_CURRENT, DQTAT_COM_STA};
+    winrt::check_hresult(CreateDispatcherQueueController(
+        options, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(winrt::put_abi(g_queue))));
+    g_compositor = wuc::Compositor();
+    g_ease = g_compositor.CreateCubicBezierEasingFunction({motion::kEaseX1, motion::kEaseY1},
+                                                          {motion::kEaseX2, motion::kEaseY2});
+    g_linear = g_compositor.CreateLinearEasingFunction();
+    winrt::check_hresult(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.put()));
+    winrt::check_hresult(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                             reinterpret_cast<IUnknown**>(g_dwrite.put())));
+    winrt::check_hresult(g_compositor.as<abi::ICompositorInterop>()->CreateGraphicsDevice(
+        NewDevice().get(), reinterpret_cast<abi::ICompositionGraphicsDevice**>(winrt::put_abi(g_graphics))));
+    // The Start charm's logo: four quads in the 24-unit box of the mockup the user chose (visual-style.html).
+    winrt::check_hresult(g_d2d->CreatePathGeometry(g_logo.put()));
+    winrt::com_ptr<ID2D1GeometrySink> sink;
+    winrt::check_hresult(g_logo->Open(sink.put()));
+    const D2D1_POINT_2F quads[4][4] = {{{3, 5.5f}, {10, 4.5f}, {10, 11.5f}, {3, 11.5f}},
+                                       {{11, 4.3f}, {21, 3}, {21, 11.5f}, {11, 11.5f}},
+                                       {{3, 12.5f}, {10, 12.5f}, {10, 19.5f}, {3, 18.5f}},
+                                       {{11, 12.5f}, {21, 12.5f}, {21, 21}, {11, 19.7f}}};
+    for (const auto& q : quads) {
+        sink->BeginFigure(q[0], D2D1_FIGURE_BEGIN_FILLED);
+        sink->AddLines(q + 1, 3);
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    }
+    winrt::check_hresult(sink->Close());
+}
+
+wuc::Compositor Compositor() { return g_compositor; }
+
+Monitor MonitorOf(HMONITOR m) {
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(m, &mi);
+    UINT dpiX = 96, dpiY = 96;
+    GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
+    const float scale = float(dpiX) / 96.0f;
+    return {mi.rcMonitor, scale, float(mi.rcMonitor.right - mi.rcMonitor.left) / scale,
+            float(mi.rcMonitor.bottom - mi.rcMonitor.top) / scale};
+}
+
+float Snap(float dip, float scale) { return std::round(dip * scale) / scale; }
+
+wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw) {
+    const float wPx = std::max(1.0f, std::ceil(w * scale)), hPx = std::max(1.0f, std::ceil(h * scale));
+    const wuc::CompositionDrawingSurface surface = g_graphics.CreateDrawingSurface(
+        {wPx, hPx}, dx::DirectXPixelFormat::B8G8R8A8UIntNormalized, dx::DirectXAlphaMode::Premultiplied);
+    Draw(surface, scale, draw);
+    wuc::SpriteVisual sprite = g_compositor.CreateSpriteVisual();
+    sprite.Brush(g_compositor.CreateSurfaceBrush(surface));
+    sprite.Size({wPx / scale, hPx / scale});
+    return sprite;
+}
+
+winrt::Windows::UI::Color ColorOf(uint32_t argb) {
+    return {uint8_t(argb >> 24), uint8_t(argb >> 16), uint8_t(argb >> 8), uint8_t(argb)};
+}
+
+wuc::SpriteVisual Fill(float w, float h, uint32_t argb) {
+    wuc::SpriteVisual v = g_compositor.CreateSpriteVisual();
+    v.Brush(g_compositor.CreateColorBrush(ColorOf(argb)));
+    v.Size({w, h});
+    return v;
+}
+
+void FillRect(ID2D1DeviceContext* dc, D2D1_RECT_F r, uint32_t argb) { dc->FillRectangle(r, Brush(dc, argb).get()); }
+
+void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, D2D1_RECT_F box,
+          uint32_t argb, DWRITE_TEXT_ALIGNMENT align, DWRITE_PARAGRAPH_ALIGNMENT valign) {
+    Write(dc, text, look::kFont, size, weight, box, argb, align, valign);
+}
+
+float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight) {
+    winrt::com_ptr<IDWriteTextLayout> layout;
+    if (FAILED(g_dwrite->CreateTextLayout(text.data(), UINT32(text.size()), Format(look::kFont, size, weight).get(),
+                                          1e4f, 1e3f, layout.put())))
+        return 0;
+    DWRITE_TEXT_METRICS m{};
+    layout->GetMetrics(&m);
+    return m.widthIncludingTrailingWhitespace;
+}
+
+void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb) {
+    Write(dc, std::wstring_view(&glyph, 1), look::kIconFont, size, DWRITE_FONT_WEIGHT_NORMAL, box, argb,
+          DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+}
+
+void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t argb) {
+    D2D1::Matrix3x2F old;
+    dc->GetTransform(&old);
+    const float x = (box.left + box.right - size) / 2, y = (box.top + box.bottom - size) / 2;
+    dc->SetTransform(D2D1::Matrix3x2F::Scale(size / 24, size / 24) * D2D1::Matrix3x2F::Translation(x, y) * old);
+    dc->FillGeometry(g_logo.get(), Brush(dc, argb).get());
+    dc->SetTransform(old);
+}
+
+void Move(const wuc::Visual& v, const wchar_t* channel, float to, int ms) {
+    const auto a = g_compositor.CreateScalarKeyFrameAnimation();
+    a.InsertKeyFrame(1.0f, to, g_ease);
+    a.Duration(std::chrono::milliseconds(ms));
+    v.StartAnimation(channel, a);
+}
+
+void Fade(const wuc::Visual& v, float to, int ms) {
+    const auto a = g_compositor.CreateScalarKeyFrameAnimation();
+    a.InsertKeyFrame(1.0f, to, g_linear);
+    a.Duration(std::chrono::milliseconds(ms));
+    v.StartAnimation(L"Opacity", a);
+}
+
+void Press(const wuc::Visual& v, bool down) {
+    const auto size = v.Size();
+    v.CenterPoint({size.x / 2, size.y / 2, 0.0f});
+    const float s = down ? motion::kPressScale : 1.0f;
+    const auto a = g_compositor.CreateVector3KeyFrameAnimation();
+    a.InsertKeyFrame(1.0f, {s, s, 1.0f}, g_ease);
+    a.Duration(std::chrono::milliseconds(motion::kPressMs));
+    v.StartAnimation(L"Scale", a);
+}
+
+void JumpX(const wuc::Visual& v, float x) {
+    v.StopAnimation(L"Offset.X");
+    auto o = v.Offset();
+    o.x = x;
+    v.Offset(o);
+}
+
+void JumpOpacity(const wuc::Visual& v, float o) {
+    v.StopAnimation(L"Opacity");
+    v.Opacity(o);
+}
+
+void Then(const std::function<void()>& start, std::function<void()> done) {
+    const auto batch = g_compositor.CreateScopedBatch(wuc::CompositionBatchTypes::Animation);
+    start();
+    batch.End();
+    batch.Completed([done = std::move(done)](auto&&, auto&&) { done(); });
+}
+
+bool IsOurs(HWND w) {
+    DWORD pid = 0;
+    return w && GetWindowThreadProcessId(w, &pid) && pid == GetCurrentProcessId();
+}
+
+bool Activate(HWND w) {
+    if (SetForegroundWindow(w)) return true;
+    INPUT input{};
+    input.type = INPUT_MOUSE;   // moves nothing, clicks nothing
+    SendInput(1, &input, sizeof input);
+    return SetForegroundWindow(w) != FALSE;
+}
+
+void RememberForeground() {
+    const HWND f = GetForegroundWindow();
+    if (!IsOurs(f)) g_previous = f;
+}
+
+void RestoreForeground() {
+    if (IsOurs(GetForegroundWindow()) && g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
+}
+
+Layer::Layer(DWORD exStyle, Handler handler) : handler_(std::move(handler)) {
+    static const bool registered = [] {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = Proc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"metro11-layer";
+        return RegisterClassW(&wc) != 0;
+    }();
+    if (!registered) Log("ui: can't register the window class (error %lu)", GetLastError());
+    hwnd_ = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | exStyle, L"metro11-layer", L"",
+                            WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), this);
+    winrt::check_hresult(g_compositor.as<abi::Desktop::ICompositorDesktopInterop>()->CreateDesktopWindowTarget(
+        hwnd_, TRUE, reinterpret_cast<abi::Desktop::IDesktopWindowTarget**>(winrt::put_abi(target_))));
+    root_ = g_compositor.CreateContainerVisual();
+    target_.Root(root_);
+}
+
+LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
+    auto* self = reinterpret_cast<Layer*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    LRESULT result = 0;
+    if (self && self->handler_ && self->handler_(msg, wp, lp, result)) return result;
+    const bool noActivate = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0;
+    if (noActivate && msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (noActivate && msg == WM_POINTERACTIVATE) return PA_NOACTIVATE;
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void Layer::Place(HMONITOR monitor, D2D1_RECT_F r) {
+    const Monitor m = MonitorOf(monitor);
+    monitorPx_ = m.px;
+    scale_ = m.scale;
+    const int left = int(std::lround(r.left * m.scale)), top = int(std::lround(r.top * m.scale));
+    const int right = int(std::lround(r.right * m.scale)), bottom = int(std::lround(r.bottom * m.scale));
+    SetWindowPos(hwnd_, HWND_TOPMOST, m.px.left + left, m.px.top + top, right - left, bottom - top, SWP_NOACTIVATE);
+    root_.Scale({m.scale, m.scale, 1.0f});
+    root_.Offset({float(-left), float(-top), 0.0f});
+}
+
+bool Layer::Show(bool activate) {
+    SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    return !activate || Activate(hwnd_);
+}
+
+void Layer::Hide() { ShowWindow(hwnd_, SW_HIDE); }
+
+D2D1_POINT_2F Layer::ToDip(POINT p) const {
+    return {float(p.x - monitorPx_.left) / scale_, float(p.y - monitorPx_.top) / scale_};
+}
+}   // namespace ui

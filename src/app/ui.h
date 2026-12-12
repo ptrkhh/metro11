@@ -1,0 +1,86 @@
+#pragma once
+#include <windows.h>
+#include <unknwn.h>   // before C++/WinRT, so it can use classic COM interfaces
+#include <d2d1_1.h>
+#include <dwrite.h>
+#include <winrt/Windows.UI.Composition.Desktop.h>
+#include <winrt/Windows.UI.Composition.h>
+#include <cstdint>
+#include <functional>
+#include <string_view>
+
+// Our own UI's drawing and motion (spec section 13): Windows.UI.Composition visuals, with Direct2D and DirectWrite
+// drawn into composition surfaces. UI thread only. Sizes and positions are DIPs unless a name says px.
+namespace ui {
+namespace wuc = winrt::Windows::UI::Composition;
+
+// Once, on the UI thread, after winrt::init_apartment(single_threaded): DispatcherQueue, compositor, devices.
+void Init();
+wuc::Compositor Compositor();
+
+struct Monitor {
+    RECT px{};            // the monitor in physical pixels
+    float scale = 1;      // its DPI / 96
+    float w = 0, h = 0;   // its size in DIPs
+};
+Monitor MonitorOf(HMONITOR m);
+float Snap(float dip, float scale);   // to the nearest whole pixel, so drawn text stays sharp
+
+using DrawFn = std::function<void(ID2D1DeviceContext*)>;
+// A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`.
+wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw);
+wuc::SpriteVisual Fill(float w, float h, uint32_t argb);   // a plain colour
+winrt::Windows::UI::Color ColorOf(uint32_t argb);
+
+// For DrawFn bodies.
+void FillRect(ID2D1DeviceContext* dc, D2D1_RECT_F r, uint32_t argb);
+void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, D2D1_RECT_F box,
+          uint32_t argb, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING,
+          DWRITE_PARAGRAPH_ALIGNMENT valign = DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight);
+void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb);   // centred in box
+void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t argb);   // our four-pane logo, centred
+
+// Motion with motion.h's values. Move slides one channel (L"Offset.X" or L"Offset.Y") on the main curve from where
+// the visual is now; Fade is linear; Press scales to 0.975 and back around the visual's centre.
+void Move(const wuc::Visual& v, const wchar_t* channel, float to, int ms);
+void Fade(const wuc::Visual& v, float to, int ms);
+void Press(const wuc::Visual& v, bool down);
+void JumpX(const wuc::Visual& v, float x);         // at once, stopping any slide
+void JumpOpacity(const wuc::Visual& v, float o);   // at once, stopping any fade
+// Runs `start`, then `done` on the UI thread once every animation `start` began has finished.
+void Then(const std::function<void()>& start, std::function<void()> done);
+
+// Foreground. Windows only lets the process that got the last input take it; Activate tries plainly, then again
+// after a no-op mouse input, which makes us that process.
+bool Activate(HWND w);
+bool IsOurs(HWND w);          // a window of this process
+void RememberForeground();    // before we take the foreground: the window to give it back to
+void RestoreForeground();     // give it back, if one of ours still has it
+
+// A borderless topmost tool window showing a composition visual tree. Hidden until Show. Lives as long as the app.
+class Layer {
+public:
+    using Handler = std::function<bool(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result)>;   // true: handled
+    Layer(DWORD exStyle, Handler handler);   // exStyle adds to NOREDIRECTIONBITMAP | TOPMOST | TOOLWINDOW
+    Layer(const Layer&) = delete;
+    Layer& operator=(const Layer&) = delete;
+    HWND Hwnd() const { return hwnd_; }
+    wuc::ContainerVisual Root() const { return root_; }
+    // Covers `rect` (DIPs from the monitor's top-left) of `monitor`. The root is scaled for the monitor's DPI and
+    // shifted, so its children keep monitor-relative DIP positions whatever part of the monitor is covered.
+    void Place(HMONITOR monitor, D2D1_RECT_F rect);
+    bool Show(bool activate);   // false: Windows refused the foreground
+    void Hide();
+    D2D1_POINT_2F ToDip(POINT screenPx) const;   // a pointer position, in DIPs from the monitor's top-left
+
+private:
+    static LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    HWND hwnd_ = nullptr;
+    Handler handler_;
+    wuc::Desktop::DesktopWindowTarget target_{nullptr};
+    wuc::ContainerVisual root_{nullptr};
+    RECT monitorPx_{};
+    float scale_ = 1;
+};
+}   // namespace ui

@@ -1,0 +1,269 @@
+#include "charms.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include "actions.h"
+#include "charms_layout.h"
+#include "files.h"
+#include "look.h"
+#include "motion.h"
+#include "status.h"
+#include "ui.h"
+
+namespace {
+namespace wuc = winrt::Windows::UI::Composition;
+using Clock = std::chrono::steady_clock;
+
+enum class State { Hidden, Open };
+constexpr Action kCharmActions[kCharmCount] = {Action::Search, Action::Start, Action::Settings};
+constexpr const wchar_t* kCharmNames[kCharmCount] = {L"Search", L"Start", L"Settings"};
+
+State g_state = State::Hidden;
+HMONITOR g_monitor = nullptr;
+ui::Monitor g_mon{};
+int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
+float g_downX = 0, g_downY = 0;                   // where the press on the bar began
+unsigned g_generation = 0;                        // so an old close animation can't hide a newer opening
+float g_drawnScale = 0;                           // the scale the charm sprites were drawn at
+
+std::unique_ptr<ui::Layer> g_bar, g_clock;
+wuc::ContainerVisual g_panel{nullptr};   // the bar's content; its Offset.x slides it in and out
+wuc::SpriteVisual g_background{nullptr}, g_highlight{nullptr};
+std::array<wuc::SpriteVisual, kCharmCount> g_icons{nullptr, nullptr, nullptr};
+std::array<wuc::SpriteVisual, kCharmCount> g_labels{nullptr, nullptr, nullptr};
+wuc::ContainerVisual g_clockPanel{nullptr};
+
+float RestX() { return g_mon.w - look::kBarWidth; }   // the panel's x with the bar fully in
+float OutX() { return g_mon.w; }                      // ... and fully out
+
+double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+
+wchar_t BatteryGlyph(int percent) {
+    return percent >= 100 ? glyph::kBatteryFull : wchar_t(glyph::kBattery0 + percent / 10);
+}
+
+void SetHighlight() {
+    const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : g_focus;
+    g_highlight.IsVisible(i >= 0);
+    if (i < 0) return;
+    const float top = CharmCenterY(i, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
+    g_highlight.Offset({0, ui::Snap(top, g_mon.scale), 0});
+    g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
+}
+
+bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
+
+void Create() {
+    g_bar = std::make_unique<ui::Layer>(0, BarMessage);
+    g_clock = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, nullptr);
+    g_panel = ui::Compositor().CreateContainerVisual();
+    g_bar->Root().Children().InsertAtTop(g_panel);
+    g_background = ui::Fill(look::kBarWidth, 1, look::kBarColor);
+    g_panel.Children().InsertAtTop(g_background);
+    g_highlight = ui::Fill(look::kBarWidth, look::kCharmPitch, look::kHover);
+    g_panel.Children().InsertAtTop(g_highlight);
+    g_clockPanel = ui::Compositor().CreateContainerVisual();
+    g_clock->Root().Children().InsertAtTop(g_clockPanel);
+}
+
+// The bar's visuals for monitor m, still hidden. The charms are drawn again only when the DPI changes.
+void Prepare(HMONITOR m) {
+    if (!g_bar) Create();
+    g_monitor = m;
+    g_mon = ui::MonitorOf(m);
+    if (g_mon.scale != g_drawnScale) {
+        for (int i = 0; i < kCharmCount; ++i) {
+            if (g_icons[i]) g_panel.Children().Remove(g_icons[i]);
+            if (g_labels[i]) g_panel.Children().Remove(g_labels[i]);
+            g_icons[i] = ui::Sprite(look::kBarWidth, look::kCharmIconBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
+                const D2D1_RECT_F box{0, 0, look::kBarWidth, look::kCharmIconBox};
+                if (kCharmActions[i] == Action::Start) ui::StartLogo(dc, box, look::kCharmIcon, look::kText);
+                else ui::Glyph(dc, kCharmActions[i] == Action::Search ? glyph::kSearch : glyph::kSettings,
+                               look::kCharmIcon, box, look::kText);
+            });
+            g_labels[i] = ui::Sprite(look::kBarWidth, look::kCharmLabelBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
+                ui::Text(dc, kCharmNames[i], look::kCharmLabel, DWRITE_FONT_WEIGHT_NORMAL,
+                         {0, 0, look::kBarWidth, look::kCharmLabelBox}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER);
+            });
+            g_panel.Children().InsertAtTop(g_icons[i]);
+            g_panel.Children().InsertAtTop(g_labels[i]);
+        }
+        g_drawnScale = g_mon.scale;
+    }
+    for (int i = 0; i < kCharmCount; ++i) {
+        const float center = CharmCenterY(i, g_mon.h, look::kCharmPitch);
+        g_icons[i].Offset({0, ui::Snap(center + look::kCharmIconTop, g_mon.scale), 0});
+        g_labels[i].Offset({0, ui::Snap(center + look::kCharmLabelTop, g_mon.scale), 0});
+    }
+    g_background.Size({look::kBarWidth, g_mon.h});
+    g_focus = g_hover = g_pressed = -1;
+    SetHighlight();
+}
+
+// The clock box as of now, at the bottom-left of g_monitor, still hidden.
+void PrepareClock() {
+    g_clockPanel.Children().RemoveAll();
+    const std::wstring time = TimeText(), day = DayText(), date = DateText();
+    const Network net = GetNetwork();
+    const Battery battery = GetBattery();
+    const float timeW = ui::TextWidth(time, look::kClockTime, DWRITE_FONT_WEIGHT_LIGHT);
+    const float dateW = std::max(ui::TextWidth(day, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT),
+                                 ui::TextWidth(date, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT));
+    const float pad = look::kClockPadX, gap = look::kClockGap, h = look::kClockHeight, icon = look::kClockIcon;
+    const float w = pad + icon + gap + timeW + gap + dateW + pad;
+    // ponytail: drawn when the bar opens, not ticking while it's open (that's seconds)
+    const wuc::SpriteVisual box = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
+        ui::FillRect(dc, {0, 0, w, h}, look::kClockColor);
+        float x = pad;
+        ui::Glyph(dc, net.connected && !net.wifi ? glyph::kEthernet : glyph::kWifi, icon,
+                  {x, h / 2 - 36, x + icon, h / 2 - 4}, net.connected ? look::kText : look::kDimText);
+        if (battery.present)
+            ui::Glyph(dc, BatteryGlyph(battery.percent), icon, {x, h / 2 + 4, x + icon, h / 2 + 36}, look::kText);
+        x += icon + gap;
+        ui::Text(dc, time, look::kClockTime, DWRITE_FONT_WEIGHT_LIGHT, {x, 0, x + timeW, h}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        x += timeW + gap;
+        ui::Text(dc, day, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT, {x, 0, x + dateW, h / 2}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+        ui::Text(dc, date, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT, {x, h / 2, x + dateW, h}, look::kText);
+    });
+    const float left = ui::Snap(look::kClockLeft, g_mon.scale);
+    const float top = ui::Snap(g_mon.h - look::kClockBottom - h, g_mon.scale);
+    box.Offset({left, top, 0});
+    g_clockPanel.Children().InsertAtTop(box);
+    g_clock->Place(g_monitor, {left, top, left + box.Size().x, top + box.Size().y});
+}
+
+// Win+C: the bar slides in and the clock box fades in; the bar takes the keyboard.
+void OpenBar(HMONITOR m) {
+    const auto start = Clock::now();
+    ui::RememberForeground();
+    Prepare(m);
+    PrepareClock();
+    ++g_generation;
+    g_bar->Place(m, {RestX(), 0, g_mon.w, g_mon.h});
+    ui::JumpX(g_panel, OutX());
+    ui::JumpOpacity(g_clockPanel, 0);
+    const bool keyboard = g_bar->Show(true);
+    g_clock->Show(false);
+    ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
+    ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
+    g_state = State::Open;
+    Log("charms: open (keyboard) in %.1f ms%s", MsSince(start), keyboard ? "" : "; Windows refused it the keyboard");
+}
+
+void Invoke(int i) {
+    Log("charms: %ls", kCharmNames[i]);
+    const HMONITOR m = g_monitor;
+    if (kCharmActions[i] == Action::Settings) {
+        CloseBar(true);
+        Do(Action::Settings, m);   // the pane takes over
+    } else {
+        Do(kCharmActions[i], m);   // while the bar still has the foreground, so the keys reach Windows
+        CloseBar(true);
+    }
+}
+
+bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
+    if (!g_bar || g_state == State::Hidden) return false;
+    switch (msg) {
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP: {
+        POINTER_INFO pi{};
+        if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return false;
+        const D2D1_POINT_2F p = g_bar->ToDip(pi.ptPixelLocation);
+        const int at = CharmAt(p.y, g_mon.h, look::kCharmPitch);
+        if (msg == WM_POINTERDOWN) {
+            g_pressed = at;
+            g_downX = p.x;
+            g_downY = p.y;
+        } else if (msg == WM_POINTERUPDATE) {
+            g_hover = pi.pointerType == PT_MOUSE ? at : -1;
+        } else {
+            const int pressed = std::exchange(g_pressed, -1);
+            const float dx = p.x - g_downX, dy = p.y - g_downY;
+            if (dx > look::kSwipeBackDip && dx > std::abs(dy)) {   // swiped back to the right
+                CloseCharms(true);
+                ui::RestoreForeground();
+                return true;
+            }
+            if (pressed >= 0 && pressed == at) {
+                Invoke(pressed);
+                return true;
+            }
+        }
+        SetHighlight();
+        return true;
+    }
+    case WM_POINTERLEAVE:
+        g_hover = -1;
+        SetHighlight();
+        return false;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) {
+            CloseCharms(true);
+            ui::RestoreForeground();
+            return true;
+        }
+        if (wp == VK_UP) {
+            g_focus = g_focus <= 0 ? kCharmCount - 1 : g_focus - 1;
+        } else if (wp == VK_DOWN) {
+            g_focus = (g_focus + 1) % kCharmCount;
+        } else if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0) {
+            Invoke(g_focus);
+            return true;
+        }
+        SetHighlight();
+        return true;
+    case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseCharms(true);
+        return false;
+    }
+    return false;
+}
+}   // namespace
+
+void CharmsToggle() {
+    if (CharmsShowing()) {
+        CloseCharms(true);
+        ui::RestoreForeground();
+    } else {
+        OpenBar(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY));
+    }
+}
+
+void CloseBar(bool animate) {
+    if (g_state == State::Hidden) return;
+    g_state = State::Hidden;
+    const unsigned generation = ++g_generation;
+    if (!animate) {
+        g_bar->Hide();
+        g_clock->Hide();
+        return;
+    }
+    ui::Then(
+        [] {
+            ui::Move(g_panel, L"Offset.X", OutX(), motion::kEdgeUiMs);
+            ui::Fade(g_clockPanel, 0, motion::kFadeOutMs);
+        },
+        [generation] {
+            if (generation != g_generation) return;   // opened again meanwhile
+            g_bar->Hide();
+            g_clock->Hide();
+        });
+}
+
+void CloseCharms(bool animate) { CloseBar(animate); }
+
+bool CharmsShowing() { return g_state != State::Hidden; }
+
+void WarmCharms() {
+    if (g_state != State::Hidden) return;
+    Prepare(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
+    PrepareClock();
+}
