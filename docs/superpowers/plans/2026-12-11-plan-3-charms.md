@@ -3639,7 +3639,7 @@ void SetRightStripWidth(float dip);                              // edges.h
 - In `app.cpp`: `ChangeSettings(...)`, shared by `SetMode` and the width menu.
 
 How it works:
-- **The menu.** The tray menu gets a "Right edge width" submenu with 2, 3, 4, 5, 6 and 8 DIP, and a tick on the current width.
+- **The menu.** The tray menu gets a "Right edge width" submenu with 2, 4, 6 and 8 DIP (the user cut it from six values on 2026-12-12), and a tick on the current width.
 - **A choice** applies at once (the strips are rebuilt) and is saved in `settings.json`.
 - **Hand edits.** The file is the base for every change, so values edited by hand are kept, like the exclusions.
 - **Bad values.** A width outside 1-16 DIP in the file falls back to the default. A value that isn't a number makes the file broken, like any wrong-typed key.
@@ -3730,7 +3730,7 @@ In `src/app/app.cpp`:
 
 ```cpp
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
-constexpr int kWidths[] = {2, 3, 4, 5, 6, 8};                       // the tray menu's right-edge widths, DIP
+constexpr int kWidths[] = {2, 4, 6, 8};                       // the tray menu's right-edge widths, DIP
 ```
 
 3. Above `void ShowMenu(`, add:
