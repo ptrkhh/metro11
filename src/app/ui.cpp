@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include "app.h"
 #include "files.h"
 #include "look.h"
 #include "motion.h"
@@ -62,7 +63,7 @@ void Draw(const wuc::CompositionDrawingSurface& surface, float scale, const Draw
     dc->SetTransform(D2D1::Matrix3x2F::Translation(float(offset.x) / scale, float(offset.y) / scale));
     dc->Clear(D2D1::ColorF(0, 0.0f));
     draw(dc.get());
-    interop->EndDraw();
+    if (const HRESULT end = interop->EndDraw(); FAILED(end)) Log("ui: EndDraw failed (0x%08lx)", static_cast<unsigned long>(end));
 }
 
 winrt::com_ptr<IDWriteTextFormat> Format(const wchar_t* font, float size, DWRITE_FONT_WEIGHT weight) {
@@ -276,6 +277,11 @@ LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* self = reinterpret_cast<Layer*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     LRESULT result = 0;
     if (self && self->handler_ && self->handler_(msg, wp, lp, result)) return result;
+    if (msg == WM_SYSCOMMAND && (wp & 0xFFF0) == SC_CLOSE) return 0;   // Alt+F4: our windows never close themselves
+    if (msg == WM_CLOSE) {   // a polite close of the process (taskkill, Restart Manager): quit through the app's own Quit path
+        if (const HWND app = FindWindowW(kAppWindowClass, nullptr)) PostMessageW(app, WM_CLOSE, 0, 0);
+        return 0;
+    }
     const bool noActivate = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0;
     if (noActivate && msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
     if (noActivate && msg == WM_POINTERACTIVATE) return PA_NOACTIVATE;

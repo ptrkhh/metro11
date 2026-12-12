@@ -28,7 +28,6 @@ ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
 float g_downX = 0, g_downY = 0;                   // where the press on the bar began
 unsigned g_generation = 0;                        // so an old close animation can't hide a newer opening
-float g_drawnScale = 0;                           // the scale the charm sprites were drawn at
 
 std::unique_ptr<ui::Layer> g_bar, g_clock;
 wuc::ContainerVisual g_panel{nullptr};   // the bar's content; its Offset.x slides it in and out
@@ -37,7 +36,7 @@ std::array<wuc::SpriteVisual, kCharmCount> g_icons{nullptr, nullptr, nullptr};
 std::array<wuc::SpriteVisual, kCharmCount> g_labels{nullptr, nullptr, nullptr};
 wuc::ContainerVisual g_clockPanel{nullptr};
 
-float RestX() { return g_mon.w - look::kBarWidth; }   // the panel's x with the bar fully in
+float RestX() { return ui::Snap(g_mon.w - look::kBarWidth, g_mon.scale); }   // the panel's x with the bar fully in; whole pixels, so the charms stay sharp
 float OutX() { return g_mon.w; }                      // ... and fully out
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
@@ -70,29 +69,27 @@ void Create() {
     g_clock->Root().Children().InsertAtTop(g_clockPanel);
 }
 
-// The bar's visuals for monitor m, still hidden. The charms are drawn again only when the DPI changes.
+// The bar's visuals for monitor m, still hidden. The charms are drawn on every opening, so a replaced graphics device
+// or a DPI change never leaves them blank.
 void Prepare(HMONITOR m) {
     if (!g_bar) Create();
     g_monitor = m;
     g_mon = ui::MonitorOf(m);
-    if (g_mon.scale != g_drawnScale) {
-        for (int i = 0; i < kCharmCount; ++i) {
-            if (g_icons[i]) g_panel.Children().Remove(g_icons[i]);
-            if (g_labels[i]) g_panel.Children().Remove(g_labels[i]);
-            g_icons[i] = ui::Sprite(look::kBarWidth, look::kCharmIconBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
-                const D2D1_RECT_F box{0, 0, look::kBarWidth, look::kCharmIconBox};
-                if (kCharmActions[i] == Action::Start) ui::StartLogo(dc, box, look::kCharmIcon, look::kText);
-                else ui::Glyph(dc, kCharmActions[i] == Action::Search ? glyph::kSearch : glyph::kSettings,
-                               look::kCharmIcon, box, look::kText);
-            });
-            g_labels[i] = ui::Sprite(look::kBarWidth, look::kCharmLabelBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
-                ui::Text(dc, kCharmNames[i], look::kCharmLabel, DWRITE_FONT_WEIGHT_NORMAL,
-                         {0, 0, look::kBarWidth, look::kCharmLabelBox}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER);
-            });
-            g_panel.Children().InsertAtTop(g_icons[i]);
-            g_panel.Children().InsertAtTop(g_labels[i]);
-        }
-        g_drawnScale = g_mon.scale;
+    for (int i = 0; i < kCharmCount; ++i) {
+        if (g_icons[i]) g_panel.Children().Remove(g_icons[i]);
+        if (g_labels[i]) g_panel.Children().Remove(g_labels[i]);
+        g_icons[i] = ui::Sprite(look::kBarWidth, look::kCharmIconBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
+            const D2D1_RECT_F box{0, 0, look::kBarWidth, look::kCharmIconBox};
+            if (kCharmActions[i] == Action::Start) ui::StartLogo(dc, box, look::kCharmIcon, look::kText);
+            else ui::Glyph(dc, kCharmActions[i] == Action::Search ? glyph::kSearch : glyph::kSettings,
+                           look::kCharmIcon, box, look::kText);
+        });
+        g_labels[i] = ui::Sprite(look::kBarWidth, look::kCharmLabelBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
+            ui::Text(dc, kCharmNames[i], look::kCharmLabel, DWRITE_FONT_WEIGHT_NORMAL,
+                     {0, 0, look::kBarWidth, look::kCharmLabelBox}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER);
+        });
+        g_panel.Children().InsertAtTop(g_icons[i]);
+        g_panel.Children().InsertAtTop(g_labels[i]);
     }
     for (int i = 0; i < kCharmCount; ++i) {
         const float center = CharmCenterY(i, g_mon.h, look::kCharmPitch);
