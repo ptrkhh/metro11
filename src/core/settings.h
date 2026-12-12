@@ -3,14 +3,16 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "edge_geometry.h"
 
 struct Settings {
     bool mode = true;                               // Windows 8 mode on
     std::vector<std::wstring> maximizeExclusions;   // exe names forced maximize leaves alone, e.g. L"vlc.exe"
+    float rightStripDip = kRightStripDip;           // the right edge strip's width; the tray menu sets it [U]
     bool operator==(const Settings&) const = default;
 };
 
-// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"]}
+// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4}
 std::string SettingsToJson(const Settings& s);
 // nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults.
 std::optional<Settings> SettingsFromJson(const std::string& json);

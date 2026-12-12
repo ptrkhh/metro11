@@ -22,6 +22,15 @@ int main() {
     // exclusions that aren't strings are skipped
     CHECK(SettingsFromJson("{\"maximizeExclusions\":[1,\"a.exe\"]}")->maximizeExclusions ==
           std::vector<std::wstring>{L"a.exe"});
+    // the right edge's width: kept when 1-16 DIP; other numbers give the default; not a number: broken
+    CHECK(Settings{}.rightStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":5}")->rightStripDip == 5.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":99}")->rightStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":0.5}")->rightStripDip == 4.0f);
+    CHECK(!SettingsFromJson("{\"rightStripDip\":\"wide\"}").has_value());
+    Settings narrow;
+    narrow.rightStripDip = 3;
+    CHECK(SettingsFromJson(SettingsToJson(narrow)) == narrow);
 
     const auto dir = std::filesystem::temp_directory_path() / L"metro11-settings-test";
     std::filesystem::remove_all(dir);

@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <functional>
 #include <string>
 #include "charms.h"
 #include "corners.h"
@@ -16,7 +17,8 @@
 
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
-constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;
+constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
+constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
 constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -90,12 +92,32 @@ void QuitNow() {
     PostQuitMessage(0);
 }
 
+// Changes settings the UI owns, then saves the file. The file may hold hand edits since start (v1 has no UI for the
+// exclusions), so a file that was read and parsed is the base. A broken one is set aside as .bad and the settings in
+// memory are saved; a missing one is recreated from memory; one that can't be read is left alone and not saved over.
+// The right edge's width applies at once, hand edits included.
+void ChangeSettings(const std::function<void(Settings&)>& change) {
+    const LoadedSettings disk = LoadSettings(SettingsPath());
+    if (disk.Parsed()) g_settings = disk.settings;
+    change(g_settings);
+    if (disk.unreadable) Log("app: settings.json can't be read, so the change isn't saved");
+    else SaveSettings(SettingsPath(), g_settings);
+    SetRightStripWidth(g_settings.rightStripDip);
+}
+
 void ShowMenu(HWND hwnd, POINT at) {
     static bool showing = false;   // TrackPopupMenuEx runs its own message loop: a second click would nest menus
     if (showing) return;
     showing = true;
     const HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_settings.mode ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
+    const HMENU widths = CreatePopupMenu();   // destroyed with the menu
+    for (const int dip : kWidths) {
+        const std::wstring label = std::to_wstring(dip) + L" DIP" + (float(dip) == kRightStripDip ? L" (default)" : L"");
+        AppendMenuW(widths, MF_STRING | (float(dip) == g_settings.rightStripDip ? MF_CHECKED : 0u), kCmdWidth + dip,
+                    label.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Right edge width");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
     SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
@@ -105,6 +127,11 @@ void ShowMenu(HWND hwnd, POINT at) {
     showing = false;
     if (cmd == kCmdToggleMode) SetMode(!g_settings.mode);
     else if (cmd == kCmdQuit) QuitNow();
+    else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
+        const float dip = float(cmd - kCmdWidth);
+        ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });
+        Log("app: right edge width %g DIP", double(dip));
+    }
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -165,14 +192,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }   // namespace
 
 void SetMode(bool on) {
-    // v1 has no UI for the exclusions, so take hand edits since start, only from a file that was read and parsed.
-    // A broken one is set aside as .bad and the list from memory is saved; a missing one is recreated from memory;
-    // one that can't be read is left alone and not saved over.
-    const LoadedSettings disk = LoadSettings(SettingsPath());
-    if (disk.Parsed()) g_settings.maximizeExclusions = disk.settings.maximizeExclusions;
-    g_settings.mode = on;
-    if (disk.unreadable) Log("app: settings.json can't be read, so the mode change isn't saved");
-    else SaveSettings(SettingsPath(), g_settings);
+    ChangeSettings([on](Settings& s) { s.mode = on; });
     on ? EnterModeNow() : ExitModeNow();
     UpdateTip();
 }
@@ -184,6 +204,7 @@ int RunApp() {
     EnableMouseInPointer(TRUE);   // mouse input arrives as WM_POINTER*, like touch and pen
     const LoadedSettings loaded = LoadSettings(SettingsPath());
     g_settings = loaded.settings;
+    SetRightStripWidth(g_settings.rightStripDip);
     if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);
     UpdateAutostart(!loaded.existed);
     Log("app: start, mode=%d firstRun=%d", g_settings.mode, !loaded.existed);

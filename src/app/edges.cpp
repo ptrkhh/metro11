@@ -18,6 +18,7 @@ struct Strip {
 };
 std::vector<Strip> g_strips;
 HWND g_app = nullptr;
+float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
 uint64_t g_lastTouchMs = 0;
 
@@ -175,7 +176,7 @@ void RefreshEdges() {
         s.monitorRect = mi.rcMonitor;
         UINT dpiY = 96;
         GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &s.dpi, &dpiY);
-        s.rect = StripRect(Edge::Right, s.monitorRect, s.dpi, kRightStripDip);
+        s.rect = StripRect(Edge::Right, s.monitorRect, s.dpi, g_rightDip);
         s.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, kStripClass, L"",
                                  WS_POPUP, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
                                  s.rect.bottom - s.rect.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -202,3 +203,8 @@ void RaiseEdges() {
 }
 
 bool TouchedLately() { return GetTickCount64() - g_lastTouchMs < 500; }
+
+void SetRightStripWidth(float dip) {
+    g_rightDip = dip;
+    RefreshEdges();   // does nothing while the mode is off
+}

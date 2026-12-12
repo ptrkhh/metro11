@@ -163,7 +163,7 @@ Three parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
@@ -181,7 +181,7 @@ Three parts:
     - The undocumented `SystemParametersInfo` actions 0x92 (get) and 0x93 (set) work on a 17-DWORD touch-settings struct; the left edge is index 14, the right edge index 15.
     - The registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch` are only win32k's saved copy. Writing them changes nothing until the next sign-in.
     - Guard against a different struct layout on other Windows builds: check the values win32k saves. If the check fails, leave Windows' swipes alone and tell the user [C].
-  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP (narrowed from 6 on the device, 2026-12-12).
+  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP by default (narrowed from 6 on the device, 2026-12-12); the tray menu sets the right width, 2-8 DIP [U].
   - On the left and right, the finger position comes from pointer messages.
   - The top edge comes from the digitizer's Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) [U]. Windows swallows quick swipes from the top bezel before any window sees them, so a strip can't catch them, and no app reacts to them either.
 - **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used (any Raw Input contact). The prototype proved this. The touch that brings a strip back still goes to the app underneath; the next one is ours.

@@ -14,6 +14,7 @@ std::string SettingsToJson(const Settings& s) {
     JsonArray exclusions;
     for (const auto& e : s.maximizeExclusions) exclusions.Append(JsonValue::CreateStringValue(e));
     o.SetNamedValue(L"maximizeExclusions", exclusions);
+    o.SetNamedValue(L"rightStripDip", JsonValue::CreateNumberValue(s.rightStripDip));
     return winrt::to_string(o.Stringify());
 }
 
@@ -33,6 +34,12 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         if (v.ValueType() != JsonValueType::Array) return std::nullopt;
         for (const IJsonValue& e : v.GetArray())
             if (e.ValueType() == JsonValueType::String) s.maximizeExclusions.emplace_back(e.GetString());
+    }
+    if (o.HasKey(L"rightStripDip")) {
+        const IJsonValue v = o.GetNamedValue(L"rightStripDip");
+        if (v.ValueType() != JsonValueType::Number) return std::nullopt;
+        const double dip = v.GetNumber();
+        if (dip >= 1 && dip <= 16) s.rightStripDip = float(dip);   // other numbers: the default
     }
     return s;
 }
