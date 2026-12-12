@@ -5,3 +5,5 @@ target_sources(metro11 PRIVATE keys.cpp)
 
 target_sources(metro11 PRIVATE ui.cpp status.cpp actions.cpp charms.cpp)
 target_link_libraries(metro11 PRIVATE d3d11 d2d1 dwrite CoreMessaging shcore)
+
+target_sources(metro11 PRIVATE edges.cpp)

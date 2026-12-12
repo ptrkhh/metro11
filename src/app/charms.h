@@ -1,9 +1,15 @@
 #pragma once
 #include <windows.h>
+#include "edge_swipe.h"
 
 // The charms bar (Search, Start, Settings) and the clock box (spec 9.4). UI thread only.
 // Win+C: opens the bar on the foreground window's monitor, or closes whatever of ours is open.
 void CharmsToggle();
+// Touch, from a right-edge strip: Begin once the swipe engages (false: busy), Track the finger (DIPs from the
+// monitor's left), End on release.
+bool CharmsSwipeBegin(HMONITOR monitor);
+void CharmsSwipeTrack(float fingerXDip);
+void CharmsSwipeEnd(SwipeResult result);
 // The bar and the clock box only.
 void CloseBar(bool animate);
 // Everything of ours that opens from the charms. animate false: at once (mode exit, display change).

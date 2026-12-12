@@ -8,6 +8,7 @@
 #include <utility>
 #include "actions.h"
 #include "charms_layout.h"
+#include "edges.h"
 #include "files.h"
 #include "look.h"
 #include "motion.h"
@@ -18,7 +19,7 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 using Clock = std::chrono::steady_clock;
 
-enum class State { Hidden, Open };
+enum class State { Hidden, Tracking, Open };
 constexpr Action kCharmActions[kCharmCount] = {Action::Search, Action::Start, Action::Settings};
 constexpr const wchar_t* kCharmNames[kCharmCount] = {L"Search", L"Start", L"Settings"};
 
@@ -135,9 +136,9 @@ void PrepareClock() {
     g_clock->Place(g_monitor, {left, top, left + box.Size().x, top + box.Size().y});
 }
 
-// Win+C: the bar slides in and the clock box fades in; the bar takes the keyboard.
-void OpenBar(HMONITOR m) {
-    const auto start = Clock::now();
+// The bar (still out at the right) and the clock box (fading in) on monitor m. False: Windows refused the bar
+// the keyboard.
+bool Appear(HMONITOR m, bool activate) {
     ui::RememberForeground();
     Prepare(m);
     PrepareClock();
@@ -145,10 +146,18 @@ void OpenBar(HMONITOR m) {
     g_bar->Place(m, {RestX(), 0, g_mon.w, g_mon.h});
     ui::JumpX(g_panel, OutX());
     ui::JumpOpacity(g_clockPanel, 0);
-    const bool keyboard = g_bar->Show(true);
+    const bool keyboard = g_bar->Show(activate);
     g_clock->Show(false);
-    ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
+    RaiseEdges();   // our strips stay above the bar, for the next swipe (edge-spike findings, problem 7)
     ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
+    return keyboard;
+}
+
+// Win+C: the bar slides in and takes the keyboard.
+void OpenBar(HMONITOR m) {
+    const auto start = Clock::now();
+    const bool keyboard = Appear(m, true);
+    ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
     g_state = State::Open;
     Log("charms: open (keyboard) in %.1f ms%s", MsSince(start), keyboard ? "" : "; Windows refused it the keyboard");
 }
@@ -166,7 +175,7 @@ void Invoke(int i) {
 }
 
 bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
-    if (!g_bar || g_state == State::Hidden) return false;
+    if (!g_bar || g_state == State::Hidden || g_state == State::Tracking) return false;
     switch (msg) {
     case WM_POINTERDOWN:
     case WM_POINTERUPDATE:
@@ -232,6 +241,31 @@ void CharmsToggle() {
     } else {
         OpenBar(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY));
     }
+}
+
+bool CharmsSwipeBegin(HMONITOR m) {
+    if (g_state != State::Hidden) return false;
+    const auto start = Clock::now();
+    Appear(m, false);
+    g_state = State::Tracking;
+    Log("charms: swipe in %.1f ms", MsSince(start));
+    return true;
+}
+
+void CharmsSwipeTrack(float fingerX) {   // the bar's left edge stays under the finger, up to fully in
+    if (g_state == State::Tracking) ui::JumpX(g_panel, std::clamp(fingerX, RestX(), OutX()));
+}
+
+void CharmsSwipeEnd(SwipeResult result) {
+    if (g_state != State::Tracking) return;
+    if (result != SwipeResult::Commit) {
+        CloseBar(true);
+        return;
+    }
+    g_state = State::Open;
+    ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
+    const bool keyboard = ui::Activate(g_bar->Hwnd());   // our strip had the touch, so Windows lets us
+    Log("charms: open (touch)%s", keyboard ? "" : "; Windows refused it the keyboard");
 }
 
 void CloseBar(bool animate) {

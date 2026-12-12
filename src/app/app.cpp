@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <string>
 #include "charms.h"
+#include "edges.h"
 #include "files.h"
 #include "keys.h"
 #include "maximizer.h"
@@ -15,6 +16,7 @@
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;
+constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips (and the corners, Task 8)
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 HWND g_hwnd = nullptr;
@@ -45,10 +47,14 @@ void StartModeUi() {
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
     WarmCharms();
+    StartEdges(g_hwnd);
+    SetTimer(g_hwnd, kPollTimer, 50, nullptr);   // ponytail: a 20 Hz poll; event-driven if battery life suffers
 }
 
 void StopModeUi() {
     CloseCharms(false);
+    KillTimer(g_hwnd, kPollTimer);
+    StopEdges();
     StopKeys();
     StopMaximizer();
 }
@@ -122,6 +128,28 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
         if (Shortcut(wp) == Shortcut::Charms) CharmsToggle();
         else Log("app: Win+I (the Settings pane arrives in Task 9)");
+        return 0;
+    }
+    switch (msg) {
+    case WM_TIMER:
+        if (wp == kPollTimer) {
+            POINT cursor;
+            if (GetCursorPos(&cursor)) PollEdges(cursor);
+        }
+        return 0;
+    case WM_INPUT:   // a touchscreen contact, from the raw-input sink edges.cpp registered
+        OnRawTouch();
+        break;       // DefWindowProc frees the input
+    case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
+        CloseCharms(false);
+        RefreshEdges();
+        return 0;
+    case WM_SETTINGCHANGE:
+        if (wp == 0x93) RefreshEdges();   // SPI 0x93 (touch settings): Windows' edge swipes may have changed
+        break;
+    case WM_POINTERDEVICECHANGE:
+    case kEdgesRefreshMessage:
+        RefreshEdges();
         return 0;
     }
     if (msg == WM_CLOSE) {   // a polite close (taskkill without /f) must not leave a windowless process behind

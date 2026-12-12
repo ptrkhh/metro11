@@ -253,6 +253,11 @@ void RestoreForeground() {
     if (IsOurs(GetForegroundWindow()) && g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
 }
 
+bool CursorSuppressed() {
+    CURSORINFO ci{sizeof ci};
+    return GetCursorInfo(&ci) && (ci.flags & CURSOR_SUPPRESSED);
+}
+
 Layer::Layer(DWORD exStyle, Handler handler) : handler_(std::move(handler)) {
     static const bool registered = [] {
         WNDCLASSW wc{};
