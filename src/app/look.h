@@ -27,6 +27,11 @@ inline constexpr float kPaneTitle = 26.67f, kPaneSubtitle = 14.67f, kPaneItem = 
 inline constexpr float kPaneItemHeight = 40;
 inline constexpr float kQuickHeight = 72, kQuickGap = 6, kQuickIcon = 24, kQuickValue = 12;
 inline constexpr uint32_t kPaneColor = 0xFF1D1D1D, kQuickColor = 0xFF2E2E2E;
+
+// Popup menus (Power): white, as Windows 8.1's.
+inline constexpr float kMenuWidth = 180, kMenuItemHeight = 40, kMenuPadX = 16, kMenuPadY = 8, kMenuText = 14.67f;
+inline constexpr uint32_t kMenuColor = 0xFFFFFFFF, kMenuTextColor = 0xFF000000;
+inline constexpr uint32_t kMenuHover = 0x1F000000, kMenuPressed = 0x40000000;   // laid over an item
 }   // namespace look
 
 // Segoe Fluent Icons code points.

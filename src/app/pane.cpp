@@ -1,5 +1,6 @@
 #include "pane.h"
 #include <shellapi.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -12,6 +13,7 @@
 #include "files.h"
 #include "look.h"
 #include "motion.h"
+#include "power.h"
 #include "status.h"
 #include "ui.h"
 
@@ -37,6 +39,16 @@ ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
 float g_downX = 0, g_downY = 0;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
+D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs
+
+std::unique_ptr<ui::Layer> g_menu;
+wuc::ContainerVisual g_menuPanel{nullptr};
+wuc::SpriteVisual g_menuHighlight{nullptr};
+bool g_menuOpen = false;
+D2D1_RECT_F g_menuRect{};   // monitor DIPs
+int g_menuFocus = -1, g_menuHover = -1, g_menuPressed = -1;
+unsigned g_menuGeneration = 0;
+constexpr const wchar_t* kPowerNames[] = {L"Sleep", L"Shut down", L"Restart"};   // Windows 8.1's order
 
 float PanelX() { return g_mon.w - look::kPaneWidth; }
 
@@ -107,6 +119,7 @@ void BuildSettings() {
     for (int i = 0; i < 6; ++i) {
         const float x = pad + float(i % 3) * (qw + look::kQuickGap), y = gridTop + float(i / 3) * (qh + look::kQuickGap);
         const Quick q = quick[i];
+        if (q.action == Action::Power) g_powerRect = {x, y, x + qw, y + qh};
         AddItem({x, y, x + qw, y + qh}, [q, m] { Do(q.action, m); }, [q, qw, qh](ID2D1DeviceContext* dc) {
             ui::FillRect(dc, {0, 0, qw, qh}, look::kQuickColor);
             ui::Glyph(dc, q.icon, look::kQuickIcon, {0, 6, qw, 40}, look::kText);
@@ -134,6 +147,98 @@ void BuildAbout() {
     });
     AddText(L"Motion values from WinJS (MIT licence).", look::kPaneSmall, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText,
             {pad, y + 124, right, y + 148});
+}
+
+void CloseMenu(bool animate) {
+    if (!g_menuOpen) return;
+    g_menuOpen = false;
+    const unsigned generation = ++g_menuGeneration;
+    if (!animate) {
+        g_menu->Hide();
+        return;
+    }
+    ui::Then([] { ui::Fade(g_menuPanel, 0, motion::kPopupFadeMs); },
+             [generation] {
+                 if (generation == g_menuGeneration) g_menu->Hide();
+             });
+}
+
+void ChoosePower(int i) {
+    Log("pane: %ls", kPowerNames[i]);
+    const HWND window = g_layer->Hwnd();
+    CloseCharms(false);   // nothing of ours stays on screen
+    if (i == 0) PowerSleep(window);
+    else PowerOff(i == 2);
+}
+
+int MenuItemAt(D2D1_POINT_2F p) {
+    if (p.x < g_menuRect.left || p.x >= g_menuRect.right) return -1;
+    const float y = p.y - g_menuRect.top - look::kMenuPadY;
+    const int i = y < 0 ? -1 : int(y / look::kMenuItemHeight);
+    return i < 3 ? i : -1;
+}
+
+void SetMenuHighlight() {
+    const int i = g_menuPressed >= 0 ? g_menuPressed : g_menuHover >= 0 ? g_menuHover : g_menuFocus;
+    g_menuHighlight.IsVisible(i >= 0);
+    if (i < 0) return;
+    const float top = g_menuRect.top + look::kMenuPadY + float(i) * look::kMenuItemHeight;
+    g_menuHighlight.Offset({g_menuRect.left, ui::Snap(top, g_mon.scale), 0});
+    g_menuHighlight.Brush().as<wuc::CompositionColorBrush>().Color(
+        ui::ColorOf(i == g_menuPressed ? look::kMenuPressed : look::kMenuHover));
+}
+
+bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
+    if (!g_menu || !g_menuOpen) return false;
+    switch (msg) {
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP: {
+        POINTER_INFO pi{};
+        if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return false;
+        const int at = MenuItemAt(g_menu->ToDip(pi.ptPixelLocation));
+        if (msg == WM_POINTERDOWN) {
+            g_menuPressed = at;
+        } else if (msg == WM_POINTERUPDATE) {
+            g_menuHover = pi.pointerType == PT_MOUSE ? at : -1;
+        } else {
+            const int pressed = std::exchange(g_menuPressed, -1);
+            if (pressed >= 0 && pressed == at) {
+                ChoosePower(pressed);
+                return true;
+            }
+        }
+        SetMenuHighlight();
+        return true;
+    }
+    case WM_POINTERLEAVE:
+        g_menuHover = -1;
+        SetMenuHighlight();
+        return false;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) {
+            CloseMenu(true);
+            ui::Activate(g_layer->Hwnd());   // back to the pane
+            return true;
+        }
+        if (wp == VK_UP) {
+            g_menuFocus = g_menuFocus <= 0 ? 2 : g_menuFocus - 1;
+        } else if (wp == VK_DOWN) {
+            g_menuFocus = (g_menuFocus + 1) % 3;
+        } else if ((wp == VK_RETURN || wp == VK_SPACE) && g_menuFocus >= 0) {
+            ChoosePower(g_menuFocus);
+            return true;
+        }
+        SetMenuHighlight();
+        return true;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) == WA_INACTIVE) {
+            if (ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseMenu(true);   // a tap on the pane: just the menu
+            else CloseCharms(true);                                         // a tap outside: everything [U]
+        }
+        return false;
+    }
+    return false;
 }
 
 int ItemAt(D2D1_POINT_2F p) {   // p: DIPs from the monitor's top-left
@@ -177,6 +282,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
                 return true;
             }
             if (pressed >= 0 && pressed == at) {
+                SetHighlight();   // so the Power button doesn't stay pressed under its menu
                 Invoke(pressed);
                 return true;
             }
@@ -249,6 +355,7 @@ void OpenPane(HMONITOR m, Page page) {
 }
 
 void ClosePane(bool animate) {
+    CloseMenu(animate);
     if (!g_open) return;
     g_open = false;
     const unsigned generation = ++g_generation;
@@ -263,3 +370,42 @@ void ClosePane(bool animate) {
 }
 
 bool PaneOpen() { return g_open; }
+
+void OpenPowerMenu() {
+    if (!g_open) return;
+    if (!g_menu) {
+        g_menu = std::make_unique<ui::Layer>(0, MenuMessage);
+        g_menuPanel = ui::Compositor().CreateContainerVisual();
+        g_menu->Root().Children().InsertAtTop(g_menuPanel);
+    }
+    ++g_menuGeneration;
+    const float w = look::kMenuWidth, h = 2 * look::kMenuPadY + 3 * look::kMenuItemHeight;
+    const float x = std::min(PanelX() + g_powerRect.left, g_mon.w - w - 8), y = g_powerRect.top - h - 8;
+    g_menuRect = {x, y, x + w, y + h};
+    g_menuPanel.Children().RemoveAll();
+    const wuc::SpriteVisual body = ui::Sprite(w, h, g_mon.scale, [w, h](ID2D1DeviceContext* dc) {
+        ui::FillRect(dc, {0, 0, w, h}, look::kMenuColor);
+        for (int i = 0; i < 3; ++i) {
+            const float top = look::kMenuPadY + float(i) * look::kMenuItemHeight;
+            ui::Text(dc, kPowerNames[i], look::kMenuText, DWRITE_FONT_WEIGHT_NORMAL,
+                     {look::kMenuPadX, top, w - look::kMenuPadX, top + look::kMenuItemHeight}, look::kMenuTextColor,
+                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        }
+    });
+    body.Offset({ui::Snap(x, g_mon.scale), ui::Snap(y, g_mon.scale), 0});
+    g_menuPanel.Children().InsertAtTop(body);
+    g_menuHighlight = ui::Fill(w, look::kMenuItemHeight, look::kMenuHover);
+    g_menuHighlight.IsVisible(false);
+    g_menuPanel.Children().InsertAtTop(g_menuHighlight);
+    g_menuFocus = g_menuHover = g_menuPressed = -1;
+    g_menu->Place(g_monitor, g_menuRect);
+    g_menuPanel.StopAnimation(L"Offset.Y");
+    g_menuPanel.Offset({0, motion::kPopupDip, 0});   // flies up into place
+    ui::JumpOpacity(g_menuPanel, 0);
+    g_menu->Show(true);
+    RaiseEdges();
+    ui::Move(g_menuPanel, L"Offset.Y", 0, motion::kPopupMs);
+    ui::Fade(g_menuPanel, 1, motion::kPopupFadeMs);
+    g_menuOpen = true;
+    Log("pane: power menu");
+}

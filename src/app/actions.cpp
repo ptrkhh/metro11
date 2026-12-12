@@ -63,8 +63,8 @@ void Do(Action action, HMONITOR monitor) {
         OpenUri(L"ms-actioncenter:");
         CloseCharms(true);
         break;
-    case Action::Power:
-        Log("actions: the Power menu arrives in Task 10");
+    case Action::Power:   // our own menu [P]
+        OpenPowerMenu();
         break;
     case Action::Keyboard:   // Windows' own switcher; it moves to the next keyboard at once [U]
         SendKeys({VK_LWIN, VK_SPACE});
