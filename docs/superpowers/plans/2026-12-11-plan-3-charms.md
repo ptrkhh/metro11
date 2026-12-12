@@ -3816,6 +3816,152 @@ git commit -m "feat: set the right edge's width from the tray menu"
 
 ---
 
+### Task 13: The Settings pane stays under Windows' panels
+
+The user asked for this on the device, 2026-12-13 [U]. It runs after Task 10 (both touch the pane), and before Task 11.
+
+**Files:**
+- Modify: `src/app/pane.h`, `src/app/pane.cpp`, `src/app/actions.cpp`, `docs/superpowers/specs/2026-12-05-metro11-design.md`
+
+**Interfaces:**
+- Consumes: the pane (Tasks 9-10); `Do` (Task 9).
+- Produces: `void KeepPaneForWindowsPanel();` in `pane.h`.
+
+Today the Wi-Fi, Volume, Screen, Notifications and Keyboard buttons close the pane when they open Windows' panel. After this task the pane stays on screen underneath it:
+- Windows draws its panels above ours. Quick Settings and the Wi-Fi list cover the pane's lower half; Notification Center covers it almost entirely. The user accepted that.
+- When Windows' panel closes and the foreground comes back to the pane (Esc in that panel), the pane carries on as before.
+- When the user moves on to anything else (an app, the desktop, the taskbar), the pane closes too.
+
+How it works:
+- Before opening a Windows panel, `Do` calls `KeepPaneForWindowsPanel()`.
+- For the next 3 s, losing the foreground doesn't close the pane.
+- A foreground WinEvent hook, installed while the pane is open, takes the first foreign foreground window in that time as Windows' panel.
+- After that, the foreground moving to any other foreign window closes the pane. The foreground coming back to one of ours ends the exception.
+
+- [ ] **Step 1: Keep the pane for Windows' panels**
+
+In `src/app/pane.h`, add at the end:
+
+```cpp
+// Before one of Windows' own panels opens from the pane (Wi-Fi list, Quick Settings, Notification Center, the input
+// switcher): the pane stays on screen underneath it, and closes once the user moves on to anything else [U].
+void KeepPaneForWindowsPanel();
+```
+
+In `src/app/pane.cpp`:
+
+1. Below `D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs`, add:
+
+```cpp
+HWINEVENTHOOK g_foreground = nullptr;   // installed while the pane is open
+HWND g_windowsPanel = nullptr;          // Windows' panel, opened from the pane, once it took the foreground
+uint64_t g_awaitPanelUntil = 0;         // a Windows panel was asked for: the next foreign foreground window is it
+
+bool KeptForWindowsPanel() { return g_windowsPanel || GetTickCount64() < g_awaitPanelUntil; }
+
+void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) {
+    if (!g_open || !w) return;
+    if (ui::IsOurs(w)) {   // back on the pane (Windows' panel closed with Esc): a tap outside closes it again
+        g_windowsPanel = nullptr;
+        g_awaitPanelUntil = 0;
+        return;
+    }
+    if (!g_windowsPanel && GetTickCount64() < g_awaitPanelUntil) {   // the panel we asked for
+        g_windowsPanel = w;
+        g_awaitPanelUntil = 0;
+        return;
+    }
+    if (g_windowsPanel && w != g_windowsPanel) CloseCharms(true);   // moved on: an app, the desktop, the taskbar
+}
+```
+
+2. In `PaneMessage`, change the `WM_ACTIVATE` line to:
+
+```cpp
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !KeptForWindowsPanel()) CloseCharms(true);
+```
+
+3. In `OpenPane`, right after the `if (!g_layer) { ... }` block, add:
+
+```cpp
+    if (!g_foreground)
+        g_foreground = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0,
+                                       WINEVENT_OUTOFCONTEXT);
+```
+
+4. In `ClosePane`, right after `g_open = false;`, add:
+
+```cpp
+    if (g_foreground) UnhookWinEvent(g_foreground);
+    g_foreground = nullptr;
+    g_windowsPanel = nullptr;
+    g_awaitPanelUntil = 0;
+```
+
+5. At the end of the file, add:
+
+```cpp
+void KeepPaneForWindowsPanel() {
+    g_windowsPanel = nullptr;
+    g_awaitPanelUntil = GetTickCount64() + 3000;
+}
+```
+
+In `src/app/actions.cpp`, in `Do`, replace the `WiFi`, `Volume`/`Screen`, `Notifications` and `Keyboard` cases with:
+
+```cpp
+    case Action::WiFi:   // Windows' network list [U/P]; the pane stays underneath [U]
+        KeepPaneForWindowsPanel();
+        OpenUri(L"ms-availablenetworks:");
+        break;
+    case Action::Volume:   // Quick Settings [P]
+    case Action::Screen:
+        KeepPaneForWindowsPanel();
+        SendKeys({VK_LWIN, 'A'});
+        break;
+    case Action::Notifications:   // Notification Center [P]
+        KeepPaneForWindowsPanel();
+        OpenUri(L"ms-actioncenter:");
+        break;
+```
+
+and
+
+```cpp
+    case Action::Keyboard:   // Windows' own switcher; it moves to the next keyboard at once [U]
+        KeepPaneForWindowsPanel();
+        SendKeys({VK_LWIN, VK_SPACE});
+        break;
+```
+
+`PcSettings` (the Settings app) still closes the charms.
+
+- [ ] **Step 2: The spec**
+
+In `docs/superpowers/specs/2026-12-05-metro11-design.md`, section 9.4, keeping the file's CRLF line endings, add to the end of the line `  - Six quick buttons, each with its current value under the icon:` the text ` The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].`
+
+- [ ] **Step 3: Build, then check on the device**
+
+1. Run the build and test command.
+   Expected: `100% tests passed, 0 tests failed out of 10`, no `warning C`.
+2. Tell the user that metro11 is about to turn Windows 8 mode on, then start it.
+3. Ask the user to try these, reopening the pane with Win+I when it's gone:
+   - Volume: Quick Settings opens over the pane's lower half, and the pane stays. Esc closes Quick Settings, and the pane is still there. A click in Notepad then closes the pane.
+   - Notifications: Notification Center opens over the pane. A click in Notepad closes both.
+   - Wi-Fi: the Wi-Fi list opens, and the pane stays. A tap on the pane closes the list, and the pane works as before.
+   - Keyboard (one keyboard installed): nothing visible happens, and the pane stays.
+   - Change PC settings: the Settings app opens, and the pane closes.
+4. Ask the user to choose tray > "Quit".
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add src/app/pane.h src/app/pane.cpp src/app/actions.cpp docs/superpowers/specs/2026-12-05-metro11-design.md
+git commit -m "feat: keep the Settings pane under the Windows panels it opens"
+```
+
+---
+
 ## After this plan
 
 - **Plan 4, Start** (as listed in Plan 1):
