@@ -5,6 +5,7 @@
 #include "charms.h"
 #include "edge_geometry.h"
 #include "files.h"
+#include "look.h"
 #include "mode.h"
 #include "ui.h"
 
@@ -22,12 +23,17 @@ float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
 uint64_t g_lastTouchMs = 0;
 
+// The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
+// recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
+constexpr SwipeParams kCharmsSwipe{.commitDip = look::kBarWidth / 2};
+
 struct Gesture {   // the one touch swipe in progress; strip < 0 when there is none
     int strip = -1;
     UINT32 id = 0;
-    EdgeSwipe swipe{};   // braces: its constructor is explicit, which Gesture{} would otherwise copy-initialise through
+    EdgeSwipe swipe{kCharmsSwipe};   // braces: its constructor is explicit, which Gesture{} would otherwise copy-initialise through
     float lastDip = 0;
     uint64_t lastMs = 0;
+    uint64_t downMs = 0;
     bool begun = false, charms = false;   // it engaged; the charms took it
 } g_gesture;
 
@@ -41,6 +47,8 @@ void SetPassthrough(Strip& s, bool on) {
 }
 
 void EndGesture(SwipeResult r) {
+    static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel"};   // SwipeResult's order
+    Log("edges: swipe %s, %.0f DIP in at most, released at %.0f, %llu ms", kResults[int(r)], double(g_gesture.swipe.MaxInward()), double(g_gesture.lastDip), static_cast<unsigned long long>(g_gesture.lastMs - g_gesture.downMs));
     if (g_gesture.charms) CharmsSwipeEnd(r);
     g_gesture = Gesture{};
 }
@@ -64,6 +72,7 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
             g.id = id;
             g.lastDip = InwardDip(Edge::Right, s.monitorRect, s.dpi, pi.ptPixelLocation);
             g.lastMs = pi.dwTime;
+            g.downMs = pi.dwTime;
             g.swipe.Down(g.lastDip, g.lastMs);
         } else if (pi.pointerType != PT_TOUCH) {
             SetPassthrough(s, true);   // a mouse or pen press that beat the switch to click-through
