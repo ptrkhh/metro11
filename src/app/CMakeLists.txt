@@ -9,3 +9,6 @@ target_link_libraries(metro11 PRIVATE d3d11 d2d1 dwrite CoreMessaging shcore)
 target_sources(metro11 PRIVATE edges.cpp)
 
 target_sources(metro11 PRIVATE corners.cpp)
+
+target_sources(metro11 PRIVATE pane.cpp)
+target_compile_definitions(metro11 PRIVATE METRO11_VERSION="${PROJECT_VERSION}")

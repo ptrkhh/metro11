@@ -1,4 +1,6 @@
 #pragma once
+#include <windows.h>
+#include <optional>
 #include <string>
 
 // Values the charms show (spec 9.4), read when they open.
@@ -17,3 +19,10 @@ struct Battery {
     int percent = 0;
 };
 Battery GetBattery();
+
+struct Volume {
+    int percent = 0;
+    bool muted = false;
+};
+std::optional<Volume> GetVolume();          // the default output; nullopt if there is none
+std::wstring InputLanguage(HWND window);    // "ENG": the keyboard language of window's thread, as Windows 8 showed it

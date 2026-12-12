@@ -13,6 +13,7 @@
 #include "files.h"
 #include "look.h"
 #include "motion.h"
+#include "pane.h"
 #include "status.h"
 #include "ui.h"
 
@@ -180,7 +181,7 @@ void Invoke(int i) {
         Do(Action::Settings, m);   // the pane takes over
     } else {
         Do(kCharmActions[i], m);   // while the bar still has the foreground, so the keys reach Windows
-        CloseBar(true);
+        CloseCharms(true);         // the bar, and a Settings pane that was open under it
     }
 }
 
@@ -338,9 +339,12 @@ void CloseBar(bool animate) {
         });
 }
 
-void CloseCharms(bool animate) { CloseBar(animate); }
+void CloseCharms(bool animate) {
+    CloseBar(animate);
+    ClosePane(animate);
+}
 
-bool CharmsShowing() { return g_state != State::Hidden; }
+bool CharmsShowing() { return g_state != State::Hidden || PaneOpen(); }
 
 void WarmCharms() {
     if (g_state != State::Hidden) return;

@@ -253,6 +253,8 @@ void RestoreForeground() {
     if (IsOurs(GetForegroundWindow()) && g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
 }
 
+HWND PreviousForeground() { return g_previous; }
+
 bool CursorSuppressed() {
     CURSORINFO ci{sizeof ci};
     return GetCursorInfo(&ci) && (ci.flags & CURSOR_SUPPRESSED);

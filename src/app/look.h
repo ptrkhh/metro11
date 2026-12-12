@@ -20,10 +20,19 @@ inline constexpr uint32_t kBarColor = 0xFF111111;
 inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, kClockPadX = 24, kClockGap = 16;
 inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22;
 inline constexpr uint32_t kClockColor = 0xE0000000;
+
+// Settings pane: at the right edge, full height.
+inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBottom = 32;
+inline constexpr float kPaneTitle = 26.67f, kPaneSubtitle = 14.67f, kPaneItem = 18.67f, kPaneSmall = 12;
+inline constexpr float kPaneItemHeight = 40;
+inline constexpr float kQuickHeight = 72, kQuickGap = 6, kQuickIcon = 24, kQuickValue = 12;
+inline constexpr uint32_t kPaneColor = 0xFF1D1D1D, kQuickColor = 0xFF2E2E2E;
 }   // namespace look
 
 // Segoe Fluent Icons code points.
 namespace glyph {
 inline constexpr wchar_t kSearch = 0xE721, kSettings = 0xE713, kWifi = 0xE701, kEthernet = 0xE839;
 inline constexpr wchar_t kBattery0 = 0xE850, kBatteryFull = 0xE83F;   // Battery0..Battery9 are E850..E859
+inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706, kNotifications = 0xE91C;
+inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
 }   // namespace glyph

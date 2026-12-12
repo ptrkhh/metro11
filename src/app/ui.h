@@ -57,6 +57,7 @@ bool Activate(HWND w);
 bool IsOurs(HWND w);          // a window of this process
 void RememberForeground();    // before we take the foreground: the window to give it back to
 void RestoreForeground();     // give it back, if one of ours still has it
+HWND PreviousForeground();   // the window RememberForeground kept
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use
 
 // A borderless topmost tool window showing a composition visual tree. Hidden until Show. Lives as long as the app.

@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <functional>
 #include <string>
+#include "actions.h"
 #include "charms.h"
 #include "corners.h"
 #include "edges.h"
@@ -11,6 +12,7 @@
 #include "keys.h"
 #include "maximizer.h"
 #include "mode.h"
+#include "pane.h"
 #include "settings.h"
 #include "tray.h"
 #include "ui.h"
@@ -159,8 +161,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kKeysMessage) {
         if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
-        if (Shortcut(wp) == Shortcut::Charms) CharmsToggle();
-        else Log("app: Win+I (the Settings pane arrives in Task 9)");
+        if (Shortcut(wp) == Shortcut::Charms) {
+            CharmsToggle();
+        } else if (PaneOpen()) {   // Win+I again closes it
+            CloseCharms(true);
+            ui::RestoreForeground();
+        } else {
+            Do(Action::Settings, MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY));
+        }
         return 0;
     }
     switch (msg) {

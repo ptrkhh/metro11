@@ -1,7 +1,11 @@
 #include "status.h"
 #include <windows.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#include <cmath>
+#include <cwctype>
 #include "files.h"
 
 std::wstring TimeText() {
@@ -22,9 +26,10 @@ std::wstring DateText() {
     return text;
 }
 
-Network GetNetwork() {
+// "struct": devicetopology.h (via endpointvolume.h) has an enumerator called Network, which hides the struct's name.
+struct Network GetNetwork() {
     using namespace winrt::Windows::Networking::Connectivity;
-    Network n;
+    struct Network n;
     try {
         const ConnectionProfile p = NetworkInformation::GetInternetConnectionProfile();
         if (!p) return n;
@@ -41,4 +46,31 @@ Battery GetBattery() {
     SYSTEM_POWER_STATUS s{};
     if (!GetSystemPowerStatus(&s) || (s.BatteryFlag & 128) || s.BatteryLifePercent > 100) return {};   // 128: none
     return {true, s.BatteryLifePercent};
+}
+
+std::optional<Volume> GetVolume() {
+    winrt::com_ptr<IMMDeviceEnumerator> devices;
+    winrt::com_ptr<IMMDevice> speakers;
+    winrt::com_ptr<IAudioEndpointVolume> volume;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(devices.put()))) ||
+        FAILED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia, speakers.put())) ||
+        FAILED(speakers->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, volume.put_void())))
+        return std::nullopt;
+    float level = 0;
+    BOOL muted = FALSE;
+    volume->GetMasterVolumeLevelScalar(&level);
+    volume->GetMute(&muted);
+    return Volume{int(std::lround(level * 100)), muted != FALSE};
+}
+
+std::wstring InputLanguage(HWND window) {
+    const HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(window, nullptr));
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH] = L"", iso[16] = L"";
+    if (!LCIDToLocaleName(MAKELCID(LOWORD(reinterpret_cast<UINT_PTR>(layout)), SORT_DEFAULT), locale,
+                          LOCALE_NAME_MAX_LENGTH, 0) ||
+        !GetLocaleInfoEx(locale, LOCALE_SISO639LANGNAME2, iso, 16))
+        return L"";
+    std::wstring s = iso;
+    for (wchar_t& c : s) c = wchar_t(std::towupper(c));
+    return s;   // "eng" becomes "ENG"
 }

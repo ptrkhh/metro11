@@ -1,8 +1,12 @@
 #include "actions.h"
+#include <shellapi.h>
 #include <initializer_list>
 #include <iterator>
 #include <vector>
+#include "app.h"
+#include "charms.h"
 #include "files.h"
+#include "pane.h"
 
 namespace {
 INPUT Key(WORD vk, bool up) {
@@ -21,9 +25,18 @@ void SendKeys(std::initializer_list<WORD> keys) {
     if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size())
         Log("actions: Windows didn't take the keys (error %lu)", GetLastError());
 }
+
+void OpenUri(const wchar_t* uri) {
+    if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", uri, nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+        Log("actions: can't open %ls", uri);
+}
+
+constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
+                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode"};
 }   // namespace
 
-void Do(Action action, [[maybe_unused]] HMONITOR monitor) {
+void Do(Action action, HMONITOR monitor) {
+    Log("action: %s", kNames[int(action)]);
     switch (action) {
     case Action::Search:
         SendKeys({VK_LWIN, 'S'});   // Windows Search [U]
@@ -32,7 +45,37 @@ void Do(Action action, [[maybe_unused]] HMONITOR monitor) {
         SendKeys({VK_LWIN});   // Windows' own Start, until ours (Plan 4)
         break;
     case Action::Settings:
-        Log("actions: the Settings pane arrives in Task 9");
+        OpenPane(monitor, Page::Settings);
+        break;
+    case Action::About:
+        OpenPane(monitor, Page::About);
+        break;
+    case Action::WiFi:   // Windows' network list [U/P]
+        OpenUri(L"ms-availablenetworks:");
+        CloseCharms(true);
+        break;
+    case Action::Volume:   // Quick Settings [P]
+    case Action::Screen:
+        SendKeys({VK_LWIN, 'A'});
+        CloseCharms(true);
+        break;
+    case Action::Notifications:   // Notification Center [P]
+        OpenUri(L"ms-actioncenter:");
+        CloseCharms(true);
+        break;
+    case Action::Power:
+        Log("actions: the Power menu arrives in Task 10");
+        break;
+    case Action::Keyboard:   // Windows' own switcher; it moves to the next keyboard at once [U]
+        SendKeys({VK_LWIN, VK_SPACE});
+        CloseCharms(true);
+        break;
+    case Action::PcSettings:   // the Settings app [P]
+        OpenUri(L"ms-settings:");
+        CloseCharms(true);
+        break;
+    case Action::ExitMode:
+        SetMode(false);   // closes everything of ours too
         break;
     }
 }
