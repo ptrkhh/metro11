@@ -3620,6 +3620,202 @@ Rows C18 and C19 restart or shut down the PC and end this Claude Code session. R
 
 ---
 
+### Task 12: The right edge's width from the tray menu
+
+The user asked for this on the device, 2026-12-12, after trying the right strip at 6 and 4 DIP [U]. It runs right after Task 8, so before Tasks 9-11.
+
+**Files:**
+- Modify: `src/core/settings.h`, `src/core/settings.cpp`, `src/core/settings_test.cpp`, `src/app/edges.h`, `src/app/edges.cpp`, `src/app/app.cpp`, `docs/superpowers/specs/2026-12-05-metro11-design.md`
+
+**Interfaces:**
+- Consumes: `kRightStripDip` (Task 3); `RefreshEdges` (Task 7); `LoadedSettings::Parsed()` (Task 2).
+- Produces:
+
+```cpp
+struct Settings { ...; float rightStripDip = kRightStripDip; };   // JSON "rightStripDip"
+void SetRightStripWidth(float dip);                              // edges.h
+```
+
+- In `app.cpp`: `ChangeSettings(...)`, shared by `SetMode` and the width menu.
+
+How it works:
+- **The menu.** The tray menu gets a "Right edge width" submenu with 2, 3, 4, 5, 6 and 8 DIP, and a tick on the current width.
+- **A choice** applies at once (the strips are rebuilt) and is saved in `settings.json`.
+- **Hand edits.** The file is the base for every change, so values edited by hand are kept, like the exclusions.
+- **Bad values.** A width outside 1-16 DIP in the file falls back to the default. A value that isn't a number makes the file broken, like any wrong-typed key.
+
+- [ ] **Step 1: Write the failing tests**
+
+In `src/core/settings_test.cpp`, after the `// exclusions that aren't strings are skipped` check, add:
+
+```cpp
+    // the right edge's width: kept when 1-16 DIP; other numbers give the default; not a number: broken
+    CHECK(Settings{}.rightStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":5}")->rightStripDip == 5.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":99}")->rightStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":0.5}")->rightStripDip == 4.0f);
+    CHECK(!SettingsFromJson("{\"rightStripDip\":\"wide\"}").has_value());
+    Settings narrow;
+    narrow.rightStripDip = 3;
+    CHECK(SettingsFromJson(SettingsToJson(narrow)) == narrow);
+```
+
+Run the build and test command.
+Expected: a compile error in `settings_test.cpp`: `rightStripDip` is not a member of `Settings`.
+
+- [ ] **Step 2: Add the setting**
+
+In `src/core/settings.h`, add `#include "edge_geometry.h"` and replace `struct Settings` and the comment line below it with:
+
+```cpp
+struct Settings {
+    bool mode = true;                               // Windows 8 mode on
+    std::vector<std::wstring> maximizeExclusions;   // exe names forced maximize leaves alone, e.g. L"vlc.exe"
+    float rightStripDip = kRightStripDip;           // the right edge strip's width; the tray menu sets it [U]
+    bool operator==(const Settings&) const = default;
+};
+
+// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4}
+```
+
+In `src/core/settings.cpp`:
+
+1. In `SettingsToJson`, before `return`, add:
+
+```cpp
+    o.SetNamedValue(L"rightStripDip", JsonValue::CreateNumberValue(s.rightStripDip));
+```
+
+2. In `SettingsFromJson`, before `return s;`, add:
+
+```cpp
+    if (o.HasKey(L"rightStripDip")) {
+        const IJsonValue v = o.GetNamedValue(L"rightStripDip");
+        if (v.ValueType() != JsonValueType::Number) return std::nullopt;
+        const double dip = v.GetNumber();
+        if (dip >= 1 && dip <= 16) s.rightStripDip = float(dip);   // other numbers: the default
+    }
+```
+
+Run the build and test command.
+Expected: `100% tests passed, 0 tests failed out of 10`.
+
+- [ ] **Step 3: The strips take the width**
+
+In `src/app/edges.h`, below `RefreshEdges`, add:
+
+```cpp
+void SetRightStripWidth(float dip);   // the tray menu's choice; rebuilds the strips if they're up
+```
+
+In `src/app/edges.cpp`:
+
+1. Below `HWND g_app = nullptr;` add `float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)`.
+2. In `RefreshEdges`, change `kRightStripDip` to `g_rightDip`.
+3. At the end of the file, add:
+
+```cpp
+void SetRightStripWidth(float dip) {
+    g_rightDip = dip;
+    RefreshEdges();   // does nothing while the mode is off
+}
+```
+
+- [ ] **Step 4: The tray menu and one way to change settings**
+
+In `src/app/app.cpp`:
+
+1. Add `#include <functional>`.
+2. Replace `constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;` with:
+
+```cpp
+constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
+constexpr int kWidths[] = {2, 3, 4, 5, 6, 8};                       // the tray menu's right-edge widths, DIP
+```
+
+3. Above `void ShowMenu(`, add:
+
+```cpp
+// Changes settings the UI owns, then saves the file. The file may hold hand edits since start (v1 has no UI for the
+// exclusions), so a file that was read and parsed is the base. A broken one is set aside as .bad and the settings in
+// memory are saved; a missing one is recreated from memory; one that can't be read is left alone and not saved over.
+// The right edge's width applies at once, hand edits included.
+void ChangeSettings(const std::function<void(Settings&)>& change) {
+    const LoadedSettings disk = LoadSettings(SettingsPath());
+    if (disk.Parsed()) g_settings = disk.settings;
+    change(g_settings);
+    if (disk.unreadable) Log("app: settings.json can't be read, so the change isn't saved");
+    else SaveSettings(SettingsPath(), g_settings);
+    SetRightStripWidth(g_settings.rightStripDip);
+}
+```
+
+4. In `ShowMenu`, replace the line `AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);` with:
+
+```cpp
+    const HMENU widths = CreatePopupMenu();   // destroyed with the menu
+    for (const int dip : kWidths) {
+        const std::wstring label = std::to_wstring(dip) + L" DIP" + (float(dip) == kRightStripDip ? L" (default)" : L"");
+        AppendMenuW(widths, MF_STRING | (float(dip) == g_settings.rightStripDip ? MF_CHECKED : 0u), kCmdWidth + dip,
+                    label.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Right edge width");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+```
+
+5. In `ShowMenu`, replace `else if (cmd == kCmdQuit) QuitNow();` with:
+
+```cpp
+    else if (cmd == kCmdQuit) QuitNow();
+    else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
+        const float dip = float(cmd - kCmdWidth);
+        ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });
+        Log("app: right edge width %g DIP", double(dip));
+    }
+```
+
+6. Replace the body of `SetMode` with:
+
+```cpp
+    ChangeSettings([on](Settings& s) { s.mode = on; });
+    on ? EnterModeNow() : ExitModeNow();
+    UpdateTip();
+```
+
+7. In `RunApp`, right after `g_settings = loaded.settings;`, add `SetRightStripWidth(g_settings.rightStripDip);`.
+
+- [ ] **Step 5: The spec**
+
+In `docs/superpowers/specs/2026-12-05-metro11-design.md`, keeping the file's CRLF line endings:
+- In section 9.3, change `right 4 DIP (narrowed from 6 on the device, 2026-12-12)` to `right 4 DIP by default (narrowed from 6 on the device, 2026-12-12); the tray menu sets the right width, 2-8 DIP [U]`.
+- In section 9.1, change `Tray menu [C]: Enter or Exit Windows 8 mode, and Quit.` to `Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], and Quit.`
+
+- [ ] **Step 6: Build, then check on the device**
+
+1. Run the build and test command.
+   Expected: `100% tests passed, 0 tests failed out of 10`, no `warning C`.
+2. Tell the user that metro11 is about to turn Windows 8 mode on, then start it.
+3. Ask the user to open the tray menu.
+   Expected: a "Right edge width" submenu, with a tick on "4 DIP (default)".
+4. Ask the user to pick 2 DIP.
+   Expected:
+   - The log says `app: right edge width 2 DIP`, then `edges: strip on 1917,0-1920,1200 at 120 dpi` (2.5 px rounds to 3).
+   - `settings.json` has `"rightStripDip":2`.
+5. Ask the user to swipe in from the right edge a few times, then pick 4 DIP again.
+   Expected: swipes still open the bar, and the strip is back at `1915,0-1920,1200`.
+6. Ask the user to choose tray > "Quit", then start metro11 again.
+   Expected: the tick stays on the width last chosen.
+7. Ask the user to choose tray > "Quit".
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/core/settings.h src/core/settings.cpp src/core/settings_test.cpp src/app/edges.h src/app/edges.cpp src/app/app.cpp docs/superpowers/specs/2026-12-05-metro11-design.md
+git commit -m "feat: set the right edge's width from the tray menu"
+```
+
+---
+
 ## After this plan
 
 - **Plan 4, Start** (as listed in Plan 1):
