@@ -5,8 +5,7 @@ namespace {
 HWND g_target = nullptr;
 HANDLE g_thread = nullptr;
 DWORD g_threadId = 0;
-bool g_winDown = false;   // hook thread only
-DWORD g_swallowed = 0;    // hook thread only: the key whose press we took, so its release goes too
+DWORD g_swallowed = 0;   // hook thread only: the key whose press we took, so its release goes too
 
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
@@ -24,13 +23,13 @@ LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
     const auto* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {   // injected: MaskWin, our actions, or another tool
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-        if (k->vkCode == VK_LWIN || k->vkCode == VK_RWIN) {
-            g_winDown = down;
-        } else if (!down && k->vkCode == g_swallowed) {
+        // Win is read live, not tracked from its events: a Win release the hook never sees (Win+L, an elevated
+        // window in front) would leave a tracked flag stuck. We never take Win events, so the live state is current.
+        if (!down && k->vkCode == g_swallowed) {
             g_swallowed = 0;
             return 1;
-        } else if (down && g_winDown && (k->vkCode == 'C' || k->vkCode == 'I') && !Held(VK_CONTROL) &&
-                   !Held(VK_MENU) && !Held(VK_SHIFT)) {
+        } else if (down && (Held(VK_LWIN) || Held(VK_RWIN)) && (k->vkCode == 'C' || k->vkCode == 'I') &&
+                   !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
             if (g_swallowed != k->vkCode)   // the first press, not auto-repeat
                 PostMessageW(g_target, kKeysMessage, WPARAM(k->vkCode == 'C' ? Shortcut::Charms : Shortcut::Settings), 0);
             g_swallowed = k->vkCode;
