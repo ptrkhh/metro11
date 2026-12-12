@@ -41,6 +41,27 @@ float g_downX = 0, g_downY = 0;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs
 
+HWINEVENTHOOK g_foreground = nullptr;   // installed while the pane is open
+HWND g_windowsPanel = nullptr;          // Windows' panel, opened from the pane, once it took the foreground
+uint64_t g_awaitPanelUntil = 0;         // a Windows panel was asked for: the next foreign foreground window is it
+
+bool KeptForWindowsPanel() { return g_windowsPanel || GetTickCount64() < g_awaitPanelUntil; }
+
+void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) {
+    if (!g_open || !w) return;
+    if (ui::IsOurs(w)) {   // back on the pane (Windows' panel closed with Esc): a tap outside closes it again
+        g_windowsPanel = nullptr;
+        g_awaitPanelUntil = 0;
+        return;
+    }
+    if (!g_windowsPanel && GetTickCount64() < g_awaitPanelUntil) {   // the panel we asked for
+        g_windowsPanel = w;
+        g_awaitPanelUntil = 0;
+        return;
+    }
+    if (g_windowsPanel && w != g_windowsPanel) CloseCharms(true);   // moved on: an app, the desktop, the taskbar
+}
+
 std::unique_ptr<ui::Layer> g_menu;
 wuc::ContainerVisual g_menuPanel{nullptr};
 wuc::SpriteVisual g_menuHighlight{nullptr};
@@ -317,7 +338,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         return true;
     }
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
-        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseCharms(true);
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !KeptForWindowsPanel()) CloseCharms(true);
         return false;
     }
     return false;
@@ -332,6 +353,9 @@ void OpenPane(HMONITOR m, Page page) {
         g_panel = ui::Compositor().CreateContainerVisual();
         g_layer->Root().Children().InsertAtTop(g_panel);
     }
+    if (!g_foreground)
+        g_foreground = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0,
+                                       WINEVENT_OUTOFCONTEXT);
     ++g_generation;
     g_monitor = m;
     g_mon = ui::MonitorOf(m);
@@ -358,6 +382,10 @@ void ClosePane(bool animate) {
     CloseMenu(animate);
     if (!g_open) return;
     g_open = false;
+    if (g_foreground) UnhookWinEvent(g_foreground);
+    g_foreground = nullptr;
+    g_windowsPanel = nullptr;
+    g_awaitPanelUntil = 0;
     const unsigned generation = ++g_generation;
     if (!animate) {
         g_layer->Hide();
@@ -408,4 +436,9 @@ void OpenPowerMenu() {
     ui::Fade(g_menuPanel, 1, motion::kPopupFadeMs);
     g_menuOpen = true;
     Log("pane: power menu");
+}
+
+void KeepPaneForWindowsPanel() {
+    g_windowsPanel = nullptr;
+    g_awaitPanelUntil = GetTickCount64() + 3000;
 }

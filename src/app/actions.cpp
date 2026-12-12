@@ -50,14 +50,14 @@ void Do(Action action, HMONITOR monitor) {
     case Action::About:
         OpenPane(monitor, Page::About);
         break;
-    case Action::WiFi:   // Windows' network list [U/P]
+    case Action::WiFi:   // Windows' network list [U/P]; the pane stays underneath [U]
+        KeepPaneForWindowsPanel();
         OpenUri(L"ms-availablenetworks:");
-        CloseCharms(true);
         break;
     case Action::Volume:   // Quick Settings [P]
     case Action::Screen:
+        KeepPaneForWindowsPanel();
         SendKeys({VK_LWIN, 'A'});
-        CloseCharms(true);
         break;
     case Action::Notifications:   // Notification Center [P]
         OpenUri(L"ms-actioncenter:");
@@ -67,8 +67,8 @@ void Do(Action action, HMONITOR monitor) {
         OpenPowerMenu();
         break;
     case Action::Keyboard:   // Windows' own switcher; it moves to the next keyboard at once [U]
+        KeepPaneForWindowsPanel();
         SendKeys({VK_LWIN, VK_SPACE});
-        CloseCharms(true);
         break;
     case Action::PcSettings:   // the Settings app [P]
         OpenUri(L"ms-settings:");

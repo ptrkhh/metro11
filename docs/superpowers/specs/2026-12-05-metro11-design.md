@@ -213,7 +213,7 @@ Three parts:
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane. Title "Settings", subtitle "Windows 8 mode".
   - Items: Personalize (Start colours and background), Exit Windows 8 mode, About.
-  - Six quick buttons, each with its current value under the icon:
+  - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].
     - Screen: Quick Settings [P].
