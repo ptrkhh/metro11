@@ -37,3 +37,31 @@ Reading the state:
 | M9 | Tray > Exit Windows 8 mode, then open a new Notepad window | Open windows stay maximized. The new one opens at its normal size. | pass 2026-12-06 (32e6f89) |
 | M10 | Notepad: File > Open, then File > Save As; Edge: Settings > Downloads > Change (folder picker); open the Settings app | All three pickers open maximized, and so does Settings. | pass 2026-12-09 (1efb3e5) |
 | M11 | Add `"notepad.exe"` to `maximizeExclusions` in `settings.json`, restart metro11, open Notepad and its File > Open | Neither is maximized by metro11. Note: a picker metro11 maximized before reopens maximized from Windows' own per-app dialog memory; restore it once and it remembers. | pass 2026-12-09 (1efb3e5) |
+
+## Charms (plan 3)
+
+Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimInstance Win32_Process -Filter "Name='metro11.exe'"` to find the `--app` process. Suspend it with Sysinternals `pssuspend`, or with Resource Monitor (right-click, Suspend process).
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| C1 | Swipe in slowly from the right edge, let go a thumb's length in; then swipe in and back out | The bar follows the finger and the clock box fades in; the first stays open, the second slides back. | |
+| C2 | Win+C; Up/Down; Enter on Search. Win+C, Start. Win+C, Settings. | Windows Search; Windows' Start; our Settings pane. | |
+| C3 | With the bar, then the pane open: tap or click an app; Esc; a drag to the right | Each closes it; the tapped app gets the tap. | |
+| C4 | Win+I; each quick button; About and its back arrow; "Change PC settings" | What plan 3, Task 9 lists. | |
+| C5 | Pane > Exit Windows 8 mode | The mode is off: values from before, `"mode":false`, no strips, Win+I opens Windows Settings. | |
+| C6 | Mouse or touchpad to a right corner, slide along the edge, move away; click a maximized app's close button in the corner | Hint, bar, gone; the close button works. | |
+| C7 | Maximized Notepad with long text: drag its scrollbar's thumb by touch; click its arrow by touchpad on the last pixel column | The touchpad click scrolls. Touch can't drag Notepad's thin scrollbar hugging the edge (it sits under the 4 DIP strip; known and accepted [U], spec 9.3); a scrollbar with a margin to the edge drags by touch. | |
+| C8 | Park the mouse on the right edge, then swipe in twice by touch | The second swipe opens the bar. | |
+| C9 | Rotate the screen; change the scale in Settings > Display; plug in a monitor if one is at hand | A new `edges: strip on` line each time; the bar opens at the right size on the monitor where it was invoked. | |
+| C10 | Settings > Bluetooth & devices > Touch: turn the edge swipes on while the mode is on, swipe, then turn them off again | On: `edges: ... no strips`, Windows' own panel opens. Off: our bar again. | |
+| C11 | Restart Explorer with the mode on | Swipe, corners, Win+C and Win+I still work. | |
+| C12 | Open the bar, then suspend the app process | Only the bar's area freezes; the rest of the screen works; typing works within a second; within 20 s a new app runs, with nothing of ours left on screen. | |
+| C13 | Open the bar, sleep the PC with the power button, wake it | Nothing of ours left on screen; swipes work. | |
+| C14 | Swipe the charms in while a video plays, and while a window is being dragged | The bar still follows the finger smoothly. | |
+| C15 | Over an elevated app with focus: Win+C, then a touch swipe | Win+C goes to Windows (spec's known limit); the swipe opens the bar. | |
+| C16 | `scripts/build.ps1 -Arch x64`; run `build\x64-debug\src\app\metro11.exe` (under emulation); Win+C and a swipe | As the ARM64 build. | |
+| C17 | Power menu > Sleep | Screen off; Kernel-Power 506 with `Reason: SC_MONITORPOWER`; sign-in on waking. | |
+| C18 | Power menu > Restart (last) | Windows restarts, installing pending updates as its own Restart does. | |
+| C19 | Power menu > Shut down (optional, last) | Windows shuts down, installing pending updates. | |
+| C20 | Tray > Right edge width: pick 2, then 4 DIP | Ticks follow; the log has "app: right edge width N DIP" and a new "edges: strip on" line each time; settings.json keeps "rightStripDip"; swipes work at each width. | |
+| C21 | Pane quick buttons: Volume, Screen, Wi-Fi, Keyboard; then Notifications and Change PC settings | The first four keep the pane under Windows' panel (Esc in that panel returns to the pane; a tap elsewhere closes both); Notifications and Change PC settings close the pane. | |
