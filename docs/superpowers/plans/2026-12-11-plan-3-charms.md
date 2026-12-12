@@ -3827,8 +3827,8 @@ The user asked for this on the device, 2026-12-13 [U]. It runs after Task 10 (bo
 - Consumes: the pane (Tasks 9-10); `Do` (Task 9).
 - Produces: `void KeepPaneForWindowsPanel();` in `pane.h`.
 
-Today the Wi-Fi, Volume, Screen, Notifications and Keyboard buttons close the pane when they open Windows' panel. After this task the pane stays on screen underneath it:
-- Windows draws its panels above ours. Quick Settings and the Wi-Fi list cover the pane's lower half; Notification Center covers it almost entirely. The user accepted that.
+Today the Wi-Fi, Volume, Screen and Keyboard buttons close the pane when they open Windows' panel. After this task the pane stays on screen underneath it. Notifications still closes the pane: Notification Center would cover it almost entirely [U].
+- Windows draws its panels above ours: Quick Settings and the Wi-Fi list cover the pane's lower half. The user accepted that.
 - When Windows' panel closes and the foreground comes back to the pane (Esc in that panel), the pane carries on as before.
 - When the user moves on to anything else (an app, the desktop, the taskbar), the pane closes too.
 
@@ -3843,8 +3843,8 @@ How it works:
 In `src/app/pane.h`, add at the end:
 
 ```cpp
-// Before one of Windows' own panels opens from the pane (Wi-Fi list, Quick Settings, Notification Center, the input
-// switcher): the pane stays on screen underneath it, and closes once the user moves on to anything else [U].
+// Before one of Windows' own panels opens from the pane (Wi-Fi list, Quick Settings, the input switcher): the pane stays
+// on screen underneath it, and closes once the user moves on to anything else [U].
 void KeepPaneForWindowsPanel();
 ```
 
@@ -3907,7 +3907,7 @@ void KeepPaneForWindowsPanel() {
 }
 ```
 
-In `src/app/actions.cpp`, in `Do`, replace the `WiFi`, `Volume`/`Screen`, `Notifications` and `Keyboard` cases with:
+In `src/app/actions.cpp`, in `Do`, replace the `WiFi` and `Volume`/`Screen` cases with:
 
 ```cpp
     case Action::WiFi:   // Windows' network list [U/P]; the pane stays underneath [U]
@@ -3918,10 +3918,6 @@ In `src/app/actions.cpp`, in `Do`, replace the `WiFi`, `Volume`/`Screen`, `Notif
     case Action::Screen:
         KeepPaneForWindowsPanel();
         SendKeys({VK_LWIN, 'A'});
-        break;
-    case Action::Notifications:   // Notification Center [P]
-        KeepPaneForWindowsPanel();
-        OpenUri(L"ms-actioncenter:");
         break;
 ```
 
@@ -3934,11 +3930,11 @@ and
         break;
 ```
 
-`PcSettings` (the Settings app) still closes the charms.
+`Notifications` stays as it is: Notification Center would cover the pane almost entirely, so the pane closes [U]. `PcSettings` (the Settings app) still closes the charms.
 
 - [ ] **Step 2: The spec**
 
-In `docs/superpowers/specs/2026-12-05-metro11-design.md`, section 9.4, keeping the file's CRLF line endings, add to the end of the line `  - Six quick buttons, each with its current value under the icon:` the text ` The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].`
+In `docs/superpowers/specs/2026-12-05-metro11-design.md`, section 9.4, keeping the file's CRLF line endings, add to the end of the line `  - Six quick buttons, each with its current value under the icon:` the text ` The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].`
 
 - [ ] **Step 3: Build, then check on the device**
 
@@ -3947,7 +3943,7 @@ In `docs/superpowers/specs/2026-12-05-metro11-design.md`, section 9.4, keeping t
 2. Tell the user that metro11 is about to turn Windows 8 mode on, then start it.
 3. Ask the user to try these, reopening the pane with Win+I when it's gone:
    - Volume: Quick Settings opens over the pane's lower half, and the pane stays. Esc closes Quick Settings, and the pane is still there. A click in Notepad then closes the pane.
-   - Notifications: Notification Center opens over the pane. A click in Notepad closes both.
+   - Notifications: Notification Center opens, and the pane closes.
    - Wi-Fi: the Wi-Fi list opens, and the pane stays. A tap on the pane closes the list, and the pane works as before.
    - Keyboard (one keyboard installed): nothing visible happens, and the pane stays.
    - Change PC settings: the Settings app opens, and the pane closes.
