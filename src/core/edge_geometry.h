@@ -2,9 +2,9 @@
 #include <windows.h>
 #include "edge_swipe.h"
 
-// Strip widths the user picked on the device (edge-spike findings): the right strip is thinner, so more of a
-// scrollbar at the right edge stays draggable by touch.
-inline constexpr float kLeftStripDip = 8.0f, kRightStripDip = 6.0f;
+// Strip widths the user picked on the device: left 8 DIP (Plan 1); right 4 DIP (Plan 3: at 6 DIP a scrollbar
+// hugging the right edge couldn't be dragged by touch).
+inline constexpr float kLeftStripDip = 8.0f, kRightStripDip = 4.0f;
 
 // Units are physical pixels unless a name ends in Dip.
 // The strip along one edge of a monitor; width = max(1, lround(widthDip * dpi / 96)).

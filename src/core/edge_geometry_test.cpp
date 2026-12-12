@@ -16,9 +16,11 @@ int main() {
 
     CHECK(InwardDip(Edge::Right, land, 144, POINT{1890, 500}) == 20.0f);
 
-    // the user's widths at 125% (120 dpi): right 6 DIP = 8 px (7.5 rounds up), left 8 DIP = 10 px
-    CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, kRightStripDip), RECT{1912, 0, 1920, 1200}));
+    // the user's widths at 125% (120 dpi): right 4 DIP = 5 px, left 8 DIP = 10 px
+    CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, kRightStripDip), RECT{1915, 0, 1920, 1200}));
     CHECK(Same(StripRect(Edge::Left, RECT{0, 0, 1920, 1200}, 120, kLeftStripDip), RECT{0, 0, 10, 1200}));
+    // half a pixel rounds up: 6 DIP at 125% is 7.5 px
+    CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, 6.0f), RECT{1912, 0, 1920, 1200}));
 
     // a parked cursor keeps the strip click-through; moving away brings it back   [Review Focus 3]
     const RECT right{1914, 0, 1920, 1280};

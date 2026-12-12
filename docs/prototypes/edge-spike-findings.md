@@ -118,3 +118,4 @@ Plan 3 builds the real edge input from these parts. Plan 5 (top-edge snap) uses 
   - Raw Input for the top-edge gesture.
 - **Strip widths:** left 8 DIP, right 6 DIP. The right strip is thinner so that more of a scrollbar stays draggable by touch; the cost is about 1 in 10 right swipes missed.
 - **Thresholds:** they felt right; keep the defaults.
+- 2026-12-12 (Plan 3 device check): right strip narrowed to 4 DIP. At 6 DIP, a scrollbar hugging the right edge couldn't be dragged by touch.
