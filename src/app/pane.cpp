@@ -2,6 +2,7 @@
 #include <shellapi.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -43,9 +44,27 @@ D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs
 
 HWINEVENTHOOK g_foreground = nullptr;   // installed while the pane is open
 HWND g_windowsPanel = nullptr;          // Windows' panel, opened from the pane, once it took the foreground
-uint64_t g_awaitPanelUntil = 0;         // a Windows panel was asked for: the next foreign foreground window is it
+uint64_t g_awaitPanelUntil = 0;         // a Windows panel was asked for: the next foreground window of Windows' own is it
 
 bool KeptForWindowsPanel() { return g_windowsPanel || GetTickCount64() < g_awaitPanelUntil; }
+
+// Windows' own panels: Quick Settings and the Wi-Fi list (ShellHost), Notification Center (ShellExperienceHost),
+// the input switcher and touch keyboard (TextInputHost). The probe on the 2-in-1 saw the first two.
+bool IsWindowsPanel(HWND w) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    wchar_t path[MAX_PATH] = L"";
+    DWORD size = MAX_PATH;
+    const bool named = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+    CloseHandle(process);
+    if (!named) return false;
+    const std::wstring exe = std::filesystem::path(path).filename().wstring();
+    for (const wchar_t* host : {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"})
+        if (_wcsicmp(exe.c_str(), host) == 0) return true;
+    return false;
+}
 
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) {
     if (!g_open || !w) return;
@@ -54,12 +73,13 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
         g_awaitPanelUntil = 0;
         return;
     }
-    if (!g_windowsPanel && GetTickCount64() < g_awaitPanelUntil) {   // the panel we asked for
+    if (!KeptForWindowsPanel() || w == g_windowsPanel) return;   // not kept: WM_ACTIVATE does the light dismiss
+    if (IsWindowsPanel(w)) {   // the panel we asked for (or the next one of Windows', e.g. Quick Settings -> its Wi-Fi page)
         g_windowsPanel = w;
         g_awaitPanelUntil = 0;
         return;
     }
-    if (g_windowsPanel && w != g_windowsPanel) CloseCharms(true);   // moved on: an app, the desktop, the taskbar
+    CloseCharms(true);   // anything else: the user moved on (an app, the desktop, the taskbar)
 }
 
 std::unique_ptr<ui::Layer> g_menu;
@@ -439,6 +459,7 @@ void OpenPowerMenu() {
 }
 
 void KeepPaneForWindowsPanel() {
+    if (!g_open || !g_foreground) return;   // without the hook nothing could close the pane later
     g_windowsPanel = nullptr;
     g_awaitPanelUntil = GetTickCount64() + 3000;
 }
