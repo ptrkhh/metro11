@@ -93,12 +93,17 @@ void QuitNow() {
 }
 
 // Changes settings the UI owns, then saves the file. The file may hold hand edits since start (v1 has no UI for the
-// exclusions), so a file that was read and parsed is the base. A broken one is set aside as .bad and the settings in
-// memory are saved; a missing one is recreated from memory; one that can't be read is left alone and not saved over.
-// The right edge's width applies at once, hand edits included.
+// exclusions), so a file that was read and parsed is the base, except for "mode": it mirrors what is applied to Windows,
+// so a hand edit of it waits for the next start, and the save writes the live value back. A broken file is set aside as
+// .bad and the settings in memory are saved; a missing one is recreated from memory; one that can't be read is left
+// alone and not saved over. The right edge's width applies at once, hand edits included.
 void ChangeSettings(const std::function<void(Settings&)>& change) {
     const LoadedSettings disk = LoadSettings(SettingsPath());
-    if (disk.Parsed()) g_settings = disk.settings;
+    if (disk.Parsed()) {
+        const bool mode = g_settings.mode;   // the live mode mirrors what Windows has applied: never taken from the file
+        g_settings = disk.settings;
+        g_settings.mode = mode;
+    }
     change(g_settings);
     if (disk.unreadable) Log("app: settings.json can't be read, so the change isn't saved");
     else SaveSettings(SettingsPath(), g_settings);
