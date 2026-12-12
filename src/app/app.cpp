@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <string>
 #include "charms.h"
+#include "corners.h"
 #include "edges.h"
 #include "files.h"
 #include "keys.h"
@@ -16,7 +17,7 @@
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2;
-constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips (and the corners, Task 8)
+constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 HWND g_hwnd = nullptr;
@@ -134,7 +135,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
         if (wp == kPollTimer) {
             POINT cursor;
-            if (GetCursorPos(&cursor)) PollEdges(cursor);
+            if (GetCursorPos(&cursor)) {   // fails on the secure desktop (UAC, Ctrl+Alt+Del)
+                PollEdges(cursor);
+                PollCorners(cursor);
+            }
         }
         return 0;
     case WM_INPUT:   // a touchscreen contact, from the raw-input sink edges.cpp registered

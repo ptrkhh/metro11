@@ -19,6 +19,7 @@ struct Strip {
 std::vector<Strip> g_strips;
 HWND g_app = nullptr;
 HWINEVENTHOOK g_foregroundHook = nullptr;
+uint64_t g_lastTouchMs = 0;
 
 struct Gesture {   // the one touch swipe in progress; strip < 0 when there is none
     int strip = -1;
@@ -191,6 +192,7 @@ void PollEdges(POINT cursor) {
 }
 
 void OnRawTouch() {   // this touch already has its target; the next one is ours
+    g_lastTouchMs = GetTickCount64();
     for (Strip& s : g_strips) SetPassthrough(s, false);
 }
 
@@ -198,3 +200,5 @@ void RaiseEdges() {
     for (const Strip& s : g_strips)
         SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
+
+bool TouchedLately() { return GetTickCount64() - g_lastTouchMs < 500; }

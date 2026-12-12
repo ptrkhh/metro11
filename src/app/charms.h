@@ -10,6 +10,10 @@ void CharmsToggle();
 bool CharmsSwipeBegin(HMONITOR monitor);
 void CharmsSwipeTrack(float fingerXDip);
 void CharmsSwipeEnd(SwipeResult result);
+// Mouse, touchpad and pen, from a right corner: the hint (false: busy), then the bar, or gone when the mouse leaves.
+bool CharmsHint(HMONITOR monitor);
+void CharmsMouseOpen();
+void CharmsMouseLeave();
 // The bar and the clock box only.
 void CloseBar(bool animate);
 // Everything of ours that opens from the charms. animate false: at once (mode exit, display change).

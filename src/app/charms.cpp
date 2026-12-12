@@ -8,6 +8,7 @@
 #include <utility>
 #include "actions.h"
 #include "charms_layout.h"
+#include "corners.h"
 #include "edges.h"
 #include "files.h"
 #include "look.h"
@@ -19,11 +20,12 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 using Clock = std::chrono::steady_clock;
 
-enum class State { Hidden, Tracking, Open };
+enum class State { Hidden, Hint, Tracking, Open };
 constexpr Action kCharmActions[kCharmCount] = {Action::Search, Action::Start, Action::Settings};
 constexpr const wchar_t* kCharmNames[kCharmCount] = {L"Search", L"Start", L"Settings"};
 
 State g_state = State::Hidden;
+bool g_byMouse = false;   // opened from a corner: closes when the mouse leaves it
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
@@ -53,6 +55,11 @@ void SetHighlight() {
     const float top = CharmCenterY(i, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
     g_highlight.Offset({0, ui::Snap(top, g_mon.scale), 0});
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
+}
+
+void Solid(float opacity) {   // the bar's black and its labels: 0 for the mouse hint, which shows only the icons
+    ui::JumpOpacity(g_background, opacity);
+    for (const auto& label : g_labels) ui::JumpOpacity(label, opacity);
 }
 
 bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
@@ -145,6 +152,9 @@ bool Appear(HMONITOR m, bool activate) {
     ++g_generation;
     g_bar->Place(m, {RestX(), 0, g_mon.w, g_mon.h});
     ui::JumpX(g_panel, OutX());
+    ui::JumpOpacity(g_panel, 1);
+    Solid(1);
+    g_byMouse = false;
     ui::JumpOpacity(g_clockPanel, 0);
     const bool keyboard = g_bar->Show(activate);
     g_clock->Show(false);
@@ -268,9 +278,48 @@ void CharmsSwipeEnd(SwipeResult result) {
     Log("charms: open (touch)%s", keyboard ? "" : "; Windows refused it the keyboard");
 }
 
+bool CharmsHint(HMONITOR m) {
+    if (g_state != State::Hidden) return false;
+    Prepare(m);
+    ++g_generation;
+    const float top = CharmCenterY(0, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
+    const float bottom = CharmCenterY(kCharmCount - 1, g_mon.h, look::kCharmPitch) + look::kCharmPitch / 2;
+    g_bar->Place(m, {RestX(), top, g_mon.w, bottom});   // only the charms' column: the corners stay clickable [C]
+    g_byMouse = true;
+    ui::JumpX(g_panel, RestX() + motion::kEdgeUiDip);
+    ui::JumpOpacity(g_panel, 0);
+    Solid(0);
+    g_bar->Show(false);
+    RaiseEdges();
+    ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
+    ui::Fade(g_panel, 1, motion::kFadeInMs);
+    g_state = State::Hint;
+    Log("charms: hint");
+    return true;
+}
+
+void CharmsMouseOpen() {
+    if (g_state != State::Hint) return;
+    PrepareClock();
+    g_bar->Place(g_monitor, {RestX(), 0, g_mon.w, g_mon.h});
+    ui::Fade(g_background, 1, motion::kFadeInMs);
+    for (const auto& label : g_labels) ui::Fade(label, 1, motion::kFadeInMs);
+    ui::JumpOpacity(g_clockPanel, 0);
+    g_clock->Show(false);
+    ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
+    g_state = State::Open;
+    Log("charms: open (mouse)");
+}
+
+void CharmsMouseLeave() {
+    if (g_byMouse && g_state != State::Hidden) CloseBar(true);
+}
+
 void CloseBar(bool animate) {
     if (g_state == State::Hidden) return;
     g_state = State::Hidden;
+    g_byMouse = false;
+    ResetCorners();   // a cursor resting in the corner doesn't reopen what just closed
     const unsigned generation = ++g_generation;
     if (!animate) {
         g_bar->Hide();
