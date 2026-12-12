@@ -2,8 +2,9 @@
 #include <windows.h>
 #include "edge_swipe.h"
 
-// Strip widths the user picked on the device: left 8 DIP (Plan 1); right 4 DIP (Plan 3: at 6 DIP a scrollbar
-// hugging the right edge couldn't be dragged by touch).
+// Strip widths the user picked on the device: left 8 DIP (Plan 1); right 4 DIP (Plan 3, narrowed from 6 so more of a
+// classic scrollbar at the right edge stays reachable by touch). Windows 11's thin scrollbars that hug the edge stay
+// under the strip at any width that still catches swipes: drag those by touchpad, mouse or pen, or pan the content.
 inline constexpr float kLeftStripDip = 8.0f, kRightStripDip = 4.0f;
 
 // Units are physical pixels unless a name ends in Dip.

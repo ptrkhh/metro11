@@ -181,12 +181,12 @@ Three parts:
     - The undocumented `SystemParametersInfo` actions 0x92 (get) and 0x93 (set) work on a 17-DWORD touch-settings struct; the left edge is index 14, the right edge index 15.
     - The registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch` are only win32k's saved copy. Writing them changes nothing until the next sign-in.
     - Guard against a different struct layout on other Windows builds: check the values win32k saves. If the check fails, leave Windows' swipes alone and tell the user [C].
-  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP (narrowed from 6 on the device, 2026-12-12, so a scrollbar hugging the right edge stays draggable by touch).
+  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP (narrowed from 6 on the device, 2026-12-12).
   - On the left and right, the finger position comes from pointer messages.
   - The top edge comes from the digitizer's Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) [U]. Windows swallows quick swipes from the top bezel before any window sees them, so a strip can't catch them, and no app reacts to them either.
 - **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used (any Raw Input contact). The prototype proved this. The touch that brings a strip back still goes to the app underneath; the next one is ours.
 - **Edge taps** [U]: a tap in the outermost few pixels goes to us, not to the app. That is accepted. Strips are as thin as the touchscreen allows; see the widths above.
-- **Scrollbars stay reachable** [U]: a strip stays well under a scrollbar's width. Scrollbars at the right edge of a maximized app can still be dragged by touch, and fully by mouse, touchpad and pen.
+- **Scrollbars stay reachable** [U]: a strip stays well under a scrollbar's width. Scrollbars at the right edge of a maximized app can still be dragged by touch, and fully by mouse, touchpad and pen. Exception found on the device [U, 2026-12-12]: Windows 11's thin scrollbars that hug the edge (Notepad's, for one) sit under the strip at any width that still catches swipes, so they can't be dragged by touch while the mode is on; touchpad, mouse and pen still work, and a finger can pan the content.
 - Edge strips exist only on touch displays [C].
 - Edges stay active over full-screen apps, as in Windows 8 [C].
 
