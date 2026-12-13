@@ -15,14 +15,14 @@ Reading the state:
 | # | Do | Expect | Result |
 | --- | --- | --- | --- |
 | A1 | First start: no `settings.json`; run `metro11.exe` | Tray icon. `autohide=1 left=0 right=0`. The backup holds the values from before. `settings.json` has `"mode":true`. The HKCU Run value `metro11` points at this exe. | pass 2026-12-09 (de089c8) |
-| A2 | Tray > Exit Windows 8 mode | The values from before are back; no backup; `"mode":false`. A right-edge swipe opens Notification Center. | pass 2026-12-05 (5622031) |
-| A3 | Tray > Enter Windows 8 mode | `autohide=1 left=0 right=0` again. | pass 2026-12-06 (5622031) |
-| A4 | Tray > Quit | The values from before are back. No `metro11.exe` running. `"mode":true` is kept. | pass 2026-12-06 (5622031) |
+| A2 | Tray > Exit Windows 8 mode | The values from before are back; no backup; `"mode":false`. A right-edge swipe opens Notification Center. | pass 2026-12-13 (ae14980, 9114206) |
+| A3 | Tray > Enter Windows 8 mode | `autohide=1 left=0 right=0` again. | pass 2026-12-13 (ae14980, 9114206) |
+| A4 | Tray > Quit | The values from before are back. No `metro11.exe` running. `"mode":true` is kept. | pass 2026-12-13 (ae14980) |
 | A5 | Run `metro11.exe` twice | One tray icon; two processes (watchdog and app). | pass 2026-12-09 (de089c8) |
-| A6 | Kill the app process | A new one within 2 s; the mode stays on; the backup still holds the values from before. | pass 2026-12-06 (9813414) |
-| A7 | Suspend the app process | Within 20 s the log says it isn't responding, and a new app process runs. | pass 2026-12-06 (9813414; about 22 s, including test-tool overhead) |
+| A6 | Kill the app process | A new one within 2 s; the mode stays on; the backup still holds the values from before. | pass 2026-12-13 (9a7e68c): a new app 1 s after the kill |
+| A7 | Suspend the app process | Within 20 s the log says it isn't responding, and a new app process runs. | pass 2026-12-13 (9a7e68c): killed and restarted 20 s after the suspend |
 | A8 | Kill the app 3 times within 5 minutes | The notice. The values from before are back; `"mode":false`; no `metro11.exe` running. Started again: tray icon, mode off. | pass 2026-12-06 (9813414 and 9c42543); also when the restart itself fails |
-| A9 | Restart Explorer: `taskkill /f /im explorer.exe`, then `explorer.exe` | The tray icon comes back; the taskbar still auto-hides. | pass 2026-12-09 (de089c8) |
+| A9 | Restart Explorer: `taskkill /f /im explorer.exe`, then `explorer.exe` | The tray icon comes back; the taskbar still auto-hides. | pass 2026-12-13 (9a7e68c) |
 | A10 | Sleep, then wake | Tray icon; `autohide=1 left=0 right=0`. | pass 2026-12-09 (de089c8) |
 | A11 | Sign out, then sign in | metro11 starts by itself; the taskbar is auto-hidden from the start. In metro11.log there is no "the app crashed" line at the sign-out time. | pending: the user removed the dev-build autostart; run it with the Plan 6 package |
 | A12 | After a Windows feature update, with metro11 quit | `system_check.exe` prints real values (no `?`), and `system_check.exe --flip` prints four ok lines. | pending: no update yet |
@@ -44,24 +44,24 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 
 | # | Do | Expect | Result |
 | --- | --- | --- | --- |
-| C1 | Swipe in slowly from the right edge, let go a thumb's length in; then swipe in and back out | The bar follows the finger and the clock box fades in; the first stays open, the second slides back. | |
-| C2 | Win+C; Up/Down; Enter on Search. Win+C, Start. Win+C, Settings. | Windows Search; Windows' Start; our Settings pane. | |
-| C3 | With the bar, then the pane open: tap or click an app; Esc; a drag to the right | Each closes it; the tapped app gets the tap. | |
-| C4 | Win+I; each quick button; About and its back arrow; "Change PC settings" | What plan 3, Task 9 lists. | |
-| C5 | Pane > Exit Windows 8 mode | The mode is off: values from before, `"mode":false`, no strips, Win+I opens Windows Settings. | |
-| C6 | Mouse or touchpad to a right corner, slide along the edge, move away; click a maximized app's close button in the corner | Hint, bar, gone; the close button works. | |
-| C7 | Maximized Notepad with long text: drag its scrollbar's thumb by touch; click its arrow by touchpad on the last pixel column | The touchpad click scrolls. Touch can't drag Notepad's thin scrollbar hugging the edge (it sits under the 4 DIP strip; known and accepted [U], spec 9.3); a scrollbar with a margin to the edge drags by touch. | |
-| C8 | Park the mouse on the right edge, then swipe in twice by touch | The second swipe opens the bar. | |
-| C9 | Rotate the screen; change the scale in Settings > Display; plug in a monitor if one is at hand | A new `edges: strip on` line each time; the bar opens at the right size on the monitor where it was invoked. | |
-| C10 | Settings > Bluetooth & devices > Touch: turn the edge swipes on while the mode is on, swipe, then turn them off again | On: `edges: ... no strips`, Windows' own panel opens. Off: our bar again. | |
-| C11 | Restart Explorer with the mode on | Swipe, corners, Win+C and Win+I still work. | |
-| C12 | Open the bar, then suspend the app process | Only the bar's area freezes; the rest of the screen works; typing works within a second; within 20 s a new app runs, with nothing of ours left on screen. | |
-| C13 | Open the bar, sleep the PC with the power button, wake it | Nothing of ours left on screen; swipes work. | |
-| C14 | Swipe the charms in while a video plays, and while a window is being dragged | The bar still follows the finger smoothly. | |
-| C15 | Over an elevated app with focus: Win+C, then a touch swipe | Win+C goes to Windows (spec's known limit); the swipe opens the bar. | |
-| C16 | `scripts/build.ps1 -Arch x64`; run `build\x64-debug\src\app\metro11.exe` (under emulation); Win+C and a swipe | As the ARM64 build. | |
-| C17 | Power menu > Sleep | Screen off; Kernel-Power 506 with `Reason: SC_MONITORPOWER`; sign-in on waking. | |
-| C18 | Power menu > Restart (last) | Windows restarts, installing pending updates as its own Restart does. | |
-| C19 | Power menu > Shut down (optional, last) | Windows shuts down, installing pending updates. | |
-| C20 | Tray > Right edge width: pick 2, then 4 DIP | Ticks follow; the log has "app: right edge width N DIP" and a new "edges: strip on" line each time; settings.json keeps "rightStripDip"; swipes work at each width. | |
-| C21 | Pane quick buttons: Volume, Screen, Wi-Fi, Keyboard; then Notifications and Change PC settings | The first four keep the pane under Windows' panel (Esc in that panel returns to the pane; a tap elsewhere closes both); Notifications and Change PC settings close the pane. | |
+| C1 | Swipe in slowly from the right edge, let go a thumb's length in; then swipe in and back out | The bar follows the finger and the clock box fades in; the first stays open, the second slides back. | pass 2026-12-12 (ee63181); quick swipes fixed 2026-12-13 (9114206) |
+| C2 | Win+C; Up/Down; Enter on Search. Win+C, Start. Win+C, Settings. | Windows Search; Windows' Start; our Settings pane. | pass 2026-12-12 (b2de5b3); Settings charm opens the pane 2026-12-13 (7db5a99) |
+| C3 | With the bar, then the pane open: tap or click an app; Esc; a drag to the right | Each closes it; the tapped app gets the tap. | pass 2026-12-13 (b2de5b3, 7db5a99) |
+| C4 | Win+I; each quick button; About and its back arrow; "Change PC settings" | What plan 3, Task 9 lists. | pass 2026-12-13 (7db5a99; the kept pane 2b8cfa9) |
+| C5 | Pane > Exit Windows 8 mode | The mode is off: values from before, `"mode":false`, no strips, Win+I opens Windows Settings. | pass 2026-12-13 (9114206) |
+| C6 | Mouse or touchpad to a right corner, slide along the edge, move away; click a maximized app's close button in the corner | Hint, bar, gone; the close button works. | pass 2026-12-12 (59646bc) |
+| C7 | Maximized Notepad with long text: drag its scrollbar's thumb by touch; click its arrow by touchpad on the last pixel column | The touchpad click scrolls. Touch can't drag Notepad's thin scrollbar hugging the edge (it sits under the 4 DIP strip; known and accepted [U], spec 9.3); a scrollbar with a margin to the edge drags by touch. | pass 2026-12-12 (6767900): touchpad clicks work; Notepad's thin edge scrollbar isn't touch-draggable (known, accepted [U]) |
+| C8 | Park the mouse on the right edge, then swipe in twice by touch | The second swipe opens the bar. | pass 2026-12-12 (ee63181) |
+| C9 | Rotate the screen; change the scale in Settings > Display; plug in a monitor if one is at hand | A new `edges: strip on` line each time; the bar opens at the right size on the monitor where it was invoked. | pass: rotation 2026-12-12 (ee63181); scale 125/150/125 2026-12-13 (9114206); no second monitor at hand |
+| C10 | Settings > Bluetooth & devices > Touch: turn the edge swipes on while the mode is on, swipe, then turn them off again | On: `edges: ... no strips`, Windows' own panel opens. Off: our bar again. | pass 2026-12-13 (9a7e68c) |
+| C11 | Restart Explorer with the mode on | Swipe, corners, Win+C and Win+I still work. | pass 2026-12-13 (9a7e68c) |
+| C12 | Open the bar, then suspend the app process | Only the bar's area freezes; the rest of the screen works; typing works within a second; within 20 s a new app runs, with nothing of ours left on screen. | pass 2026-12-13 (9a7e68c): restarted after about 20 s, nothing left on screen; typing lagged 0.2-0.5 s per key while frozen (accepted) |
+| C13 | Open the bar, sleep the PC with the power button, wake it | Nothing of ours left on screen; swipes work. | pass 2026-12-13 (9a7e68c) |
+| C14 | Swipe the charms in while a video plays, and while a window is being dragged | The bar still follows the finger smoothly. | pass 2026-12-13 (9a7e68c) |
+| C15 | Over an elevated app with focus: Win+C, then a touch swipe | Win+C goes to Windows (spec's known limit); the swipe opens the bar. | pass 2026-12-13 (9a7e68c) |
+| C16 | `scripts/build.ps1 -Arch x64`; run `build\x64-debug\src\app\metro11.exe` (under emulation); Win+C and a swipe | As the ARM64 build. | pass 2026-12-13 (9a7e68c) |
+| C17 | Power menu > Sleep | Screen off; Kernel-Power 506 with `Reason: SC_MONITORPOWER`; sign-in on waking. | pass 2026-12-13 (ff73053): Kernel-Power 506 "SC_MONITORPOWER", sign-in on waking |
+| C18 | Power menu > Restart (last) | Windows restarts, installing pending updates as its own Restart does. | pending: run last; it ends the session |
+| C19 | Power menu > Shut down (optional, last) | Windows shuts down, installing pending updates. | pending: optional, last |
+| C20 | Tray > Right edge width: pick 2, then 4 DIP | Ticks follow; the log has "app: right edge width N DIP" and a new "edges: strip on" line each time; settings.json keeps "rightStripDip"; swipes work at each width. | pass 2026-12-13 (74614c4) |
+| C21 | Pane quick buttons: Volume, Screen, Wi-Fi, Keyboard; then Notifications and Change PC settings | The first four keep the pane under Windows' panel (Esc in that panel returns to the pane; a tap elsewhere closes both); Notifications and Change PC settings close the pane. | pass 2026-12-13 (2b8cfa9) |
