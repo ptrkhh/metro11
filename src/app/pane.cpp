@@ -35,6 +35,7 @@ wuc::SpriteVisual g_highlight{nullptr};
 std::vector<Item> g_items;
 Page g_page = Page::Settings;
 bool g_open = false;
+bool g_paneActive = false;   // the pane has the foreground (see OnForeground)
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
@@ -73,7 +74,11 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
         g_awaitPanelUntil = 0;
         return;
     }
-    if (!KeptForWindowsPanel() || w == g_windowsPanel) return;   // not kept: WM_ACTIVATE does the light dismiss
+    if (!KeptForWindowsPanel()) {   // WM_ACTIVATE does the light dismiss, unless Windows refused the pane the foreground
+        if (!g_paneActive) CloseCharms(true);
+        return;
+    }
+    if (w == g_windowsPanel) return;
     if (IsWindowsPanel(w)) {   // the panel we asked for (or the next one of Windows', e.g. Quick Settings -> its Wi-Fi page)
         g_windowsPanel = w;
         g_awaitPanelUntil = 0;
@@ -358,6 +363,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         return true;
     }
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
+        g_paneActive = LOWORD(wp) != WA_INACTIVE;
         if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !KeptForWindowsPanel()) CloseCharms(true);
         return false;
     }
@@ -402,6 +408,7 @@ void ClosePane(bool animate) {
     CloseMenu(animate);
     if (!g_open) return;
     g_open = false;
+    g_paneActive = false;
     if (g_foreground) UnhookWinEvent(g_foreground);
     g_foreground = nullptr;
     g_windowsPanel = nullptr;

@@ -31,10 +31,11 @@ int main() {
     Settings narrow;
     narrow.rightStripDip = 3;
     CHECK(SettingsFromJson(SettingsToJson(narrow)) == narrow);
-    // the charms' size: kept when 1-2; other numbers give 1; not a number: broken
+    // the charms' size: kept when 1-1.4; other numbers give 1; not a number: broken
     CHECK(Settings{}.charmsScale == 1.0f);
     CHECK(SettingsFromJson("{\"charmsScale\":1.2}")->charmsScale == 1.2f);
     CHECK(SettingsFromJson("{\"charmsScale\":3}")->charmsScale == 1.0f);
+    CHECK(SettingsFromJson("{\"charmsScale\":1.5}")->charmsScale == 1.0f);
     CHECK(!SettingsFromJson("{\"charmsScale\":\"big\"}").has_value());
     Settings big;
     big.charmsScale = 1.4f;

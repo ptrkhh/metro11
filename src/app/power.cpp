@@ -29,7 +29,8 @@ void PowerSleep(HWND window) {
         PostMessageW(window, WM_SYSCOMMAND, SC_MONITORPOWER, 2);   // DefWindowProc turns the display off
     } else {
         Log("power: sleep (suspend)");
-        SetSuspendState(FALSE, FALSE, FALSE);
+        EnableShutdownPrivilege();   // SetSuspendState needs it too
+        if (!SetSuspendState(FALSE, FALSE, FALSE)) Log("power: sleep failed (error %lu)", GetLastError());   // returns after waking
     }
 }
 

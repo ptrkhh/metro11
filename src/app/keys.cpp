@@ -41,6 +41,8 @@ LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
 }
 
 DWORD WINAPI Run(LPVOID) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);   // answer every key at once: Windows drops hooks that answer late
+    g_swallowed = 0;   // a release an earlier hook thread never saw doesn't carry over
     const HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, Hook, GetModuleHandleW(nullptr), 0);
     if (!hook) Log("keys: can't hook the keyboard (error %lu)", GetLastError());
     MSG msg;

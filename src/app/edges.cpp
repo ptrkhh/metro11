@@ -67,6 +67,11 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     switch (msg) {
     case WM_POINTERDOWN:
         if (!info) return;
+        if (pi.pointerType == PT_TOUCH && g.strip >= 0 && !mine) {   // a gesture whose finger is gone (its up never came): drop it
+            POINTER_INFO old{};
+            if (g.id == id || !GetPointerInfo(g.id, &old) || !(old.pointerFlags & POINTER_FLAG_INCONTACT))
+                EndGesture(SwipeResult::Cancel);
+        }
         if (pi.pointerType == PT_TOUCH && g.strip < 0) {
             g.strip = index;
             g.id = id;
@@ -83,11 +88,16 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
             g.swipe.Move(g.lastDip, g.lastMs);
             if (g.swipe.Engaged() && !g.begun) {
                 g.begun = true;
-                g.charms = CharmsSwipeBegin(s.monitor);
+                const bool charms = CharmsSwipeBegin(s.monitor);
+                if (g.strip != index) {   // the strips were rebuilt meanwhile: the gesture ended and s is gone
+                    if (charms) CharmsSwipeEnd(SwipeResult::Cancel);
+                    return;
+                }
+                g.charms = charms;
             }
             if (g.charms) CharmsSwipeTrack(float(pi.ptPixelLocation.x - s.monitorRect.left) * 96.0f / float(s.dpi));
-        } else if (info && pi.pointerType != PT_TOUCH && !ui::CursorSuppressed()) {
-            SetPassthrough(s, true);   // the mouse, touchpad or a hovering pen: let its clicks through
+        } else if (info && (pi.pointerType == PT_PEN || (pi.pointerType != PT_TOUCH && !ui::CursorSuppressed()))) {
+            SetPassthrough(s, true);   // a hovering pen, or the mouse or touchpad (not moves Windows makes up while touch is in use)
         }
         return;
     default:   // WM_POINTERUP, WM_POINTERCAPTURECHANGED
@@ -145,7 +155,7 @@ void StartEdges(HWND app) {
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) { RaiseEdges(); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); CharmsForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
     RefreshEdges();
 }

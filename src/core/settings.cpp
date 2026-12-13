@@ -49,7 +49,7 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         const IJsonValue v = o.GetNamedValue(L"charmsScale");
         if (v.ValueType() != JsonValueType::Number) return std::nullopt;
         const double scale = v.GetNumber();
-        if (scale >= 1 && scale <= 2) s.charmsScale = float(scale);   // other numbers: the default
+        if (scale >= 1 && scale <= 1.4) s.charmsScale = float(scale);   // 1-1.4, what the tray offers: larger overflows small or portrait screens
     }
     return s;
 }

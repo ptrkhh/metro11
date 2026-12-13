@@ -27,6 +27,7 @@ constexpr const wchar_t* kCharmNames[kCharmCount] = {L"Search", L"Start", L"Sett
 
 State g_state = State::Hidden;
 bool g_byMouse = false;   // opened from a corner: closes when the mouse leaves it
+bool g_barActive = false;   // the bar has the foreground (Windows refuses it while its Start or Search is open)
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
@@ -238,6 +239,7 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         SetHighlight();
         return true;
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
+        g_barActive = LOWORD(wp) != WA_INACTIVE;
         if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseCharms(true);
         return false;
     }
@@ -281,7 +283,9 @@ void CharmsSwipeEnd(SwipeResult result) {
 
 bool CharmsHint(HMONITOR m) {
     if (g_state != State::Hidden) return false;
+    ui::RememberForeground();   // as Appear does: Esc after corner > Settings goes back to this window
     Prepare(m);
+    g_clock->Hide();   // a hint that interrupts a close animation mustn't leave the clock window up
     ++g_generation;
     const float top = CharmCenterY(0, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
     const float bottom = CharmCenterY(kCharmCount - 1, g_mon.h, look::kCharmPitch) + look::kCharmPitch / 2;
@@ -316,10 +320,15 @@ void CharmsMouseLeave() {
     if (g_byMouse && g_state != State::Hidden) CloseBar(true);
 }
 
+void CharmsForeground(HWND w) {   // a bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]
+    if (g_state == State::Open && !g_byMouse && !g_barActive && w && !ui::IsOurs(w)) CloseCharms(true);
+}
+
 void CloseBar(bool animate) {
     if (g_state == State::Hidden) return;
     g_state = State::Hidden;
     g_byMouse = false;
+    g_barActive = false;
     ResetCorners();   // a cursor resting in the corner doesn't reopen what just closed
     const unsigned generation = ++g_generation;
     if (!animate) {

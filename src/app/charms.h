@@ -14,6 +14,7 @@ void CharmsSwipeEnd(SwipeResult result);
 bool CharmsHint(HMONITOR monitor);
 void CharmsMouseOpen();
 void CharmsMouseLeave();
+void CharmsForeground(HWND window);   // another window took the foreground (the mode's hook in edges.cpp)
 // The bar and the clock box only.
 void CloseBar(bool animate);
 // Everything of ours that opens from the charms. animate false: at once (mode exit, display change).
