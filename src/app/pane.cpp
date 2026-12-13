@@ -91,14 +91,14 @@ int g_menuFocus = -1, g_menuHover = -1, g_menuPressed = -1;
 unsigned g_menuGeneration = 0;
 constexpr const wchar_t* kPowerNames[] = {L"Sleep", L"Shut down", L"Restart"};   // Windows 8.1's order
 
-float PanelX() { return g_mon.w - look::kPaneWidth; }
+float PanelX() { return ui::Snap(g_mon.w - look::kPaneWidth, g_mon.scale); }   // whole pixels, so the pane's text stays sharp
 
 void SetHighlight() {
     const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : g_focus;
     g_highlight.IsVisible(i >= 0);
     if (i < 0) return;
     const D2D1_RECT_F& r = g_items[size_t(i)].rect;
-    g_highlight.Offset({r.left, ui::Snap(r.top, g_mon.scale), 0});
+    g_highlight.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     g_highlight.Size({r.right - r.left, r.bottom - r.top});
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
 }
@@ -108,13 +108,13 @@ void AddText(const std::wstring& text, float size, DWRITE_FONT_WEIGHT weight, ui
     const wuc::SpriteVisual v = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
         ui::Text(dc, text, size, weight, {0, 0, w, h}, argb, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
-    v.Offset({r.left, ui::Snap(r.top, g_mon.scale), 0});
+    v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     g_panel.Children().InsertAtTop(v);
 }
 
 void AddItem(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
     const wuc::SpriteVisual v = ui::Sprite(r.right - r.left, r.bottom - r.top, g_mon.scale, draw);
-    v.Offset({r.left, ui::Snap(r.top, g_mon.scale), 0});
+    v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     g_panel.Children().InsertAtTop(v);
     g_items.push_back({r, std::move(invoke), v});
 }
@@ -224,7 +224,7 @@ void SetMenuHighlight() {
     g_menuHighlight.IsVisible(i >= 0);
     if (i < 0) return;
     const float top = g_menuRect.top + look::kMenuPadY + float(i) * look::kMenuItemHeight;
-    g_menuHighlight.Offset({g_menuRect.left, ui::Snap(top, g_mon.scale), 0});
+    g_menuHighlight.Offset({ui::Snap(g_menuRect.left, g_mon.scale), ui::Snap(top, g_mon.scale), 0});
     g_menuHighlight.Brush().as<wuc::CompositionColorBrush>().Color(
         ui::ColorOf(i == g_menuPressed ? look::kMenuPressed : look::kMenuHover));
 }
