@@ -3958,6 +3958,197 @@ git commit -m "feat: keep the Settings pane under the Windows panels it opens"
 
 ---
 
+### Task 14: The charms' size from the tray menu
+
+The user asked for this on the device, 2026-12-13, after seeing the charms at 150% scale [U]. It runs before Task 11's remaining rows, so those are checked on the final build.
+
+**Files:**
+- Modify: `src/core/settings.h`, `src/core/settings.cpp`, `src/core/settings_test.cpp`, `src/app/ui.h`, `src/app/ui.cpp`, `src/app/charms.cpp`, `src/app/corners.cpp`, `src/app/app.cpp`, `docs/superpowers/specs/2026-12-05-metro11-design.md`
+
+**Interfaces:**
+- Consumes: `ChangeSettings` (Task 12); `ui::MonitorOf` (Task 6); the corners (Task 8).
+- Produces:
+
+```cpp
+struct Settings { ...; float charmsScale = 1.0f; };   // JSON "charmsScale"
+void ui::SetUiScale(float scale);
+float ui::UiScale();
+```
+
+What it does:
+- A "Charms size" tray submenu with 100%, 120% and 140% scales our charms bar, clock box, Settings pane and Power menu together.
+  - 120% at Windows' 125% looks like Windows' 150%.
+  - The default is 100%.
+  - A choice applies at the next opening (anything open closes) and is saved.
+- How: `ui::MonitorOf` multiplies the monitor's scale by the charms size, so all our DIP-based layout grows uniformly.
+- Unchanged: the edge strips, the swipe thresholds and the corner zones stay in Windows' DIPs. Two conversions keep touch and mouse lined up with the bigger bar:
+  - The finger's x is divided by the charms size.
+  - The corners' "bar column" is the bar's width times the charms size.
+
+- [ ] **Step 1: Write the failing tests**
+
+In `src/core/settings_test.cpp`, after the right-edge width checks, add:
+
+```cpp
+    // the charms' size: kept when 1-2; other numbers give 1; not a number: broken
+    CHECK(Settings{}.charmsScale == 1.0f);
+    CHECK(SettingsFromJson("{\"charmsScale\":1.2}")->charmsScale == 1.2f);
+    CHECK(SettingsFromJson("{\"charmsScale\":3}")->charmsScale == 1.0f);
+    CHECK(!SettingsFromJson("{\"charmsScale\":\"big\"}").has_value());
+    Settings big;
+    big.charmsScale = 1.4f;
+    CHECK(SettingsFromJson(SettingsToJson(big)) == big);
+```
+
+Run the build and test command.
+Expected: a compile error in `settings_test.cpp`: `charmsScale` is not a member of `Settings`.
+
+- [ ] **Step 2: Add the setting**
+
+In `src/core/settings.h`, add to `struct Settings` after `rightStripDip`:
+
+```cpp
+    float charmsScale = 1.0f;                       // our charms, pane and menus drawn larger than Windows' scale [U]
+```
+
+and change the settings.json comment line to `// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1}`.
+
+In `src/core/settings.cpp`:
+
+1. In `SettingsToJson`, before `return`, add:
+
+```cpp
+    o.SetNamedValue(L"charmsScale", JsonValue::CreateNumberValue(s.charmsScale));
+```
+
+2. In `SettingsFromJson`, before `return s;`, add:
+
+```cpp
+    if (o.HasKey(L"charmsScale")) {
+        const IJsonValue v = o.GetNamedValue(L"charmsScale");
+        if (v.ValueType() != JsonValueType::Number) return std::nullopt;
+        const double scale = v.GetNumber();
+        if (scale >= 1 && scale <= 2) s.charmsScale = float(scale);   // other numbers: the default
+    }
+```
+
+Run the build and test command.
+Expected: `100% tests passed, 0 tests failed out of 10`.
+
+- [ ] **Step 3: Our UI scales**
+
+In `src/app/ui.h`, below `float Snap(float dip, float scale);`, add:
+
+```cpp
+// The charms size from the tray menu (1 = Windows' scale). MonitorOf's scale includes it, so our DIPs are Windows'
+// DIPs divided by it: everything we draw grows together. Edge strips and corner zones stay in Windows' DIPs.
+void SetUiScale(float scale);
+float UiScale();
+```
+
+In `src/app/ui.cpp`:
+
+1. Below `HWND g_previous = nullptr;` add `float g_uiScale = 1;   // the charms size (tray menu)`.
+2. In `MonitorOf`, change `const float scale = float(dpiX) / 96.0f;` to `const float scale = float(dpiX) / 96.0f * g_uiScale;`.
+3. After `Snap`'s definition, add:
+
+```cpp
+void SetUiScale(float scale) { g_uiScale = scale; }
+float UiScale() { return g_uiScale; }
+```
+
+In `src/app/charms.cpp`, in `CharmsSwipeTrack`, convert the finger from Windows' DIPs to ours:
+
+```cpp
+void CharmsSwipeTrack(float fingerX) {   // the bar's left edge stays under the finger, up to fully in
+    if (g_state == State::Tracking) ui::JumpX(g_panel, std::clamp(fingerX / ui::UiScale(), RestX(), OutX()));
+}
+```
+
+In `src/app/corners.cpp`, add `#include "ui.h"`, and make the bar column follow the charms size. Replace the line `HotCorner g_corner{CornerParams{8, 24, 8, look::kBarWidth}};` with:
+
+```cpp
+HotCorner g_corner{CornerParams{8, 24, 8, look::kBarWidth}};
+float g_cornerScale = 1;   // the charms size g_corner was made for: its bar column is the bar's width in Windows' DIPs
+```
+
+and, as the first lines of `PollCorners` after the `TouchedLately` check, add:
+
+```cpp
+    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
+        g_cornerScale = ui::UiScale();
+        g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
+    }
+```
+
+- [ ] **Step 4: The tray menu**
+
+In `src/app/app.cpp`:
+
+1. Below the `kWidths` line, add:
+
+```cpp
+constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
+constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms sizes, %
+```
+
+2. In `ChangeSettings`, after `SetRightStripWidth(g_settings.rightStripDip);`, add `ui::SetUiScale(g_settings.charmsScale);`.
+3. In `ShowMenu`, right after the `AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Right edge width");` line, add:
+
+```cpp
+    const HMENU sizes = CreatePopupMenu();   // destroyed with the menu
+    for (const int pct : kSizes) {
+        const std::wstring label = std::to_wstring(pct) + L"%" + (pct == 100 ? L" (Windows' scale)" : L"");
+        AppendMenuW(sizes, MF_STRING | (std::lround(g_settings.charmsScale * 100) == pct ? MF_CHECKED : 0u),
+                    kCmdSize + pct, label.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"Charms size");
+```
+
+4. In `ShowMenu`'s command handling, after the width branch, add:
+
+```cpp
+    else if (cmd > kCmdSize && cmd <= kCmdSize + 200) {
+        const float scale = float(cmd - kCmdSize) / 100;
+        CloseCharms(false);   // the next opening draws at the new size
+        ChangeSettings([scale](Settings& s) { s.charmsScale = scale; });
+        Log("app: charms size %d%%", int(cmd - kCmdSize));
+    }
+```
+
+5. In `RunApp`, right after `SetRightStripWidth(g_settings.rightStripDip);`, add `ui::SetUiScale(g_settings.charmsScale);`.
+6. Add `#include <cmath>` if it isn't included.
+
+- [ ] **Step 5: The spec**
+
+In `docs/superpowers/specs/2026-12-05-metro11-design.md`, section 10, keeping the file's CRLF line endings, add to the end of the "**Look** [U: Windows 8.1, faithful]: ..." paragraph: ` The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13].`
+
+- [ ] **Step 6: Build, then check on the device**
+
+1. Run the build and test command.
+   Expected: `100% tests passed, 0 tests failed out of 10`, no `warning C`.
+2. Tell the user that metro11 is about to turn Windows 8 mode on, then start it.
+3. Ask the user to pick tray > "Charms size" > 120%.
+   Expected: the log says `app: charms size 120%`, and `settings.json` has `"charmsScale":1.2`.
+4. Ask the user to open the charms with Win+C, a right-edge swipe and a right corner, and the pane with Win+I.
+   Expected:
+   - All are 1.2 times bigger.
+   - The swipe keeps the bar's edge under the finger.
+   - The corner hint and the mouse-opened bar close only when the mouse leaves the wider bar.
+   - The clock box and pane fit on the screen.
+5. Ask the user to pick 100% and open the charms again.
+   Expected: the old size. Then 120% again, the user's choice.
+6. Ask the user to choose tray > "Quit".
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/core/settings.h src/core/settings.cpp src/core/settings_test.cpp src/app/ui.h src/app/ui.cpp src/app/charms.cpp src/app/corners.cpp src/app/app.cpp docs/superpowers/specs/2026-12-05-metro11-design.md
+git commit -m "feat: set the charms' size from the tray menu"
+```
+
+---
+
 ## After this plan
 
 - **Plan 4, Start** (as listed in Plan 1):
