@@ -163,7 +163,7 @@ Three parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
@@ -297,7 +297,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 
 ## 10. Look and motion
 
-**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and clock box, and the Windows 8.1 Start palette. The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13].
+**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and a black clock box (88% opaque, as in the mockup the user chose), and the Windows 8.1 Start palette. The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13].
 
 Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`. They are HTML fragments from the brainstorm viewer.
 
