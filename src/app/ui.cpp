@@ -28,6 +28,7 @@ winrt::com_ptr<ID2D1Factory1> g_d2d;
 winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
+float g_uiScale = 1;   // the charms size (tray menu)
 
 // Direct2D on a new Direct3D device: the GPU's, or WARP (software) if the GPU can't make one.
 winrt::com_ptr<ID2D1Device> NewDevice() {
@@ -128,12 +129,15 @@ Monitor MonitorOf(HMONITOR m) {
     GetMonitorInfoW(m, &mi);
     UINT dpiX = 96, dpiY = 96;
     GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
-    const float scale = float(dpiX) / 96.0f;
+    const float scale = float(dpiX) / 96.0f * g_uiScale;
     return {mi.rcMonitor, scale, float(mi.rcMonitor.right - mi.rcMonitor.left) / scale,
             float(mi.rcMonitor.bottom - mi.rcMonitor.top) / scale};
 }
 
 float Snap(float dip, float scale) { return std::round(dip * scale) / scale; }
+
+void SetUiScale(float scale) { g_uiScale = scale; }
+float UiScale() { return g_uiScale; }
 
 wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw) {
     const float wPx = std::max(1.0f, std::ceil(w * scale)), hPx = std::max(1.0f, std::ceil(h * scale));

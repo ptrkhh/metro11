@@ -264,7 +264,7 @@ bool CharmsSwipeBegin(HMONITOR m) {
 }
 
 void CharmsSwipeTrack(float fingerX) {   // the bar's left edge stays under the finger, up to fully in
-    if (g_state == State::Tracking) ui::JumpX(g_panel, std::clamp(fingerX, RestX(), OutX()));
+    if (g_state == State::Tracking) ui::JumpX(g_panel, std::clamp(fingerX / ui::UiScale(), RestX(), OutX()));
 }
 
 void CharmsSwipeEnd(SwipeResult result) {

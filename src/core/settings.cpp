@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <format>
+#include <string>
 #include <string_view>
 #include "files.h"
 
@@ -15,6 +17,8 @@ std::string SettingsToJson(const Settings& s) {
     for (const auto& e : s.maximizeExclusions) exclusions.Append(JsonValue::CreateStringValue(e));
     o.SetNamedValue(L"maximizeExclusions", exclusions);
     o.SetNamedValue(L"rightStripDip", JsonValue::CreateNumberValue(s.rightStripDip));
+    // via the float's shortest text, so the file says 1.2, not the double 1.2000000476837158
+    o.SetNamedValue(L"charmsScale", JsonValue::CreateNumberValue(std::stod(std::format("{}", s.charmsScale))));
     return winrt::to_string(o.Stringify());
 }
 
@@ -40,6 +44,12 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         if (v.ValueType() != JsonValueType::Number) return std::nullopt;
         const double dip = v.GetNumber();
         if (dip >= 1 && dip <= 16) s.rightStripDip = float(dip);   // other numbers: the default
+    }
+    if (o.HasKey(L"charmsScale")) {
+        const IJsonValue v = o.GetNamedValue(L"charmsScale");
+        if (v.ValueType() != JsonValueType::Number) return std::nullopt;
+        const double scale = v.GetNumber();
+        if (scale >= 1 && scale <= 2) s.charmsScale = float(scale);   // other numbers: the default
     }
     return s;
 }

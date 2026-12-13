@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <cmath>
 #include <functional>
 #include <string>
 #include "actions.h"
@@ -21,6 +22,8 @@ namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
 constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
+constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
+constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms sizes, %
 constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -110,6 +113,7 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     if (disk.unreadable) Log("app: settings.json can't be read, so the change isn't saved");
     else SaveSettings(SettingsPath(), g_settings);
     SetRightStripWidth(g_settings.rightStripDip);
+    ui::SetUiScale(g_settings.charmsScale);
 }
 
 void ShowMenu(HWND hwnd, POINT at) {
@@ -125,6 +129,13 @@ void ShowMenu(HWND hwnd, POINT at) {
                     label.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Right edge width");
+    const HMENU sizes = CreatePopupMenu();   // destroyed with the menu
+    for (const int pct : kSizes) {
+        const std::wstring label = std::to_wstring(pct) + L"%" + (pct == 100 ? L" (Windows' scale)" : L"");
+        AppendMenuW(sizes, MF_STRING | (std::lround(g_settings.charmsScale * 100) == pct ? MF_CHECKED : 0u),
+                    kCmdSize + pct, label.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"Charms size");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
     SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
@@ -138,6 +149,12 @@ void ShowMenu(HWND hwnd, POINT at) {
         const float dip = float(cmd - kCmdWidth);
         ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });
         Log("app: right edge width %g DIP", double(dip));
+    }
+    else if (cmd > kCmdSize && cmd <= kCmdSize + 200) {
+        const float scale = float(cmd - kCmdSize) / 100;
+        CloseCharms(false);   // the next opening draws at the new size
+        ChangeSettings([scale](Settings& s) { s.charmsScale = scale; });
+        Log("app: charms size %d%%", int(cmd - kCmdSize));
     }
 }
 
@@ -218,6 +235,7 @@ int RunApp() {
     const LoadedSettings loaded = LoadSettings(SettingsPath());
     g_settings = loaded.settings;
     SetRightStripWidth(g_settings.rightStripDip);
+    ui::SetUiScale(g_settings.charmsScale);
     if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);
     UpdateAutostart(!loaded.existed);
     Log("app: start, mode=%d firstRun=%d", g_settings.mode, !loaded.existed);

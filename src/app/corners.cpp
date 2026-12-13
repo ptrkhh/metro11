@@ -4,14 +4,20 @@
 #include "edges.h"
 #include "hot_corner.h"
 #include "look.h"
+#include "ui.h"
 
 namespace {
 HotCorner g_corner{CornerParams{8, 24, 8, look::kBarWidth}};
+float g_cornerScale = 1;   // the charms size g_corner was made for: its bar column is the bar's width in Windows' DIPs
 HMONITOR g_monitor = nullptr;
 }   // namespace
 
 void PollCorners(POINT c) {
     if (TouchedLately()) return;   // a touch moved the cursor: corners are for pointing, not touch [C]
+    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
+        g_cornerScale = ui::UiScale();
+        g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
+    }
     const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     if (m != g_monitor) {   // the cursor went to another monitor
         if (g_corner.Active()) CharmsMouseLeave();

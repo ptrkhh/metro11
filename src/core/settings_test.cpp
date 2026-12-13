@@ -31,6 +31,16 @@ int main() {
     Settings narrow;
     narrow.rightStripDip = 3;
     CHECK(SettingsFromJson(SettingsToJson(narrow)) == narrow);
+    // the charms' size: kept when 1-2; other numbers give 1; not a number: broken
+    CHECK(Settings{}.charmsScale == 1.0f);
+    CHECK(SettingsFromJson("{\"charmsScale\":1.2}")->charmsScale == 1.2f);
+    CHECK(SettingsFromJson("{\"charmsScale\":3}")->charmsScale == 1.0f);
+    CHECK(!SettingsFromJson("{\"charmsScale\":\"big\"}").has_value());
+    Settings big;
+    big.charmsScale = 1.4f;
+    CHECK(SettingsFromJson(SettingsToJson(big)) == big);
+    const std::string bigJson = SettingsToJson(big);   // written as 1.4, not as the float widened to a double
+    CHECK(bigJson.find("\"charmsScale\":1.4,") != std::string::npos || bigJson.find("\"charmsScale\":1.4}") != std::string::npos);
 
     const auto dir = std::filesystem::temp_directory_path() / L"metro11-settings-test";
     std::filesystem::remove_all(dir);

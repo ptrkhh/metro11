@@ -9,10 +9,11 @@ struct Settings {
     bool mode = true;                               // Windows 8 mode on
     std::vector<std::wstring> maximizeExclusions;   // exe names forced maximize leaves alone, e.g. L"vlc.exe"
     float rightStripDip = kRightStripDip;           // the right edge strip's width; the tray menu sets it [U]
+    float charmsScale = 1.0f;                       // our charms, pane and menus drawn larger than Windows' scale [U]
     bool operator==(const Settings&) const = default;
 };
 
-// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4}
+// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1}
 std::string SettingsToJson(const Settings& s);
 // nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults.
 std::optional<Settings> SettingsFromJson(const std::string& json);

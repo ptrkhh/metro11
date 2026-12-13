@@ -25,6 +25,10 @@ struct Monitor {
 };
 Monitor MonitorOf(HMONITOR m);
 float Snap(float dip, float scale);   // to the nearest whole pixel, so drawn text stays sharp
+// The charms size from the tray menu (1 = Windows' scale). MonitorOf's scale includes it, so our DIPs are Windows'
+// DIPs divided by it: everything we draw grows together. Edge strips and corner zones stay in Windows' DIPs.
+void SetUiScale(float scale);
+float UiScale();
 
 using DrawFn = std::function<void(ID2D1DeviceContext*)>;
 // A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`.

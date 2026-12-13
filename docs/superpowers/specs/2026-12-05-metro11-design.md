@@ -297,7 +297,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 
 ## 10. Look and motion
 
-**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and clock box, and the Windows 8.1 Start palette.
+**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and clock box, and the Windows 8.1 Start palette. The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13].
 
 Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`. They are HTML fragments from the brainstorm viewer.
 
