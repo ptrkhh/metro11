@@ -14,6 +14,11 @@ HMONITOR g_monitor = nullptr;
 
 void PollCorners(POINT c) {
     if (TouchedLately()) return;   // a touch moved the cursor: corners are for pointing, not touch [C]
+    const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+    if (held && !g_corner.Active()) {   // dragging a window, scrollbar or file into a corner shows nothing [U]
+        g_corner.Reset();               // nor does letting go there: the corner counts again once the cursor has left it
+        return;
+    }
     if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
         g_cornerScale = ui::UiScale();
         g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};

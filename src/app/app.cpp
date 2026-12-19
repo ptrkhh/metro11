@@ -31,7 +31,7 @@ HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
 Settings g_settings;
 Tray g_tray;
-bool g_modeApplied = false;   // EnterMode worked: Windows' originals are saved, so auto-hide may be put back
+bool g_modeApplied = false;   // the mode is running: EnterMode worked, so Windows' originals are saved and auto-hide may be put back
 
 // First run: start with Windows (HKCU Run key). Later: keep an existing entry pointing at this exe, in case
 // the folder moved. An entry the user deleted stays deleted.
@@ -47,7 +47,7 @@ void UpdateAutostart(bool firstRun) {
 }
 
 void UpdateTip() {
-    g_tray.SetTip(g_settings.mode ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
+    g_tray.SetTip(g_modeApplied ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
 }
 
 // Everything the mode runs besides Windows' own settings. Both are safe to call when already done.
@@ -71,9 +71,11 @@ void EnterModeNow() {
     const EnterResult r = EnterMode(RealWindowsSettings(), BackupPath());
     g_modeApplied = r.ok;
     Log("app: enter mode, ok=%d edgeSwipesOff=%d", r.ok, r.edgeSwipesOff);
-    if (!r.ok)
+    if (!r.ok) {
         g_tray.Notify(L"Windows 8 mode didn't start", L"metro11 couldn't save Windows' own settings, so it changed nothing.");
-    else if (!r.edgeSwipesOff)
+        return;   // nothing of the mode runs either, as the notice says [U]
+    }
+    if (!r.edgeSwipesOff)
         g_tray.Notify(L"Windows' edge swipes are still on",
                       L"metro11 can't switch them off on this Windows version. "
                       L"Turn them off in Settings > Bluetooth & devices > Touch.");
@@ -121,7 +123,7 @@ void ShowMenu(HWND hwnd, POINT at) {
     if (showing) return;
     showing = true;
     const HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_settings.mode ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
+    AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_modeApplied ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
     const HMENU widths = CreatePopupMenu();   // destroyed with the menu
     for (const int dip : kWidths) {
         const std::wstring label = std::to_wstring(dip) + L" DIP" + (float(dip) == kRightStripDip ? L" (default)" : L"");
@@ -143,7 +145,7 @@ void ShowMenu(HWND hwnd, POINT at) {
     const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN | align, at.x, at.y, hwnd, nullptr);
     DestroyMenu(menu);
     showing = false;
-    if (cmd == kCmdToggleMode) SetMode(!g_settings.mode);
+    if (cmd == kCmdToggleMode) SetMode(!g_modeApplied);   // after a failed start the mode is set but not running: Enter tries again
     else if (cmd == kCmdQuit) QuitNow();
     else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
         const float dip = float(cmd - kCmdWidth);
@@ -250,9 +252,9 @@ int RunApp() {
     ui::Init();
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     g_tray.Add(g_hwnd, kTrayMessage);
-    UpdateTip();
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
+    UpdateTip();   // after the mode starts: the tip follows g_modeApplied
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
