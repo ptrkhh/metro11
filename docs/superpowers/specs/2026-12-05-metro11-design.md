@@ -157,6 +157,7 @@ Three parts:
   - Windows' left- and right-edge swipes off.
   - Win key and Start button go to our Start.
   - Forced maximize, charms, switcher, hot corners and shortcuts on.
+- If metro11 can't save Windows' own settings, the mode doesn't start: nothing of it runs, a notice says so, and the tray offers "Enter Windows 8 mode" again [U, 2026-12-19].
 - **Exiting**, from Settings charm > "Exit Windows 8 mode" [P]:
   - Everything above goes back to stock Windows 11.
   - Open windows stay maximized; they don't return to their old sizes.
@@ -196,6 +197,7 @@ Three parts:
 - Bottom-left: Start.
 - Top-right or bottom-right: charms hint; the bar turns solid when the mouse slides along the edge.
 - As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C].
+- A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19].
 
 **Keyboard** [P]:
 
