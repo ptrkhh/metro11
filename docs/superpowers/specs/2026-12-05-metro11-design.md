@@ -264,6 +264,7 @@ Three parts:
   - Drag back to the edge: the switcher list opens.
   - If no other window is open, the swipe does nothing.
 - **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. Start sits at the bottom.
+  - When the windows don't fit the screen's height, the list scrolls vertically with momentum, by touch, mouse wheel and touchpad [U, 2026-12-19]. Start stays fixed at the bottom of the screen while the windows above it scroll [U, 2026-12-19].
 - **In the list:**
   - Tap a thumbnail to switch to it.
   - Drag a thumbnail out to switch, or drop it at a side of the screen to snap it.
