@@ -46,7 +46,7 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | --- | --- | --- | --- |
 | C1 | Swipe in slowly from the right edge, let go a thumb's length in; then swipe in and back out | The bar follows the finger and the clock box fades in; the first stays open, the second slides back. | pass 2026-12-12 (ee63181); quick swipes fixed 2026-12-13 (9114206) |
 | C2 | Win+C; Up/Down; Enter on Search. Win+C, Start. Win+C, Settings. | Windows Search; Windows' Start; our Settings pane. | pass 2026-12-12 (b2de5b3); Settings charm opens the pane 2026-12-13 (7db5a99) |
-| C3 | With the bar, then the pane open: tap or click an app; Esc; a drag to the right | Each closes it; the tapped app gets the tap. | pass 2026-12-13 (b2de5b3, 7db5a99) |
+| C3 | With the bar, then the pane open: tap or click an app; Esc; a drag to the right | Each closes it; the tapped app gets the tap. | pass 2026-12-13 (b2de5b3, 7db5a99); refused state (Start open: Win+C, swipe, Win+I, then a tap outside) 2026-12-19 (73af61e) |
 | C4 | Win+I; each quick button; About and its back arrow; "Change PC settings" | What plan 3, Task 9 lists. | pass 2026-12-13 (7db5a99; the kept pane 2b8cfa9) |
 | C5 | Pane > Exit Windows 8 mode | The mode is off: values from before, `"mode":false`, no strips, Win+I opens Windows Settings. | pass 2026-12-13 (9114206) |
 | C6 | Mouse or touchpad to a right corner, slide along the edge, move away; click a maximized app's close button in the corner | Hint, bar, gone; the close button works. | pass 2026-12-12 (59646bc) |
@@ -65,6 +65,6 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | C19 | Power menu > Shut down (optional, last) | Windows shuts down, installing pending updates. | pending: optional, last |
 | C20 | Tray > Right edge width: pick 2, then 4 DIP | Ticks follow; the log has "app: right edge width N DIP" and a new "edges: strip on" line each time; settings.json keeps "rightStripDip"; swipes work at each width. | pass 2026-12-13 (74614c4) |
 | C21 | Pane quick buttons: Volume, Screen, Wi-Fi, Keyboard; then Notifications and Change PC settings | The first four keep the pane under Windows' panel (Esc in that panel returns to the pane; a tap elsewhere closes both); Notifications and Change PC settings close the pane. | pass 2026-12-13 (2b8cfa9) |
-| C22 | Press Win+Ctrl+Shift+B (Windows resets the graphics driver), then open the bar and the Settings pane | Both draw normally; the log may say "ui: the graphics device was lost; making a new one". | |
+| C22 | Press Win+Ctrl+Shift+B (Windows resets the graphics driver), then open the bar and the Settings pane | Both draw normally; the log may say "ui: the graphics device was lost; making a new one". | pass 2026-12-19 (73af61e): no "device was lost" line logged |
 | C23 | Tray > Charms size: 100%, 120%, 140% | Each opening draws the bar, clock box, pane and menu at that size; settings.json keeps "charmsScale"; swipes and corners line up with the bar. | pass 2026-12-13 (d9c2f16, 9a7e68c) |
-| C24 | Drag a window by its title bar into the top-right corner and let go there; drag a file into the bottom-right corner | No hint while dragging or right after letting go; moving out and back in shows it. | |
+| C24 | Drag a window by its title bar into the top-right corner and let go there; drag a file into the bottom-right corner | No hint while dragging or right after letting go; moving out and back in shows it. | not run: the user saw no need (nobody drags into the top corner) |
