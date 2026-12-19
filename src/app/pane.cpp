@@ -398,6 +398,7 @@ void OpenPane(HMONITOR m, Page page) {
     g_layer->Place(m, {PanelX(), 0, g_mon.w, g_mon.h});
     ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
     const bool keyboard = g_layer->Show(true);
+    g_paneActive = keyboard;   // its WM_ACTIVATE came before g_open, so PaneMessage skipped it
     RaiseEdges();
     ui::Move(g_panel, L"Offset.X", PanelX(), motion::kPanelMs);
     g_open = true;

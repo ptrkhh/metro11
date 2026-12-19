@@ -171,6 +171,7 @@ void OpenBar(HMONITOR m) {
     const bool keyboard = Appear(m, true);
     ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
     g_state = State::Open;
+    g_barActive = keyboard;   // its WM_ACTIVATE came while it was still Hidden, so BarMessage skipped it
     Log("charms: open (keyboard) in %.1f ms%s", MsSince(start), keyboard ? "" : "; Windows refused it the keyboard");
 }
 
@@ -278,6 +279,7 @@ void CharmsSwipeEnd(SwipeResult result) {
     g_state = State::Open;
     ui::Move(g_panel, L"Offset.X", RestX(), motion::kEdgeUiMs);
     const bool keyboard = ui::Activate(g_bar->Hwnd());   // our strip had the touch, so Windows lets us
+    g_barActive = keyboard;   // also when it already had the foreground, which sends no WM_ACTIVATE
     Log("charms: open (touch)%s", keyboard ? "" : "; Windows refused it the keyboard");
 }
 

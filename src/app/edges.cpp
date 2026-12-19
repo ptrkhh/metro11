@@ -67,7 +67,7 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     switch (msg) {
     case WM_POINTERDOWN:
         if (!info) return;
-        if (pi.pointerType == PT_TOUCH && g.strip >= 0 && !mine) {   // a gesture whose finger is gone (its up never came): drop it
+        if (pi.pointerType == PT_TOUCH && g.strip >= 0) {   // a gesture whose finger is gone (its up never came): drop it
             POINTER_INFO old{};
             if (g.id == id || !GetPointerInfo(g.id, &old) || !(old.pointerFlags & POINTER_FLAG_INCONTACT))
                 EndGesture(SwipeResult::Cancel);
