@@ -20,15 +20,19 @@ wuc::Compositor Compositor();
 
 struct Monitor {
     RECT px{};            // the monitor in physical pixels
-    float scale = 1;      // its DPI / 96
-    float w = 0, h = 0;   // its size in DIPs
+    float scale = 1;      // its DPI / 96, times the size
+    float w = 0, h = 0;   // its size in our DIPs
 };
-Monitor MonitorOf(HMONITOR m);
-float Snap(float dip, float scale);   // to the nearest whole pixel, so drawn text stays sharp
-// The charms size from the tray menu (1 = Windows' scale). MonitorOf's scale includes it, so our DIPs are Windows'
-// DIPs divided by it: everything we draw grows together. Edge strips and corner zones stay in Windows' DIPs.
-void SetUiScale(float scale);
+// `size` multiplies Windows' scale: the tray's Charms size for the charms, pane and menus, its Start size for Start.
+// Our DIPs are Windows' DIPs divided by it, so everything one surface draws grows together. Edge strips and corner
+// zones stay in Windows' DIPs.
+Monitor MonitorOf(HMONITOR m, float size);
+void SetUiScale(float scale);      // Charms size (1 = Windows' scale)
 float UiScale();
+void SetStartScale(float scale);   // Start size (1 = Windows' scale)
+float StartScale();
+inline Monitor MonitorOf(HMONITOR m) { return MonitorOf(m, UiScale()); }
+float Snap(float dip, float scale);   // to the nearest whole pixel, so drawn text stays sharp
 
 using DrawFn = std::function<void(ID2D1DeviceContext*)>;
 // A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`.
@@ -75,7 +79,7 @@ public:
     wuc::ContainerVisual Root() const { return root_; }
     // Covers `rect` (DIPs from the monitor's top-left) of `monitor`. The root is scaled for the monitor's DPI and
     // shifted, so its children keep monitor-relative DIP positions whatever part of the monitor is covered.
-    void Place(HMONITOR monitor, D2D1_RECT_F rect);
+    void Place(HMONITOR monitor, D2D1_RECT_F rect, float size = UiScale());
     bool Show(bool activate);   // false: Windows refused the foreground
     void Hide();
     D2D1_POINT_2F ToDip(POINT screenPx) const;   // a pointer position, in DIPs from the monitor's top-left

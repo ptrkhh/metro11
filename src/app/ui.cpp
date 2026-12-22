@@ -29,6 +29,7 @@ winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
 float g_uiScale = 1;   // the charms size (tray menu)
+float g_startScale = 1;   // the Start size (tray menu)
 
 // Direct2D on a new Direct3D device: the GPU's, or WARP (software) if the GPU can't make one.
 winrt::com_ptr<ID2D1Device> NewDevice() {
@@ -124,12 +125,12 @@ void Init() {
 
 wuc::Compositor Compositor() { return g_compositor; }
 
-Monitor MonitorOf(HMONITOR m) {
+Monitor MonitorOf(HMONITOR m, float size) {
     MONITORINFO mi{sizeof mi};
     GetMonitorInfoW(m, &mi);
     UINT dpiX = 96, dpiY = 96;
     GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
-    const float scale = float(dpiX) / 96.0f * g_uiScale;
+    const float scale = float(dpiX) / 96.0f * size;
     return {mi.rcMonitor, scale, float(mi.rcMonitor.right - mi.rcMonitor.left) / scale,
             float(mi.rcMonitor.bottom - mi.rcMonitor.top) / scale};
 }
@@ -138,6 +139,8 @@ float Snap(float dip, float scale) { return std::round(dip * scale) / scale; }
 
 void SetUiScale(float scale) { g_uiScale = scale; }
 float UiScale() { return g_uiScale; }
+void SetStartScale(float scale) { g_startScale = scale; }
+float StartScale() { return g_startScale; }
 
 wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw) {
     const float wPx = std::max(1.0f, std::ceil(w * scale)), hPx = std::max(1.0f, std::ceil(h * scale));
@@ -299,8 +302,8 @@ LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void Layer::Place(HMONITOR monitor, D2D1_RECT_F r) {
-    const Monitor m = MonitorOf(monitor);
+void Layer::Place(HMONITOR monitor, D2D1_RECT_F r, float size) {
+    const Monitor m = MonitorOf(monitor, size);
     monitorPx_ = m.px;
     scale_ = m.scale;
     const int left = int(std::lround(r.left * m.scale)), top = int(std::lround(r.top * m.scale));

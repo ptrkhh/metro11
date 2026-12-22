@@ -73,5 +73,22 @@ int main() {
     CloseHandle(lock);
     CHECK(LoadSettings(file).settings == custom);
     CHECK(SettingsPath() == DataDir() / L"settings.json");
+    // Personalize [U] and Start size [U]: colours as "#RRGGBB"; a bad colour gives the default; a wrong type is broken
+    CHECK(Settings{}.startBackground == 0xFF180052u);
+    CHECK(Settings{}.startAccent == 0xFF4617B4u);
+    CHECK(!Settings{}.startWallpaper);
+    CHECK(Settings{}.startScale == 1.0f);
+    Settings look;
+    look.startBackground = 0xFF008D8Fu;
+    look.startAccent = 0xFF00D1D2u;
+    look.startWallpaper = true;
+    look.startScale = 1.2f;
+    CHECK(SettingsFromJson(SettingsToJson(look)) == look);
+    CHECK(SettingsToJson(look).find("\"startBackground\":\"#008D8F\"") != std::string::npos);
+    CHECK(SettingsFromJson("{\"startBackground\":\"purple\"}")->startBackground == 0xFF180052u);
+    CHECK(!SettingsFromJson("{\"startBackground\":4617}").has_value());
+    CHECK(!SettingsFromJson("{\"startWallpaper\":\"yes\"}").has_value());
+    CHECK(SettingsFromJson("{\"startScale\":1.5}")->startScale == 1.0f);
+    CHECK(!SettingsFromJson("{\"startScale\":\"big\"}").has_value());
     std::filesystem::remove_all(dir);
 }

@@ -23,7 +23,8 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
 constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
 constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
-constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms sizes, %
+constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms and Start sizes, %
+constexpr UINT kCmdStartSize = 2000;                                // kCmdStartSize + percent: Start's size
 constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -99,6 +100,10 @@ void QuitNow() {
     PostQuitMessage(0);
 }
 
+}   // namespace
+
+const Settings& CurrentSettings() { return g_settings; }
+
 // Changes settings the UI owns, then saves the file. The file may hold hand edits since start (v1 has no UI for the
 // exclusions), so a file that was read and parsed is the base, except for "mode": it mirrors what is applied to Windows,
 // so a hand edit of it waits for the next start, and the save writes the live value back. A broken file is set aside as
@@ -116,8 +121,10 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     else SaveSettings(SettingsPath(), g_settings);
     SetRightStripWidth(g_settings.rightStripDip);
     ui::SetUiScale(g_settings.charmsScale);
+    ui::SetStartScale(g_settings.startScale);
 }
 
+namespace {
 void ShowMenu(HWND hwnd, POINT at) {
     static bool showing = false;   // TrackPopupMenuEx runs its own message loop: a second click would nest menus
     if (showing) return;
@@ -138,6 +145,13 @@ void ShowMenu(HWND hwnd, POINT at) {
                     kCmdSize + pct, label.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"Charms size");
+    const HMENU startSizes = CreatePopupMenu();   // destroyed with the menu
+    for (const int pct : kSizes) {
+        const std::wstring label = std::to_wstring(pct) + L"%" + (pct == 100 ? L" (Windows' scale)" : L"");
+        AppendMenuW(startSizes, MF_STRING | (std::lround(g_settings.startScale * 100) == pct ? MF_CHECKED : 0u),
+                    kCmdStartSize + pct, label.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(startSizes), L"Start size");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
     SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
@@ -157,6 +171,11 @@ void ShowMenu(HWND hwnd, POINT at) {
         CloseCharms(false);   // the next opening draws at the new size
         ChangeSettings([scale](Settings& s) { s.charmsScale = scale; });
         Log("app: charms size %d%%", int(cmd - kCmdSize));
+    }
+    else if (cmd > kCmdStartSize && cmd <= kCmdStartSize + 200) {
+        const float scale = float(cmd - kCmdStartSize) / 100;
+        ChangeSettings([scale](Settings& s) { s.startScale = scale; });
+        Log("app: Start size %d%%", int(cmd - kCmdStartSize));
     }
 }
 
@@ -238,6 +257,7 @@ int RunApp() {
     g_settings = loaded.settings;
     SetRightStripWidth(g_settings.rightStripDip);
     ui::SetUiScale(g_settings.charmsScale);
+    ui::SetStartScale(g_settings.startScale);
     if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);
     UpdateAutostart(!loaded.existed);
     Log("app: start, mode=%d firstRun=%d", g_settings.mode, !loaded.existed);

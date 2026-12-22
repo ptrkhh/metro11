@@ -1,19 +1,26 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 #include "edge_geometry.h"
+#include "start_palette.h"
 
 struct Settings {
     bool mode = true;                               // Windows 8 mode on
     std::vector<std::wstring> maximizeExclusions;   // exe names forced maximize leaves alone, e.g. L"vlc.exe"
     float rightStripDip = kRightStripDip;           // the right edge strip's width; the tray menu sets it [U]
     float charmsScale = 1.0f;                       // our charms, pane and menus drawn larger than Windows' scale [U]
+    uint32_t startBackground = kStartSchemes[kDefaultScheme].background;   // Personalize [U], 0xFFRRGGBB
+    uint32_t startAccent = kStartSchemes[kDefaultScheme].accent;           // Personalize [U]
+    bool startWallpaper = false;   // Start shows the desktop wallpaper behind the tiles [U]
+    float startScale = 1.0f;       // Start drawn larger than Windows' scale (tray "Start size") [U]
     bool operator==(const Settings&) const = default;
 };
 
-// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1}
+// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1,
+//                 "startBackground":"#180052","startAccent":"#4617B4","startWallpaper":false,"startScale":1}
 std::string SettingsToJson(const Settings& s);
 // nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults.
 std::optional<Settings> SettingsFromJson(const std::string& json);

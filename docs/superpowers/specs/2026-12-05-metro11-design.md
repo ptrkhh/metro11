@@ -164,7 +164,7 @@ Three parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
@@ -214,7 +214,7 @@ Three parts:
 - **Start charm:** opens Start, or returns to the app if Start is already open.
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane. Title "Settings", subtitle "Windows 8 mode".
-  - Items: Personalize (Start colours and background), Exit Windows 8 mode, About.
+  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19], Exit Windows 8 mode, About.
   - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].
@@ -235,13 +235,13 @@ Three parts:
   - Power: Sleep, Shut down, Restart.
   - Search: opens Windows Search.
 - **Tiles:** small, medium, wide and large. Static: icon and name [U].
-  - Store apps: background colour from the package manifest, and the package's own tile images where it has them [C].
+  - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
 - **Tap a tile:** switch to the app's most recent window if one is open; otherwise launch the app. The press-and-hold menu has "Open new window" [C].
 - **Desktop tile:** shows the desktop, like Win+D.
 - **Customize:** press-and-hold or right-click a tile to move, resize or unpin it. Groups can be named. Dragging a tile into a gap between groups makes a new group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom).
-- **Background:** the Windows 8.1 colour palette, purple by default, with an option to use the desktop wallpaper. Set in Personalize.
+- **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
 - **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
 - **Typing on Start:** opens Windows Search and passes the typed text on, if a reliable way exists [P; C details].
@@ -300,7 +300,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 
 ## 10. Look and motion
 
-**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and a black clock box (88% opaque, as in the mockup the user chose), and the Windows 8.1 Start palette. The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13].
+**Look** [U: Windows 8.1, faithful]: flat solid colours, square corners, Segoe UI (Light for large text), a solid black charms bar and a black clock box (88% opaque, as in the mockup the user chose), and the Windows 8.1 Start palette. The charms, clock box, Settings pane and menus can be drawn larger than Windows' scale, 100%, 120% or 140%, from the tray menu [U, 2026-12-13]; Start has its own size, 100%, 120% or 140% [U, 2026-12-19].
 
 Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`. They are HTML fragments from the brainstorm viewer.
 
@@ -340,7 +340,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 | Event | Required behaviour |
 | --- | --- |
 | App crash | The watchdog restarts the app; the mode carries on. Crash loop: restore stock settings, stop, notify [C]. |
-| App hang | The Win key falls back to Windows' Start (mod timeout). The watchdog restarts the hung app [C]. |
+| App hang | The Win key falls back to Windows' Start (mod timeout). The watchdog restarts the hung app [C]: within about 3 s while a full-screen window of ours (Start) is up, about 20 s otherwise [U, 2026-12-19]. |
 | Explorer restart | The mod reloads with Explorer (Windhawk does this). The app re-adds its tray icon and re-applies taskbar auto-hide if it was lost. |
 | A Windows update breaks a mod hook | The mod stays inactive, Windows' Start works, and About shows "mod inactive" [C]. |
 | Sleep, lock, resume | Everything works after resume. No stale overlays. |
