@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <iterator>
+#include "same_text.h"
 
 namespace {
 // Shell windows that can look like main windows.
@@ -9,10 +10,6 @@ constexpr const wchar_t* kShellClasses[] = {
     L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Progman", L"WorkerW", L"Windows.UI.Core.CoreWindow",
     L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ForegroundStaging",
 };
-
-bool SameText(const std::wstring& a, const std::wstring& b) {
-    return CompareStringOrdinal(a.c_str(), int(a.size()), b.c_str(), int(b.size()), TRUE) == CSTR_EQUAL;
-}
 }   // namespace
 
 bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions) {

@@ -1,0 +1,54 @@
+#pragma once
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Start's tiles (spec 9.5): named groups of static tiles, in order. Plan 4b adds moving, resizing and unpinning.
+enum class TileSize { Small, Medium, Wide, Large };
+
+struct Tile {
+    std::wstring app;                   // the Apps folder ID (shell:AppsFolder\<app>), or kDesktopTile
+    TileSize size = TileSize::Medium;
+    std::wstring live;                  // a future live-tile plugin's data, kept as JSON text; empty when none [U seam]
+    bool operator==(const Tile&) const = default;
+};
+
+struct TileGroup {
+    std::wstring name;                  // empty: unnamed
+    std::vector<Tile> tiles;
+    bool operator==(const TileGroup&) const = default;
+};
+
+struct StartLayout {
+    std::vector<TileGroup> groups;
+    bool operator==(const StartLayout&) const = default;
+};
+
+inline constexpr wchar_t kDesktopTile[] = L"metro11.desktop";   // our own tile: shows the desktop, like Win+D
+
+// start.json: {"version":1,"groups":[{"name":"","tiles":[{"app":"MSEdge","size":"wide"},
+//              {"app":"...","size":"medium","live":{...}}]}]}
+std::string LayoutToJson(const StartLayout& layout);
+// nullopt if the text isn't a JSON object or "groups" isn't an array. Groups that aren't objects, and tiles without an
+// "app" string, are skipped; an unknown size is medium; other keys are ignored.
+std::optional<StartLayout> LayoutFromJson(const std::string& json);
+
+std::filesystem::path LayoutPath();   // DataDir()\start.json
+
+struct LoadedLayout {
+    StartLayout layout;
+    bool existed = false;      // false on the first run
+    bool unreadable = false;   // there, but it couldn't be read (locked?): don't save over it
+    bool broken = false;       // it didn't parse, so it was set aside as <file>.bad
+};
+// As LoadSettings: missing gives existed = false; broken is renamed to <file>.bad; unreadable is left alone.
+LoadedLayout LoadLayout(const std::filesystem::path& file);
+bool SaveLayout(const std::filesystem::path& file, const StartLayout& layout);
+
+struct AppName {
+    std::wstring id, name;   // an installed app: its Apps folder ID and display name
+};
+// The first run's layout (spec 9.5): whichever of Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar and
+// Terminal are installed, matched by known ID, else by name ("Outlook" also matches "Outlook (...)"), then Desktop.
+StartLayout FirstRunLayout(const std::vector<AppName>& installed);
