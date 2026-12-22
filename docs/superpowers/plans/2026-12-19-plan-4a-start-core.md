@@ -82,9 +82,12 @@ Calls of this plan's own (each a [C] for the user to check on the device):
   - Otherwise the accent. The Desktop tile uses the accent.
 - **The accent colours** the Desktop tile, tiles with no colour of their own, and the bottom-left corner's tip.
 - **The wallpaper** shows behind the tiles under a 38% wash of the background colour (the mod's value; Windows 8.1 dimmed it by an unpublished amount).
+- **Tile pictures** are the apps' icons, not the packages' own tile images, which spec 9.5 allowed. Task 1 updates the spec.
+- **Tile names** are white, or black on a nearly white tile: Clipchamp's manifest says `white`.
 - **Keyboard focus** is a 2 DIP white frame, as in Windows 8.1.
 - **Scrolling.** A mouse-wheel notch gives the tracker 900 DIP/s, about 300 DIP of travel. A touchpad's fine wheel steps move it 0.6 DIP per unit. The mouse doesn't drag-scroll: in Windows 8.1 a mouse drag moved tiles (Plan 4b).
-- **A held finger stops the inertia.** A tap that moved less than 8 DIP is a tap; more is a pan.
+- **A finger going down stops coasting tiles**, and that touch launches nothing. Otherwise a touch that moved less than 8 DIP is a tap; more is a pan.
+- **Start stays open under the Settings pane** while the pane waits under one of Windows' own panels (Volume, Wi-Fi). Both close once the user moves on to anything else.
 - **Start reopens scrolled to the start.**
 - **The bottom-left corner** shows a 72 DIP tip in the corner: the accent colour with our Start logo. Clicking it opens Start, or goes back to the last app while Start is open. It follows the right corners' rules: no tip mid-drag, none for touch, no click blocked before it shows.
 - **Sign-in** is told apart by an argument the Run key passes (`--signin`). Start opens once Explorer's taskbar exists, at most 60 s after the app starts.
@@ -95,7 +98,7 @@ Calls of this plan's own (each a [C] for the user to check on the device):
 - Runs as a normal user, never elevated. No `uiAccess`, nothing injected into other processes, no network. One instance. Per-monitor DPI aware (v2).
 - "Launching apps as administrator. Start must run unelevated [P]." — an anti-goal. Never use the `runas` verb.
 - "A full-screen overlay of ours that stays up when our app hangs" — an anti-goal. Start is the first full-screen layer:
-  - The UI thread never waits on the shell, the disk or the network while Start is open.
+  - The UI thread never waits on the shell, another app's window or the network while Start is open. Its only disk work is our own small files: `settings.json`, `start.json` and the log.
   - App listing, icons, manifests, the wallpaper, the user's picture and launching all run on worker threads.
   - The watchdog clears a frozen Start in about 3 s [U].
 - Start (spec 9.5):
@@ -128,18 +131,19 @@ Calls of this plan's own (each a [C] for the user to check on the device):
 2. **Every way Start opens has ways to close:**
    - Esc, the Start charm again, the corner tip again, launching or switching;
    - another window taking the foreground, even after Windows refused us the foreground;
-   - mode exit, display change, Start size change.
+   - mode exit, Start size change. (A display change re-lays it out instead, as spec 11 asks.)
+   - A press on Start closes a charms bar, pane or menu above it.
    - An old close animation never hides a newer opening. Tasks 6, 9, 12.
 3. **Taps launch what they show.**
    - A tap is a tap only if the finger stayed within 8 DIP.
-   - A pan never launches.
+   - A pan never launches, nor does a touch that stops coasting tiles, nor a right click.
    - The tile under the finger at release is the one pressed.
    - Launching is unelevated, through `shell:AppsFolder\<ID>`. Task 9.
 4. **The files survive bad input.**
    - A broken `start.json` is set aside as `.bad`; an unreadable one is never saved over.
    - Per-tile `live` data round-trips; unknown keys are ignored.
    - Settings keep their existing rules. Tasks 1, 2.
-5. **Units.** The grid's DIPs, Start's DIPs (Windows' DIPs ÷ Start size), pointer positions (`Layer::ToDip`) and the tracker's position must agree at 100%, 120% and 140%, and text stays on whole pixels. Tasks 3, 6, 8.
+5. **Units.** The grid's DIPs, Start's DIPs (Windows' DIPs ÷ Start size), pointer positions (`Layer::ToDip`) and the tracker's position must agree at 100%, 120% and 140%, and text stays on whole pixels, also where a scroll comes to rest. Tasks 3, 6, 8.
 
 ## File Structure
 
@@ -164,7 +168,7 @@ src/app/                          metro11.exe
 Modified throughout:
 - `src/core/settings.*`
 - `src/app/ui.*`, `look.h`
-- `src/app/app.*`, `actions.*`, `charms.cpp`, `pane.*`, `edges.cpp`, `corners.cpp`, `power.*`, `watchdog.cpp`
+- `src/app/app.*`, `actions.*`, `pane.*`, `edges.cpp`, `corners.cpp`, `power.*`, `watchdog.cpp`
 - `src/app/CMakeLists.txt`, `src/core/CMakeLists.txt`
 - the spec
 - `docs/checklists/robustness.md`
@@ -442,6 +446,7 @@ and after the charms-size branch:
 Edit `docs/superpowers/specs/2026-12-05-metro11-design.md` (keep its CRLF line endings):
 - Section 9.1, the tray-menu line: change `the charms' size [U], and Quit.` to `the charms' size [U], Start's size [U, 2026-12-19], and Quit.`
 - Section 9.4, the Personalize item: change `Personalize (Start colours and background)` to `Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]`.
+- Section 9.5, the **Tiles** bullet: change `, and the package's own tile images where it has them [C].` to `; the picture is the app's icon, not the package's own tile images [C, plan 4a].`
 - Section 9.5, the **Background** bullet: after `purple by default`, add ` (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19])`.
 - Section 10, the **Look** paragraph's last sentence: change `from the tray menu [U, 2026-12-13].` to `from the tray menu [U, 2026-12-13]; Start has its own size, 100%, 120% or 140% [U, 2026-12-19].`
 - Section 11, the **App hang** row: change `The watchdog restarts the hung app [C].` to `The watchdog restarts the hung app [C]: within about 3 s while a full-screen window of ours (Start) is up, about 20 s otherwise [U, 2026-12-19].`
@@ -999,12 +1004,13 @@ git commit -m "feat: Windows 8.1's Start tile grid"
   - `std::optional<std::wstring> ManifestBackground(std::string_view manifestXml, std::wstring_view appId)`
   - `std::optional<uint32_t> ManifestColor(std::wstring_view value)`
   - `std::optional<uint32_t> IconColor(const uint8_t* bgra, int w, int h)`
-  - `uint32_t TileColor(std::optional<uint32_t> manifest, std::optional<uint32_t> icon, uint32_t accent)`
+  - `uint32_t TileTextColor(uint32_t tile)`
 
 The rule ([C], following spec 9.5):
 - A packaged app's tile takes its manifest's `BackgroundColor`, unless that is `transparent`.
 - Otherwise the tile takes the icon's dominant colour, as Windows 8.1 did for desktop apps, darkened until white text reads.
-- Otherwise the accent.
+- Otherwise the accent. Start picks that when it draws, so a new accent shows at once; the app list only says "none of its own".
+- The name on a tile is white, or black on a nearly white tile.
 
 The manifest is read as text: `IAppxFactory`'s reader validates against schemas and may refuse newer manifests.
 
@@ -1037,7 +1043,7 @@ int main() {
     // the manifest's BackgroundColor for one app of a package (read as text)
     const char* manifest =
         "<Package><Applications>"
-        "<Application Id=\"Helper\"><uap:VisualElements BackgroundColor=\"#112233\"/></Application>"
+        "<Application\r\n Id=\"Helper\"><uap:VisualElements BackgroundColor=\"#112233\"/></Application>"
         "<Application Id='App' Executable='x.exe'>\n  <uap:VisualElements DisplayName='X' BackgroundColor='transparent'/>"
         "</Application></Applications></Package>";
     CHECK(ManifestBackground(manifest, L"App") == L"transparent");
@@ -1068,10 +1074,11 @@ int main() {
     const auto dark = IconColor(yellow.data(), 16, 16);
     CHECK(dark.has_value() && (*dark >> 16 & 0xFF) < 0xC0 && (*dark >> 16 & 0xFF) == (*dark >> 8 & 0xFF));
 
-    // the order: manifest, icon, accent
-    CHECK(TileColor(0xFF112233u, 0xFF445566u, 0xFF4617B4u) == 0xFF112233u);
-    CHECK(TileColor(std::nullopt, 0xFF445566u, 0xFF4617B4u) == 0xFF445566u);
-    CHECK(TileColor(std::nullopt, std::nullopt, 0xFF4617B4u) == 0xFF4617B4u);
+    // the name on a tile: white, or black where white wouldn't show
+    CHECK(TileTextColor(0xFF4617B4u) == 0xFFFFFFFFu);
+    CHECK(TileTextColor(0xFFFFC91Au) == 0xFFFFFFFFu);   // the lightest accent keeps Windows 8.1's white
+    CHECK(TileTextColor(*dark) == 0xFFFFFFFFu);
+    CHECK(TileTextColor(0xFFFFFFFFu) == 0xFF000000u);   // Clipchamp's manifest
 }
 ```
 
@@ -1107,7 +1114,7 @@ std::optional<uint32_t> ManifestColor(std::wstring_view value);
 // The dominant colour of an icon (premultiplied BGRA, w*h*4 bytes), darkened until white text reads on it. No colour
 // when the icon is grey, black, white, faint or empty.
 std::optional<uint32_t> IconColor(const uint8_t* bgra, int w, int h);
-uint32_t TileColor(std::optional<uint32_t> manifest, std::optional<uint32_t> icon, uint32_t accent);
+uint32_t TileTextColor(uint32_t tile);   // white, or black on a nearly white tile
 ```
 
 `src/core/tile_color.cpp`:
@@ -1137,12 +1144,15 @@ std::optional<std::string> Attribute(std::string_view xml, size_t tag, std::stri
     }
     return std::nullopt;
 }
+
+double Luma(double r, double g, double b) { return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }   // 0-1
 }   // namespace
 
 std::optional<std::wstring> ManifestBackground(std::string_view xml, std::wstring_view appId) {
-    const std::string id(appId.begin(), appId.end());   // app IDs are ASCII
-    for (size_t at = xml.find("<Application "); at != std::string_view::npos; at = xml.find("<Application ", at + 1)) {
-        if (Attribute(xml, at, "Id") != id) continue;
+    std::string id;
+    for (const wchar_t c : appId) id += char(c);   // app IDs are ASCII
+    for (size_t at = xml.find("<Application"); at != std::string_view::npos; at = xml.find("<Application", at + 1)) {
+        if (Attribute(xml, at, "Id") != id) continue;   // <Applications> has no Id
         const size_t end = xml.find("</Application>", at);
         for (size_t v = xml.find("VisualElements", at); v != std::string_view::npos && v < end;
              v = xml.find("VisualElements", v + 1)) {
@@ -1188,14 +1198,14 @@ std::optional<uint32_t> IconColor(const uint8_t* bgra, int w, int h) {
     const Bucket& best = *std::max_element(buckets.begin(), buckets.end(), [](const Bucket& x, const Bucket& y) { return x.weight < y.weight; });
     if (opaque == 0 || best.weight < 0.05 * opaque) return std::nullopt;
     double r = best.r / best.weight, g = best.g / best.weight, b = best.b / best.weight;
-    const double luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const double luma = Luma(r, g, b);
     if (luma > 0.55) r *= 0.55 / luma, g *= 0.55 / luma, b *= 0.55 / luma;   // white text must read on it
     const auto byte = [](double x) { return uint32_t(std::clamp(x + 0.5, 0.0, 255.0)); };
     return 0xFF000000u | byte(r) << 16 | byte(g) << 8 | byte(b);
 }
 
-uint32_t TileColor(std::optional<uint32_t> manifest, std::optional<uint32_t> icon, uint32_t accent) {
-    return manifest ? *manifest : icon ? *icon : accent;
+uint32_t TileTextColor(uint32_t tile) {
+    return Luma(tile >> 16 & 0xFF, tile >> 8 & 0xFF, tile & 0xFF) > 0.8 ? 0xFF000000u : 0xFFFFFFFFu;
 }
 ```
 
@@ -1219,12 +1229,12 @@ git commit -m "feat: tile colours from manifests and icons"
 - Modify: `src/app/CMakeLists.txt`
 
 **Interfaces:**
-- Consumes: `ManifestBackground`, `ManifestColor`, `IconColor`, `TileColor` (Task 4).
+- Consumes: `ManifestBackground`, `ManifestColor`, `IconColor` (Task 4).
 - Produces:
   - `struct Pixels { int w, h; std::vector<uint8_t> bgra; }`
   - `struct App { std::wstring id, name, exe, packageFullName; uint32_t tileColor; Pixels icon; }`
   - `kAppsMessage` (`WM_APP + 4`), `kIconPx`
-  - `void RefreshApps(HWND notify, std::vector<std::wstring> withIcons, uint32_t accent)`
+  - `void RefreshApps(HWND notify, std::vector<std::wstring> withIcons)`
   - `std::shared_ptr<const std::vector<App>> Apps()`
   - `const App* FindApp(const std::vector<App>&, std::wstring_view id)`
 
@@ -1269,13 +1279,14 @@ struct App {
     std::wstring name;
     std::wstring exe;              // the program it runs (System.Link.TargetParsingPath); empty for packaged apps
     std::wstring packageFullName;  // packaged apps only
-    uint32_t tileColor = 0;        // 0xFFRRGGBB; 0 until its icon was loaded
+    uint32_t tileColor = 0;        // 0xFFRRGGBB; 0: none of its own (or its icon isn't loaded yet), so Start uses the accent
     Pixels icon;                   // kIconPx square; empty until loaded
 };
 
 // Lists the Apps folder on a worker thread, with icons and tile colours for the IDs in `withIcons`, then posts
 // kAppsMessage to `notify`. Icons already loaded are reused. If a refresh is running, this one is skipped.
-void RefreshApps(HWND notify, std::vector<std::wstring> withIcons, uint32_t accent);
+// ponytail: an app update's new icon shows after metro11 restarts; compare packageFullName if that matters.
+void RefreshApps(HWND notify, std::vector<std::wstring> withIcons);
 std::shared_ptr<const std::vector<App>> Apps();   // the latest list (empty before the first refresh); any thread
 const App* FindApp(const std::vector<App>& apps, std::wstring_view id);   // by ID, any case
 ```
@@ -1378,10 +1389,10 @@ std::optional<uint32_t> ManifestTileColor(const App& a) {   // packaged apps: th
 }
 }   // namespace
 
-void RefreshApps(HWND notify, std::vector<std::wstring> withIcons, uint32_t accent) {
+void RefreshApps(HWND notify, std::vector<std::wstring> withIcons) {
     if (g_busy.exchange(true)) return;   // ponytail: one refresh at a time; Start asks again at its next opening
     const auto previous = Apps();
-    std::thread([notify, withIcons = std::move(withIcons), accent, previous] {
+    std::thread([notify, withIcons = std::move(withIcons), previous] {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);   // the shell's items, off the UI thread
         const auto start = std::chrono::steady_clock::now();
         std::vector<App> apps = List();
@@ -1397,7 +1408,7 @@ void RefreshApps(HWND notify, std::vector<std::wstring> withIcons, uint32_t acce
             }
             a.icon = Icon(a.id);
             const auto icon = a.icon.Empty() ? std::nullopt : IconColor(a.icon.bgra.data(), a.icon.w, a.icon.h);
-            a.tileColor = TileColor(ManifestTileColor(a), icon, accent);
+            a.tileColor = ManifestTileColor(a).value_or(icon.value_or(0));
             ++loaded;
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -1451,6 +1462,7 @@ git commit -m "feat: the Apps folder, icons and tile colours on a worker thread"
   - `src/app/look.h`, `src/app/motion.h`
   - `src/app/actions.cpp`: the Start charm opens ours
   - `src/app/edges.cpp`: the mode's foreground hook tells Start too
+  - `src/app/pane.h`, `src/app/pane.cpp`: Start stays under a pane that waits under a Windows panel
   - `src/app/app.cpp`
   - `src/app/CMakeLists.txt`
 
@@ -1461,10 +1473,11 @@ git commit -m "feat: the Apps folder, icons and tile colours on a worker thread"
   - `RefreshApps`, `Apps`, `FindApp`, `kAppsMessage` (Task 5)
   - `CurrentSettings`, `ui::StartScale`, `Layer::Place(..., size)` (Task 1)
 - Produces:
-  - `void StartToggle(HMONITOR)`, `void OpenStart(HMONITOR)`, `void CloseStart(bool animate)`, `bool StartOpen()`
+  - `void StartToggle(HMONITOR)`, `void OpenStart(HMONITOR)`, `void CloseStart(bool animate)`
+  - `void RedrawStart()`, `void RelayoutStart()`, `bool PaneKept()` (pane)
   - `void StartForeground(HWND)`, `void OnAppsChanged()`, `void WarmStart(HWND app)`
   - `ui::Animate(const wuc::Visual&, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false)`
-  - `ui::Bitmap(ID2D1DeviceContext*, const Pixels&, D2D1_RECT_F box, float opacity = 1)`
+  - `ui::Bitmap(ID2D1DeviceContext*, const Pixels&, D2D1_RECT_F box)`
   - `ui::SetForegroundHome(HWND)`
 - Later tasks add to `start.cpp`: scrolling (Task 8), tapping and the keyboard (Task 9), the top right (Task 10), the wallpaper (Task 11), the corner tip (Task 12).
 
@@ -1479,7 +1492,7 @@ In `src/app/ui.h`, add `#include "pixels.h"`, and:
 // `delayMs` (holding `from` until then), on the main curve, or linear.
 void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false);
 // For DrawFn bodies: an image scaled into box (high-quality cubic).
-void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box, float opacity = 1);
+void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box);
 // While a full-screen window of ours is open (Start), RestoreForeground gives the foreground back to it rather than to
 // the app before it; null when it closes.
 void SetForegroundHome(HWND w);
@@ -1498,14 +1511,14 @@ void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to,
     v.StartAnimation(channel, a);
 }
 
-void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box, float opacity) {
+void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box) {
     if (image.Empty()) return;
     winrt::com_ptr<ID2D1Bitmap1> bitmap;
     const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
                                                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
     if (FAILED(dc->CreateBitmap({UINT32(image.w), UINT32(image.h)}, image.bgra.data(), UINT32(image.w) * 4, props, bitmap.put())))
         return;
-    dc->DrawBitmap(bitmap.get(), box, opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
+    dc->DrawBitmap(bitmap.get(), box, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
 }
 ```
 
@@ -1563,8 +1576,9 @@ inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs =
 // size. UI thread only.
 void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last app if open
 void OpenStart(HMONITOR monitor);
-void CloseStart(bool animate);        // animate false: at once (mode exit, display change, size change)
-bool StartOpen();
+void CloseStart(bool animate);        // animate false: at once (mode exit, size change)
+void RedrawStart();                   // in place, if open: what it shows has changed
+void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)
 void OnAppsChanged();                 // kAppsMessage: the app list or its icons arrived
 void WarmStart(HWND app);             // mode start: load the layout, ask for the app list
@@ -1587,8 +1601,10 @@ void WarmStart(HWND app);             // mode start: load the layout, ask for th
 #include "files.h"
 #include "look.h"
 #include "motion.h"
+#include "pane.h"
 #include "start_grid.h"
 #include "start_layout.h"
+#include "tile_color.h"
 #include "ui.h"
 
 namespace {
@@ -1597,7 +1613,6 @@ namespace wuci = winrt::Windows::UI::Composition::Interactions;
 
 struct TileView {
     std::wstring app;               // the Apps folder ID, or kDesktopTile
-    TileSize size;
     D2D1_RECT_F rect;               // what it covers with the tracker at 0, in Start DIPs from the monitor's top-left
     wuc::SpriteVisual visual{nullptr};
 };
@@ -1611,7 +1626,9 @@ wuc::ContainerVisual g_scroll{nullptr};               // the tiles; its Offset.X
 std::vector<wuc::ContainerVisual> g_groups;           // inside g_scroll; the opening slides each in
 std::vector<TileView> g_tiles;
 wuci::InteractionTracker g_tracker{nullptr};
-float g_position = 0;                                 // the tracker's latest position
+float g_position = 0;                                 // the tracker's latest position, kept within its ends
+ULONGLONG g_movedMs = 0;                              // when the tiles last moved
+std::shared_ptr<const std::vector<App>> g_drawn;      // the app list the tiles were drawn from
 HWND g_app = nullptr;
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
@@ -1626,8 +1643,11 @@ struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerO
     void InertiaStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInertiaStateEnteredArgs&) {}
     void InteractingStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInteractingStateEnteredArgs&) {}
     void RequestIgnored(const wuci::InteractionTracker&, const wuci::InteractionTrackerRequestIgnoredArgs&) {}
-    void ValuesChanged(const wuci::InteractionTracker&, const wuci::InteractionTrackerValuesChangedArgs& args) {
-        g_position = args.Position().x;
+    void ValuesChanged(const wuci::InteractionTracker& tracker, const wuci::InteractionTrackerValuesChangedArgs& args) {
+        // A flick carries the tracker past an end (74 DIP at 2000 DIP/s) and back; the tiles stop at the end instead.
+        const float x = std::clamp(args.Position().x, 0.0f, tracker.MaxPosition().x);
+        if (std::abs(x - g_position) > 0.2f) g_movedMs = GetTickCount64();   // it settles back at an end by 0.1 DIP
+        g_position = x;
     }
 };
 
@@ -1652,14 +1672,9 @@ void Create() {
     g_tracker = wuci::InteractionTracker::CreateWithOwner(c, winrt::make<TrackerOwner>());
     g_tracker.MinPosition({0, 0, 0});
     g_tracker.MaxPosition({0, 0, 0});
-    const auto follow = c.CreateExpressionAnimation(L"-tracker.Position.X");
-    follow.SetReferenceParameter(L"tracker", g_tracker);
-    g_scroll.StartAnimation(L"Offset.X", follow);
 }
 
-// `apps` keeps the list `app` points into alive for as long as the drawing needs it.
-wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, std::shared_ptr<const std::vector<App>> apps, float w, float h,
-                             uint32_t accent) {
+wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
     const uint32_t color = app && app->tileColor ? app->tileColor : accent;
     const std::wstring name = app ? app->name : L"Desktop";
     const bool named = tile.size != TileSize::Small;   // small tiles show no name (Windows 8.1)
@@ -1672,7 +1687,7 @@ wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, std::shared_ptr<c
         else ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
         if (named)
             ui::Text(dc, name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
-                     {look::kTilePad, h - look::kTileNameHeight, w - look::kTilePad, h - 4}, look::kText,
+                     {look::kTilePad, h - look::kTileNameHeight, w - look::kTilePad, h - 4}, TileTextColor(color),
                      DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
 }
@@ -1682,7 +1697,7 @@ void Build(HMONITOR m) {
     if (!g_layer) Create();
     const wuc::Compositor c = ui::Compositor();
     const Settings& s = CurrentSettings();
-    const auto apps = Apps();
+    const auto apps = g_drawn = Apps();
     g_monitor = m;
     g_mon = ui::MonitorOf(m, ui::StartScale());
     const float scale = g_mon.scale;
@@ -1736,17 +1751,23 @@ void Build(HMONITOR m) {
             const TileRect& r = g.tiles[ti];
             const Tile& tile = *shown[gi][ti];
             const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
-            const wuc::SpriteVisual sprite = TileSprite(tile, app, apps, r.w, r.h, s.startAccent);
+            const wuc::SpriteVisual sprite = TileSprite(tile, app, r.w, r.h, s.startAccent);
             sprite.Offset({r.x - g.x, r.y, 0});   // whole DIPs: the grid is in 80 DIP units
             group.Children().InsertAtTop(sprite);
             const float x = look::kStartLeft + r.x, y = top + r.y;
-            g_tiles.push_back({tile.app, tile.size, {x, y, x + r.w, y + r.h}, sprite});
+            g_tiles.push_back({tile.app, {x, y, x + r.w, y + r.h}, sprite});
         }
         g_scroll.Children().InsertAtTop(group);
         g_groups.push_back(group);
     }
     const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
     g_tracker.MaxPosition({std::max(0.0f, content - g_mon.w), 0, 0});
+    // The tiles follow the tracker, but not past its ends, and in whole pixels, so text is sharp wherever a scroll rests.
+    const auto follow = c.CreateExpressionAnimation(
+        L"-Round(Clamp(tracker.Position.X, tracker.MinPosition.X, tracker.MaxPosition.X) * scale) / scale");
+    follow.SetReferenceParameter(L"tracker", g_tracker);
+    follow.SetScalarParameter(L"scale", scale);
+    g_scroll.StartAnimation(L"Offset.X", follow);
 }
 
 void Enter() {   // the opening's motion
@@ -1789,7 +1810,7 @@ void WarmStart(HWND app) {
     g_layout = l.layout;
     g_firstRun = !l.existed || l.broken;   // a broken file was set aside: start again from the first-run pins
     g_layoutUnreadable = l.unreadable;
-    RefreshApps(app, PinnedIds(), CurrentSettings().startAccent);
+    RefreshApps(app, PinnedIds());
 }
 
 void OnAppsChanged() {
@@ -1801,13 +1822,31 @@ void OnAppsChanged() {
         g_firstRun = false;
         if (!g_layoutUnreadable) SaveLayout(LayoutPath(), g_layout);
         Log("start: first run, %zu tiles pinned", g_layout.groups[0].tiles.size());
-        RefreshApps(g_app, PinnedIds(), CurrentSettings().startAccent);   // their icons
+        RefreshApps(g_app, PinnedIds());   // their icons
         return;
     }
-    if (g_open) {   // redraw in place: new icons, or an app came or went
-        Build(g_monitor);
-        g_tracker.TryUpdatePosition({std::min(g_position, g_tracker.MaxPosition().x), 0, 0});
-    }
+    // Every opening asks for a fresh list, which arrives about a second later. Redraw only if a pinned tile changed, so
+    // the keyboard's tile and a press carry on.
+    const auto same = [&](const std::wstring& id) {
+        const App *was = FindApp(*g_drawn, id), *now = FindApp(*apps, id);
+        if (!was || !now) return was == now;
+        return was->name == now->name && was->tileColor == now->tileColor && was->icon.Empty() == now->icon.Empty();
+    };
+    const std::vector<std::wstring> ids = PinnedIds();
+    if (g_open && !std::all_of(ids.begin(), ids.end(), same)) RedrawStart();
+}
+
+void RedrawStart() {
+    if (!g_open) return;
+    Build(g_monitor);
+    g_tracker.TryUpdatePosition({std::min(g_position, g_tracker.MaxPosition().x), 0, 0});
+}
+
+void RelayoutStart() {
+    if (!g_open) return;
+    g_monitor = MonitorFromWindow(g_layer->Hwnd(), MONITOR_DEFAULTTONEAREST);
+    RedrawStart();
+    g_layer->Place(g_monitor, {0, 0, g_mon.w, g_mon.h}, ui::StartScale());
 }
 
 void OpenStart(HMONITOR m) {
@@ -1826,7 +1865,7 @@ void OpenStart(HMONITOR m) {
     ui::SetForegroundHome(g_layer->Hwnd());
     RaiseEdges();
     g_open = true;
-    RefreshApps(g_app, PinnedIds(), CurrentSettings().startAccent);   // fresh for the next opening
+    RefreshApps(g_app, PinnedIds());   // fresh for the next opening
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     Log("start: open in %.1f ms%s", ms, keyboard ? "" : "; Windows refused it the keyboard");
 }
@@ -1864,10 +1903,8 @@ void StartToggle(HMONITOR monitor) {
     }
 }
 
-bool StartOpen() { return g_open; }
-
-void StartForeground(HWND w) {   // Start that Windows refused the foreground gets no WM_ACTIVATE
-    if (g_open && !g_active && w && !ui::IsOurs(w)) CloseStart(true);
+void StartForeground(HWND w) {   // Start that Windows refused the foreground, or that a pane covers, gets no WM_ACTIVATE
+    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept()) CloseStart(true);
 }
 ```
 
@@ -1875,10 +1912,14 @@ void StartForeground(HWND w) {   // Start that Windows refused the foreground ge
 
 - `src/app/actions.cpp`: `#include "start.h"`. The `Action::Start` case becomes `StartToggle(monitor);   // ours (spec 9.4); the Win key stays Windows' until the mod (Plan 4d)`.
 - `src/app/edges.cpp`: `#include "start.h"`. The foreground hook's lambda becomes `{ RaiseEdges(); CharmsForeground(w); StartForeground(w); }`.
+- `src/app/pane.h`: `bool PaneKept();   // the pane waits for, or under, one of Windows' own panels: Start under it stays too`.
+- `src/app/pane.cpp`: `#include "start.h"`.
+  - After `PaneOpen`: `bool PaneKept() { return g_open && KeptForWindowsPanel(); }`.
+  - `OnForeground`'s last line becomes `CloseCharms(true); CloseStart(true);   // anything else: the user moved on (an app, the desktop, the taskbar)`. `StartForeground` leaves this case to the pane.
 - `src/app/app.cpp`: `#include "apps.h"` and `#include "start.h"`.
   - In `StartModeUi`, after `WarmCharms();`, add `WarmStart(g_hwnd);`.
   - In `StopModeUi`, after `CloseCharms(false);`, add `CloseStart(false);`.
-  - In `WM_DISPLAYCHANGE`, add `CloseStart(false);` before `RefreshEdges();`.
+  - In `WM_DISPLAYCHANGE`, add `RelayoutStart();` before `RefreshEdges();`.
   - In the Start-size branch (Task 1), add `CloseStart(false);   // the next opening draws at the new size` before `ChangeSettings`.
   - In `WndProc`, beside the `kKeysMessage` block: `if (msg == kAppsMessage) { OnAppsChanged(); return 0; }`.
 - `src/app/CMakeLists.txt`: `target_sources(metro11 PRIVATE start.cpp)`.
@@ -1890,7 +1931,7 @@ Run the build command. Expected: `100% tests passed` (14 tests), no `warning C`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/app/start.h src/app/start.cpp src/app/ui.h src/app/ui.cpp src/app/look.h src/app/motion.h src/app/actions.cpp src/app/edges.cpp src/app/app.cpp src/app/CMakeLists.txt
+git add src/app/start.h src/app/start.cpp src/app/ui.h src/app/ui.cpp src/app/look.h src/app/motion.h src/app/actions.cpp src/app/edges.cpp src/app/pane.h src/app/pane.cpp src/app/app.cpp src/app/CMakeLists.txt
 git commit -m "feat: the Start screen opens from the Start charm"
 ```
 
@@ -1909,7 +1950,10 @@ Expected:
   - Esc: tiles shrink and fade, the background goes last, and the app from before is back.
   - Tapping the Start charm again while Start is open goes back to the app.
   - Alt+Tab to another window, or the Win key (Windows' Start opens), closes ours.
-- **Charms over Start:** Win+C over Start shows the bar over it. Esc on the bar returns to Start.
+- **Charms over Start:**
+  - Win+C over Start shows the bar over it. Esc on the bar returns to Start.
+  - Win+I > Volume: Quick Settings opens, and Start stays under the pane. Alt+Tab to an app then closes both.
+- **Rotation:** rotate the screen with Start open: Start stays and fits the new shape.
 - **Sizes:** tray > Start size > 140%: Start reopens bigger. Back to 100%.
 
 Ask the user to quit from the tray. Record the result in the ledger.
@@ -1923,7 +1967,8 @@ Ask the user to quit from the tray. Record the result in the ledger.
 - Consumes: Start's layer covers its whole monitor while open (Task 6).
 
 The user's decision [U]:
-- While a full-screen window of the app is visible, the watchdog checks every second.
+- The watchdog looks for a full-screen window of the app every second. While there is one, it also checks the app every second.
+  - Looking only at the 5 s checks would miss a Start that opens and freezes between two of them: up to 7 s to clear it.
 - It kills the app after two unanswered one-second checks in a row, about 2–3 s after a freeze.
 - At other times nothing changes: a check every 5 s, a 5 s wait for each, two misses.
 
@@ -1968,22 +2013,22 @@ Replace `Supervise`'s loop with:
 ```cpp
     int starting = 0, unanswered = 0;
     bool fullScreen = false;
+    ULONGLONG last = GetTickCount64();   // when the last check ended
     for (;;) {
-        // While full screen, an unanswered check is followed at once by the next, so two misses take about 2-3 s.
-        const DWORD wait = fullScreen ? (unanswered ? 0 : kFullScreenCheckMs) : kCheckMs;
-        if (WaitForSingleObject(app.hProcess, wait) != WAIT_TIMEOUT) break;
+        // While full screen, a missed check is followed at once by the next, so two misses take 2-3 s.
+        if (WaitForSingleObject(app.hProcess, fullScreen && unanswered ? 0 : kFullScreenCheckMs) != WAIT_TIMEOUT) break;
+        fullScreen = CoversAMonitor(app.dwProcessId);
+        if (!fullScreen && GetTickCount64() - last < kCheckMs) continue;   // the old pace
         const HWND w = FindAppWindow(app.dwProcessId);
         DWORD_PTR ignored = 0;
         if (!w) {
             if (++starting >= kStartChecks) kill("the app hasn't made its window");
-            continue;
-        }
-        fullScreen = CoversAMonitor(app.dwProcessId);
-        if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, fullScreen ? kFullScreenReplyMs : kReplyMs, &ignored)) {
+        } else if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, fullScreen ? kFullScreenReplyMs : kReplyMs, &ignored)) {
             unanswered = 0;
         } else if (++unanswered >= kHungChecks) {
             kill(fullScreen ? "the app isn't responding with Start open" : "the app isn't responding");
         }
+        last = GetTickCount64();
     }
 ```
 
@@ -2004,9 +2049,10 @@ git commit -m "feat: the watchdog clears a frozen Start in about 3 s"
 
 Tell the user the mode turns on, then start `metro11.exe`.
 
-1. Ask the user to open Start from the Start charm. The controller then suspends the app process (the helper script `metro11-wd.ps1 -Action suspendapp`, as in Plan 3's C12).
+1. Ask the user to open Start from the Start charm. The controller then suspends the app process (Sysinternals `pssuspend` or Resource Monitor, as the checklist says for C12).
    - Expected log: `watchdog: the app isn't responding with Start open, killing it`, about 2–3 s after the suspend.
    - A new app starts with the mode on, and Start is gone from the screen.
+   - Do it twice: once with Start open for 10 s, once right after it opens.
 2. Repeat with Start closed. Expected: about 10–20 s, as before.
 
 Then tray > Quit. Record the timings in the ledger.
@@ -2022,7 +2068,7 @@ Then tray > Quit. Record the timings in the ledger.
 
 How it works:
 - **Touch and pen drag the tiles.** Our own pointer handling sets the tracker's position each move: the tiles follow the finger within a frame. At release, the finger's velocity over the last 100 ms goes to `TryUpdatePositionWithAdditionalVelocity`, and the tracker's inertia carries on.
-- **A finger going down stops the inertia.** A press that moved less than 8 DIP is a tap (Task 9); beyond that it is a pan and never a tap.
+- **A finger going down stops the inertia**, and that touch launches nothing. Otherwise a press that moved less than 8 DIP is a tap (Task 9); beyond that it is a pan and never a tap.
 - **The mouse wheel and touchpad.**
   - The wheel scrolls sideways: down and tilt-right go right.
   - Whole notches (multiples of 120) give 900 DIP/s each.
@@ -2174,9 +2220,16 @@ bool OnPointer(UINT msg, WPARAM wp) {
     const D2D1_POINT_2F p = info ? g_layer->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
     switch (msg) {
     case WM_POINTERDOWN:
-        if (!info || g_press.down) return true;
+        if (!info || !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right click is Plan 4b's
+        if (g_press.down) {   // a second finger; or the first one's release never came (the rule edges.cpp has)
+            POINTER_INFO old{};
+            if (id != g_press.id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return true;
+            Unpress();
+        }
+        CloseCharms(true);   // a tap outside the bar or pane closes it (spec 9.4); Start is ours, so they don't see it themselves
         g_press = {true, id, pi.pointerType, p, g_position, false, TileAt(p)};
         if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
+            if (GetTickCount64() - g_movedMs < 100) g_press.tile = -1;   // still coasting: this touch only stops the tiles [C]
             g_tracker.TryUpdatePosition({g_position, 0, 0});   // a finger going down stops the inertia [C]
             g_velocity.Reset();
             g_velocity.Add(p.x, pi.dwTime);
@@ -2189,6 +2242,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         g_velocity.Add(p.x, pi.dwTime);
         if (!g_press.panning && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop) {
             g_press.panning = true;
+            g_press.at = p;   // pan from here, so the tiles don't jump by the slop
             if (g_press.tile >= 0) ui::Press(g_tiles[size_t(g_press.tile)].visual, false);
             g_press.tile = -1;
         }
@@ -2255,10 +2309,13 @@ Pin enough tiles that Start is wider than the screen: edit `%LOCALAPPDATA%\metro
 
 1. **Touch drag:** the tiles follow the finger with no lag and no jump at the start.
 2. **Flick:** the tiles coast and slow down; they stop at the first and last group without bouncing past.
-3. **A finger on coasting tiles** stops them.
+3. **A tap on coasting tiles** stops them and logs no tile. A tap right after a flick against either end does log one.
 4. **A tap that jiggles a little** presses the tile; the log says `start: tile N`. A drag never logs a tile.
 5. **The mouse wheel:** a notch glides about a third of a screen; down goes right.
 6. **The touchpad** (two-finger swipe either way): smooth.
+7. **After a flick stops,** the tiles' names are as sharp as before it.
+8. **Win+C over Start, then a tap on Start** beside the bar: the bar closes. The same with Win+I and the pane.
+9. **A right click on a tile** does nothing.
 
 Record the results in the ledger.
 
@@ -2282,7 +2339,7 @@ Only an AUMID that names a listed app decides. Otherwise an Edge PWA's window, r
 
 Candidates are visible, unowned, not tool windows, not cloaked, and not ours.
 
-Launching runs `ShellExecuteExW("shell:AppsFolder\<id>")` on a worker thread with COM in an STA, because ShellExecute can block. It never uses `runas`, so apps start unelevated (anti-goal).
+Launching runs `ShellExecuteExW("shell:AppsFolder\<id>")` on a worker thread with COM in an STA, because ShellExecute can block. `SEE_MASK_NOASYNC` makes it finish the launch before that thread ends, as Microsoft's docs require for a thread without a message loop. It never uses `runas`, so apps start unelevated (anti-goal).
 
 - [ ] **Step 1: Write the launcher**
 
@@ -2391,7 +2448,7 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
 
 void LaunchOrSwitch(const App& app, const std::vector<App>& apps) {
     if (const HWND w = FindAppWindow(app, apps)) {
-        if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+        if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);   // async, so a hung app can't freeze Start
         SetForegroundWindow(w);   // we have the foreground: the tap was ours
         Log("launch: switched to %ls", app.name.c_str());
         return;
@@ -2401,7 +2458,7 @@ void LaunchOrSwitch(const App& app, const std::vector<App>& apps) {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   // ShellExecuteEx asks for COM, STA
         const std::wstring target = L"shell:AppsFolder\\" + id;
         SHELLEXECUTEINFOW sei{sizeof sei};
-        sei.fMask = SEE_MASK_FLAG_NO_UI;   // never "runas": apps start unelevated
+        sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // this thread ends right after; never "runas": apps start unelevated
         sei.lpFile = target.c_str();
         sei.nShow = SW_SHOWNORMAL;
         if (ShellExecuteExW(&sei)) Log("launch: started %ls", name.c_str());
@@ -2523,7 +2580,9 @@ Ask the user:
 1. **Tap Edge with no Edge open:** Edge starts in front, and Start's close plays. The log says `launch: started Microsoft Edge`.
 2. **Open Notepad, go back to Start, tap Notepad's tile** (pin it in `start.json` first, with the user's agreement): Notepad comes forward and no second Notepad opens (`switched to`). Do the same with Settings (a UWP frame) and File Explorer.
 3. **With an Edge PWA (e.g. Outlook) open, tap Edge:** a new Edge window or the Edge window comes forward, never the PWA.
-4. **Desktop tile:** the desktop shows, as with Win+D.
+   Minimize Notepad first in one of the tries: it comes back restored and in front.
+4. **Desktop tile:** the desktop shows, as with Win+D. Then open Start again from there and tap Desktop again: the desktop must stay.
+   Win+D is a toggle, so if the windows come back, send Win+M (`SendKeys({VK_LWIN, 'M'})`) instead and check both again.
 5. **Keyboard:** open Start from Win+C > Start charm, then press arrows. A white frame moves between tiles, scrolling into view. Enter launches; Esc goes back.
 6. **Admin apps:** a pinned app that asks for administrator shows UAC (that is Windows asking), and Start never starts anything elevated by itself.
 
@@ -2545,12 +2604,12 @@ Record the results in the ledger.
 - Produces:
   - `struct MenuItem { std::wstring name; std::function<void()> invoke; }`
   - `void OpenMenu(HMONITOR, float size, D2D1_RECT_F anchor, bool below, std::vector<MenuItem>, HWND owner, std::function<void()> outside)`
-  - `void CloseMenu(bool animate)`, `bool MenuOpen()`
+  - `void CloseMenu(bool animate)`
   - `std::vector<MenuItem> PowerMenu(HWND window)`, `void PowerLock()`, `void PowerSignOut()`
   - `struct Account { std::wstring name; Pixels picture; }`, `void LoadAccount(HWND notify)`, `std::shared_ptr<const Account> CurrentAccount()`, `kAccountMessage` (`WM_APP + 5`)
   - `Pixels DecodeImage(const void* data, size_t size, int w, int h)`, `Pixels LoadImageFile(const std::wstring& path, int w, int h)`: scaled to cover w×h and cropped to it
 
-Plan 3's ruling P3 kept the pane's Power menu inside `pane.cpp` until a second menu came. Start brings two: the account menu and Power. So the menu moves to `menu.cpp`, unchanged in look and behaviour:
+Plan 3's ruling P3 kept the pane's Power menu inside `pane.cpp` until a second menu came. Start brings two: the account menu and Power. So the menu moves to `menu.cpp`, unchanged in look and behaviour, except that a right click no longer chooses an item (parked from Plan 3):
 - A white panel with 40 DIP items that flies up 50 DIP and fades in.
 - It takes the keyboard: Up, Down, Enter, Esc.
 - A tap on another window of ours closes just the menu. A tap elsewhere closes it and runs the owner's `outside`: everything for the pane, Start for Start.
@@ -2581,7 +2640,6 @@ struct MenuItem {
 void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std::vector<MenuItem> items, HWND owner,
               std::function<void()> outside);
 void CloseMenu(bool animate);
-bool MenuOpen();
 ```
 
 `src/app/menu.cpp`: move the Power menu out of `pane.cpp` and generalize it. The state is `g_menu` → `g_layer`, `g_menuPanel` → `g_panel`, `g_menuHighlight` → `g_highlight`, `g_menuOpen`, `g_menuRect`, the focus, hover and pressed indexes, and `g_menuGeneration`. The functions are `MenuItemAt`, `SetMenuHighlight`, `MenuMessage`, `CloseMenu` and the body of `OpenPowerMenu`. Change them as follows:
@@ -2596,6 +2654,7 @@ bool MenuOpen();
     g_rect = {x, y, x + w, y + h};
 ```
 
+- `WM_POINTERDOWN` presses an item only for the first button: `g_pressed = IS_POINTER_FIRSTBUTTON_WPARAM(wp) ? at : -1;`.
 - Choosing an item closes the menu first, then runs it:
 
 ```cpp
@@ -2778,7 +2837,6 @@ std::shared_ptr<const Account> CurrentAccount();   // empty until loaded; any th
 ```cpp
 #include "account.h"
 #include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.System.h>
 #include <mutex>
@@ -2798,9 +2856,7 @@ void LoadAccount(HWND notify) {
         Account a;
         try {
             using namespace winrt::Windows::System;
-            const auto users = User::FindAllAsync().get();
-            if (users.Size() > 0) {
-                const User user = users.GetAt(0);
+            if (const User user = User::GetDefault()) {
                 a.name = winrt::unbox_value_or<winrt::hstring>(user.GetPropertyAsync(KnownUserProperties::DisplayName()).get(), L"");
                 if (const auto ref = user.GetPictureAsync(UserPictureSize::Size208x208).get()) {   // null: no picture
                     const auto stream = ref.OpenReadAsync().get();
@@ -2851,7 +2907,7 @@ inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRi
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
 ```
 
-In `src/app/start.cpp`, add `#include "account.h"`, `#include "actions.h"`, `#include "menu.h"` and `#include "power.h"`. In the anonymous namespace:
+In `src/app/start.cpp`, add `#include "account.h"`, `#include "menu.h"` and `#include "power.h"`. In the anonymous namespace, before `Build`:
 
 ```cpp
 struct Button {   // something at the top right: not scrolled, pressed like a tile
@@ -2891,7 +2947,9 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
         OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, [] { CloseStart(true); });
     }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kPower, 20, {0, 0, b, b}, look::kText); });
     const auto account = CurrentAccount();
-    const float nameLeft = pictureLeft - 12 - look::kUserNameWidth;
+    // as wide as the name, so its menu opens under the name and not far to its left
+    const float nameW = std::min(std::ceil(ui::TextWidth(account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT)), look::kUserNameWidth);
+    const float nameLeft = pictureLeft - 12 - nameW;
     const D2D1_RECT_F user{nameLeft, top, pictureLeft + b, top + b};
     AddButton(user, [m, user] {
         const HWND start = g_layer->Hwnd();
@@ -2935,16 +2993,16 @@ In `OnPointer`:
 
 In `CloseStart`, after `Unpress();`, add `CloseMenu(animate);`.
 
-Add `void OnAccountChanged() { if (g_open) Build(g_monitor); }` to `start.h`/`start.cpp`. In `WarmStart`, add `LoadAccount(app);`.
+In `WarmStart`, add `LoadAccount(app);`.
 
-In `src/app/app.cpp`, `#include "account.h"`, and beside the `kAppsMessage` block: `if (msg == kAccountMessage) { OnAccountChanged(); return 0; }`.
+In `src/app/app.cpp`, `#include "account.h"`, and beside the `kAppsMessage` block: `if (msg == kAccountMessage) { RedrawStart(); return 0; }`.
 
 - [ ] **Step 5: Build and commit**
 
 Run the build command. Expected: `100% tests passed` (15 tests), no `warning C`.
 
 ```bash
-git add src/app/menu.h src/app/menu.cpp src/app/account.h src/app/account.cpp src/app/images.h src/app/images.cpp src/app/pane.cpp src/app/power.h src/app/power.cpp src/app/start.h src/app/start.cpp src/app/look.h src/app/app.cpp src/app/CMakeLists.txt
+git add src/app/menu.h src/app/menu.cpp src/app/account.h src/app/account.cpp src/app/images.h src/app/images.cpp src/app/pane.cpp src/app/power.h src/app/power.cpp src/app/start.cpp src/app/look.h src/app/app.cpp src/app/CMakeLists.txt
 git commit -m "feat: popup menus for the pane and Start; Start's account, Power and Search"
 ```
 
@@ -2973,17 +3031,18 @@ Record the results in the ledger.
 
 **Interfaces:**
 - Consumes: `kStartSchemes` (Task 1), `ChangeSettings`, `CurrentSettings` (Task 1), `LoadImageFile` (Task 10).
-- Produces: `Page::Personalize`, `Action::Personalize`, `void OnStartLookChanged()`, `void ReloadStartWallpaper()`, `kStartImagesMessage` (`WM_APP + 6`).
+- Produces: `Page::Personalize`, `Action::Personalize`, `void ReloadStartWallpaper()`, `kStartImagesMessage` (`WM_APP + 6`).
 
 The Personalize page [U] sits in the Settings pane, below the title, with a back arrow like About's:
 - "Background colour": the 25 schemes' backgrounds, 7 to a row.
-- "Accent colour": the 25 accents, the same way.
+- "Accent colour": the schemes' accents, the same way. Two pairs of neighbours share one, so there are 23.
 - "Show my desktop background on Start": a toggle.
 
-A tap applies at once: it saves `settings.json`, redraws Start if it is open, and marks the new swatch with a white frame. The Settings page gets "Personalize" above "Exit Windows 8 mode", the spec's order.
+A tap applies at once: it saves `settings.json`, redraws Start if it is open, and marks the new swatch with a white frame. The pane stays where it is; it slides in only when it opens or changes page. The Settings page gets "Personalize" above "Exit Windows 8 mode", the spec's order.
 
 The wallpaper:
 - It is the file `SystemParametersInfo(SPI_GETDESKWALLPAPER)` names, decoded on a worker thread at the monitor's pixel size (cover and crop).
+- Start opening on a monitor of another size, or rotating, decodes it again; until that arrives Start shows the plain colour, never a stretched picture.
 - It reloads when Windows says the wallpaper changed (`WM_SETTINGCHANGE` with `SPI_SETDESKWALLPAPER`) and when the toggle turns on.
 - Start draws it under a 38% wash of the background colour [C].
 
@@ -2999,7 +3058,7 @@ The wallpaper:
 
 `src/app/pane.h`: `enum class Page { Settings, About, Personalize };`.
 
-In `src/app/pane.cpp` (`#include "app.h"`, `#include "start.h"`, `#include "start_palette.h"`):
+In `src/app/pane.cpp` (`#include "app.h"`, `#include "start_palette.h"`):
 
 `BuildSettings`'s two links become three:
 
@@ -3025,13 +3084,15 @@ void BuildPersonalize() {
     const auto grid = [&](float y, const std::wstring& label, bool accent) {
         AddText(label, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kText, {pad, y, right, y + 24});
         y += 32;
-        for (int i = 0; i < 25; ++i) {
+        for (int i = 0, n = 0; i < 25; ++i) {
             const uint32_t c = accent ? kStartSchemes[i].accent : kStartSchemes[i].background;
+            if (accent && i > 0 && c == kStartSchemes[i - 1].accent) continue;   // neighbours that share an accent: one swatch
             const bool chosen = c == (accent ? s.startAccent : s.startBackground);
-            const float x = pad + float(i % 7) * (cell + gap), cy = y + float(i / 7) * (cell + gap);
+            const float x = pad + float(n % 7) * (cell + gap), cy = y + float(n / 7) * (cell + gap);
+            ++n;
             AddItem({x, cy, x + cell, cy + cell}, [m, c, accent] {
                 ChangeSettings([c, accent](Settings& t) { (accent ? t.startAccent : t.startBackground) = c; });
-                OnStartLookChanged();
+                RedrawStart();
                 OpenPane(m, Page::Personalize);   // redraw the page: the frame moves
             }, [c, chosen, cell](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, cell, cell}, c);
@@ -3051,7 +3112,7 @@ void BuildPersonalize() {
     AddItem({pad - 8, y + 24, pad - 8 + w, y + 24 + 2 * look::kPaneItemHeight}, [m, on] {
         ChangeSettings([on](Settings& t) { t.startWallpaper = !on; });
         if (!on) ReloadStartWallpaper();
-        OnStartLookChanged();
+        RedrawStart();
         OpenPane(m, Page::Personalize);
     }, [on, w](ID2D1DeviceContext* dc) {   // the label, and an 8.1-style switch under it
         ui::Text(dc, L"Show my desktop background on Start", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL,
@@ -3064,7 +3125,9 @@ void BuildPersonalize() {
 }
 ```
 
-In `OpenPane`: `if (page == Page::Settings) BuildSettings(); else if (page == Page::About) BuildAbout(); else BuildPersonalize();`.
+In `OpenPane`:
+- `if (page == Page::Settings) BuildSettings(); else if (page == Page::About) BuildAbout(); else BuildPersonalize();`.
+- A page that redraws itself doesn't slide in again. At the top, add `const bool redraw = g_open && page == g_page;   // a swatch or the switch was tapped`. Put `if (!redraw)` before the `ui::JumpX(...)` line and before the `ui::Move(...)` line.
 
 In `PaneMessage`'s Esc/Back handling, change `g_page == Page::About` to `g_page != Page::Settings`, so Esc or Backspace on Personalize goes back to Settings too.
 
@@ -3078,15 +3141,16 @@ Add to `look`: `inline constexpr uint32_t kWallpaperWash = 0x61;   // the backgr
 
 ```cpp
 inline constexpr UINT kStartImagesMessage = WM_APP + 6;   // the wallpaper arrived
-void OnStartLookChanged();       // Personalize changed something, or the wallpaper arrived: redraw if open
 void ReloadStartWallpaper();     // the toggle came on, or Windows' wallpaper changed
 ```
 
-In `src/app/start.cpp` (`#include <mutex>`, `#include <thread>`, `#include "images.h"`):
+In `src/app/start.cpp`'s anonymous namespace, before `Build` (`#include <atomic>`, `#include <mutex>`, `#include <thread>`, `#include "images.h"`):
 
 ```cpp
 std::mutex g_wallpaperLock;
 std::shared_ptr<const Pixels> g_wallpaper = std::make_shared<const Pixels>();   // decoded at a monitor's pixel size
+std::atomic<unsigned> g_wallpaperLoad{0};   // the newest load: an older one that finishes later is dropped
+int g_wallpaperW = 0, g_wallpaperH = 0;     // the size the newest load was asked for (UI thread)
 
 std::shared_ptr<const Pixels> Wallpaper() {
     const std::lock_guard lock(g_wallpaperLock);
@@ -3094,7 +3158,8 @@ std::shared_ptr<const Pixels> Wallpaper() {
 }
 
 void LoadWallpaper(int w, int h) {   // on a worker thread; posts kStartImagesMessage
-    std::thread([w, h, notify = g_app] {
+    g_wallpaperW = w, g_wallpaperH = h;
+    std::thread([w, h, load = ++g_wallpaperLoad, notify = g_app] {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);   // WIC
         wchar_t path[MAX_PATH] = L"";
         Pixels p;
@@ -3102,7 +3167,7 @@ void LoadWallpaper(int w, int h) {   // on a worker thread; posts kStartImagesMe
         if (p.Empty()) Log("start: no wallpaper to show (%ls)", path);
         {
             const std::lock_guard lock(g_wallpaperLock);
-            g_wallpaper = std::make_shared<const Pixels>(std::move(p));
+            if (load == g_wallpaperLoad) g_wallpaper = std::make_shared<const Pixels>(std::move(p));
         }
         PostMessageW(notify, kStartImagesMessage, 0, 0);
         CoUninitialize();
@@ -3113,8 +3178,10 @@ void LoadWallpaper(int w, int h) {   // on a worker thread; posts kStartImagesMe
 In `Build`, the background becomes:
 
 ```cpp
+    const int pxW = g_mon.px.right - g_mon.px.left, pxH = g_mon.px.bottom - g_mon.px.top;
+    if (s.startWallpaper && (g_wallpaperW != pxW || g_wallpaperH != pxH)) LoadWallpaper(pxW, pxH);   // redraws when it arrives
     const auto wallpaper = Wallpaper();
-    if (s.startWallpaper && !wallpaper->Empty()) {
+    if (s.startWallpaper && wallpaper->w == pxW && wallpaper->h == pxH) {
         const uint32_t wash = look::kWallpaperWash << 24 | (s.startBackground & 0xFFFFFF);
         g_background = ui::Sprite(g_mon.w, g_mon.h, scale, [wallpaper, wash, w = g_mon.w, h = g_mon.h](ID2D1DeviceContext* dc) {
             ui::Bitmap(dc, *wallpaper, {0, 0, w, h});
@@ -3128,12 +3195,6 @@ In `Build`, the background becomes:
 Then add:
 
 ```cpp
-void OnStartLookChanged() {
-    if (!g_open) return;
-    Build(g_monitor);
-    g_tracker.TryUpdatePosition({std::min(g_position, g_tracker.MaxPosition().x), 0, 0});
-}
-
 void ReloadStartWallpaper() {   // at the size of the monitor Start last opened on (the primary before that)
     if (!CurrentSettings().startWallpaper || !g_app) return;
     const ui::Monitor m = ui::MonitorOf(g_monitor ? g_monitor : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), 1);
@@ -3145,7 +3206,7 @@ In `WarmStart`, after `g_app = app;`, add `ReloadStartWallpaper();`.
 
 - [ ] **Step 3: Wire it in**
 
-In `src/app/app.cpp`, beside the `kAppsMessage` block: `if (msg == kStartImagesMessage) { OnStartLookChanged(); return 0; }`. In `WM_SETTINGCHANGE`, add `if (wp == SPI_SETDESKWALLPAPER) ReloadStartWallpaper();`.
+In `src/app/app.cpp`, beside the `kAppsMessage` block: `if (msg == kStartImagesMessage) { RedrawStart(); return 0; }`. In `WM_SETTINGCHANGE`, add `if (wp == SPI_SETDESKWALLPAPER) ReloadStartWallpaper();`.
 
 - [ ] **Step 4: Build and commit**
 
@@ -3159,9 +3220,9 @@ git commit -m "feat: Personalize: Start's colours and the desktop wallpaper"
 - [ ] **Step 5: Device check (controller, with the user)**
 
 Ask the user:
-1. **Win+I:** "Personalize" sits above "Exit Windows 8 mode". Tap it: two grids of 25 swatches and the wallpaper switch. Dark purple and its purple accent are framed.
-2. **Open Start (Start charm), then Win+I > Personalize, tap a teal background:** Start behind the pane turns teal at once. Pick an accent: the Desktop tile takes it. Back arrow and Esc return to Settings.
-3. **Wallpaper on:** Start shows the desktop wallpaper under a tint, sharp at full resolution. Change the wallpaper in Windows' Settings: Start follows at its next opening.
+1. **Win+I:** "Personalize" sits above "Exit Windows 8 mode". Tap it: 25 background swatches, 23 accents and the wallpaper switch. Dark purple and its purple accent are framed.
+2. **Open Start (Start charm), then Win+I > Personalize, tap a teal background:** Start behind the pane turns teal at once. Pick an accent: the Desktop tile takes it, and so does any tile with no colour of its own (Terminal). The pane doesn't slide in again. Back arrow and Esc return to Settings.
+3. **Wallpaper on:** Start shows the desktop wallpaper under a tint, sharp at full resolution. Change the wallpaper in Windows' Settings: Start follows at its next opening. Rotate the screen with Start open: the picture fills the new shape undistorted.
 4. **Reopen Start, then quit and start metro11 again:** the choices stay (`settings.json` has `startBackground`, `startAccent` and `startWallpaper`).
 5. **Set the user's own colours back** (or keep the ones they like).
 
@@ -3185,7 +3246,7 @@ The rule (spec 9.3, "Bottom-left: Start"; the tip as in Windows 8.1):
 - The cursor reaching the corner's last pixel (on an outer edge) shows a 72 DIP tip there: the accent colour with our Start logo.
 - Leaving the tip hides it. Clicking it opens Start, or goes back to the last app while Start is open.
 - After a click, or when Start opens or closes some other way, the corner counts again only once the cursor has left it.
-- No tip mid-drag or for touch: Plan 3's filters at the top of `PollCorners` already return early.
+- No tip mid-drag, nor for letting go in the corner [U], nor for touch: Plan 3's filters at the top of `PollCorners` return early. The held-button filter must also reset this corner, as it does the right ones.
 - Until the tip shows, nothing covers the corner. The tip itself doesn't take the foreground.
 
 The tip's size is in Windows' DIPs, like the corner zones.
@@ -3346,6 +3407,7 @@ In `OpenStart` and `CloseStart`, add `ResetStartCorner();` at the top. `CloseSta
 `src/app/corners.h`: add `void ResetStartCorner();   // Start opened, closed or its tip was clicked: hide the tip and wait for the cursor to leave`.
 
 In `src/app/corners.cpp` (`#include "start.h"`, `#include "start_corner.h"`, `#include "look.h"`), add `StartCorner g_tip;` in the anonymous namespace. In `PollCorners`:
+- In the held-button branch, beside `g_corner.Reset();`, add `if (!g_tip.Showing()) g_tip.Reset();   // a press on the tip itself goes on`.
 - In the "another monitor" branch, add `if (g_tip.Showing()) HideStartTip(); g_tip.Reset();`.
 - After `const bool outer = ...;`, add:
 
@@ -3390,9 +3452,10 @@ git commit -m "feat: the bottom-left corner's Start tip"
 
 Ask the user:
 1. **Mouse or touchpad to the very bottom-left pixel:** a small accent square with our logo appears in the corner, above the taskbar that slides up. Click it: Start opens. Do it again over Start: back to the app.
+   If the taskbar slides up over the tip, have `PollCorners` raise the tip again while it shows.
 2. **Moving away** hides the tip. A cursor left resting in the corner after the click doesn't bring it back.
 3. **Clicks reach what's under the corner** until the tip shows: Windows' widgets or Start button, if the taskbar has them there.
-4. **No tip while dragging** a window or a file into the corner. Touch never shows it.
+4. **No tip while dragging** a window or a file into the corner, nor after letting go there. Touch never shows it.
 
 Record the results in the ledger.
 
@@ -3417,16 +3480,16 @@ In `src/app/app.cpp`'s `UpdateAutostart`, the command becomes:
     const std::wstring command = L"\"" + ExePath() + L"\" --signin";   // sign-in lands on Start (spec 9.9)
 ```
 
-Update its comment: `Later: keep an existing entry pointing at this exe up to date (the folder moved, or an older command).`
+Make room for the longer command: `wchar_t current[MAX_PATH + 16] = L"";`. Update its comment: `Later: keep an existing entry pointing at this exe up to date (the folder moved, or an older command).`
 
 In `src/app/watchdog.cpp`'s `RunWatchdog`, replace the `commandLine` line and the start of the loop with:
 
 ```cpp
-    const std::wstring app = L"\"" + ExePath() + L"\" --app";
+    const std::wstring base = L"\"" + ExePath() + L"\" --app";
     bool signin = wcsstr(GetCommandLineW(), L"--signin") != nullptr;   // from the Run key: only the first app lands on Start
     std::vector<uint64_t> crashes;
     for (;;) {
-        std::wstring commandLine = app + (signin ? L" --signin" : L"");
+        std::wstring commandLine = base + (signin ? L" --signin" : L"");
         signin = false;
 ```
 
@@ -3489,22 +3552,22 @@ Expected:
 
 - [ ] **Step 1: Add the Start rows**
 
-Append to `docs/checklists/robustness.md`, in the table format the file already uses (`| ID | Steps | Expected | Result |`), a section `## Start (plan 4a)` with these rows. Leave the Result cells empty.
+Append to `docs/checklists/robustness.md`, in the table format the file already uses (`| # | Do | Expect | Result |`), a section `## Start (plan 4a)` with these rows. Leave the Result cells empty.
 
-| ID | Steps | Expected |
+| # | Do | Expect |
 | --- | --- | --- |
 | S1 | Win+C > Start charm | Start covers the screen, taskbar included: header, account, Power, Search, tiles with their apps' icons, names and colours. The groups slide in. The log says `start: open in N ms`, N under 100. |
 | S2 | Close Start each way: Esc; Start charm again; the corner tip again; tapping a tile; Alt+Tab; the Win key (Windows' Start opens) | Each closes it with the shrink-and-fade, and an old close never hides a newer opening (open again quickly). Esc and the toggles go back to the app from before. |
 | S3 | Open Windows' Start (Win), then click our corner tip; then tap outside | Our Start shows (the log may say "Windows refused it the keyboard"); a tap outside closes both. |
-| S4 | Scroll: touch drag, flick, a finger on coasting tiles, mouse wheel, touchpad | Follows the finger; coasts and stops at the ends; a finger stops it; a notch glides; the touchpad is smooth. A drag never launches a tile. |
-| S5 | Tap tiles: Edge (closed, then open), Notepad (open), Settings (open), File Explorer (open), Edge with an Edge PWA open, Desktop | Launches when closed; switches to the open window without a second copy; never the PWA for Edge; Desktop shows the desktop. |
+| S4 | Scroll: touch drag, flick, a tap on coasting tiles, mouse wheel, touchpad | Follows the finger; coasts and stops at the ends, names sharp; a tap stops it and launches nothing; a notch glides; the touchpad is smooth. A drag never launches a tile. |
+| S5 | Tap tiles: Edge (closed, then open), Notepad (open), Settings (open), File Explorer (open), Edge with an Edge PWA open, Desktop, then Start and Desktop again; a right click on a tile | Launches when closed; switches to the open window without a second copy; never the PWA for Edge; Desktop shows the desktop both times; the right click does nothing. |
 | S6 | Keyboard on Start: arrows, Enter, Esc | A white frame moves to the nearest tile and scrolls into view; Enter launches; Esc goes back. |
 | S7 | Top right: Search; Power (Esc, then a tap outside); the account's Lock | Windows Search opens; the menu flies in below the button and closes; Lock locks, and nothing of ours is left after signing in. |
 | S8 | Win+I > Personalize: background, accent, wallpaper; reopen Start; restart metro11 | Start follows at once and after a restart; the wallpaper is sharp under a tint. |
 | S9 | Tray > Start size: 100%, 120%, 140% | Start reopens at each size; text stays sharp; the charms keep their own size. |
 | S10 | Bottom-left corner: the mouse to the pixel, click; again over Start; a drag into it; touch | The tip shows above the taskbar and opens Start, then goes back. No tip mid-drag or for touch, and nothing is blocked before it shows. |
 | S11 | Start open, then suspend the app process | The watchdog kills it about 2–3 s later ("with Start open"), and a new app starts with the mode on. With Start closed: about 10–20 s. |
-| S12 | Start open, then rotate the screen or change the scale | Start closes; the next opening fits the new size, with rows by the new height. |
+| S12 | Start open (wallpaper on), then rotate the screen both ways; change the scale in Settings, then open Start | Start stays open and fits the new shape, with rows by the new height and the picture undistorted; it opens right at the new scale. |
 | S13 | Start open, then sleep the PC with the power button, wake and sign in | Nothing of ours is left on screen; Start opens normally after. |
 | S14 | Start open, then the Settings charm > Exit Windows 8 mode | Start closes with the mode. |
 | S15 | Start open, then restart Explorer | Start keeps working or closes cleanly; the next opening works. |
@@ -3513,11 +3576,13 @@ Append to `docs/checklists/robustness.md`, in the table format the file already 
 | S18 | Start `metro11.exe --signin` by hand | Start opens once the desktop is ready; a crash-restart doesn't open it again. |
 | S19 | Over an elevated window: tap its app's tile | It comes forward, or Windows refuses; nothing hangs and nothing starts elevated. |
 | S20 | x64 build under emulation: S1, S4, S5 | The same. |
+| S22 | Over Start: Win+C, then tap Start beside the bar; Win+I, then tap Start beside the pane | The bar or pane closes; Start stays, and gets the tap. |
+| S23 | Over Start: Win+I > Volume, then Esc; again, then Alt+Tab to an app | Start stays under the pane and Quick Settings; the Alt+Tab closes everything of ours. |
 | S21 | Account menu > Sign out (last, only with the user's consent: it ends the session) | Windows signs out; the next sign-in finds the mode's settings in place. |
 
 - [ ] **Step 2: Run the session (controller, with the user)**
 
-On the final build, tell the user the mode turns on. Run S1–S20, then S21 last and only with the user's consent. Plan 3's C18 (Power > Restart) can run in the same final step if the user agrees.
+On the final build, tell the user the mode turns on. Run every row but S21, then S21 last and only with the user's consent. Plan 3's C18 (Power > Restart) can run in the same final step if the user agrees.
 
 Fill the Result cells as in Plan 3: `pass <date> (<commit>)`, or what happened. Then commit:
 
@@ -3552,8 +3617,14 @@ git commit -m "docs: record the plan 4a device session results"
 - "Typing on Start" is 4c's.
 - **Keyboard:** arrows, Enter, Esc: Task 9. Win arrives with 4d.
 - **Sign-in:** Task 13. **A frozen Start:** Task 7. **Start size:** Task 1.
+- **Rotation and display changes (spec 11, "Re-layout"):** Task 6; the wallpaper follows in Task 11.
 
 **Deliberately left out of 4a:**
 - The Start screen's own scroll bar.
 - A tile press's 3D tilt: Plan 6's motion pass.
 - Measured opening motion: Plan 6.
+- Keyboard access to the top right: Win+S, Win+I > Power and Win+L cover it.
+- Plan 3's parked charms fixes, which this plan doesn't touch; 4b takes them when it works on `charms.cpp`:
+  - The mouse hint blocks a touch swipe, and Win+C closes the hint instead of opening the bar.
+  - `CloseBar(false)` during a close animation waits for the animation.
+  - In the bar and the pane, a right click still invokes, and a cancelled pointer leaves an item pressed.
