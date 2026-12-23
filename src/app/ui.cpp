@@ -278,9 +278,15 @@ void RememberForeground() {
 }
 
 void RestoreForeground() {
-    if (!IsOurs(GetForegroundWindow())) return;
-    if (g_home && IsWindowVisible(g_home)) SetForegroundWindow(g_home);   // back to Start under the charms
-    else if (g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
+    const HWND was = GetForegroundWindow();
+    if (!IsOurs(was)) return;
+    if (g_home && IsWindowVisible(g_home)) {   // back to Start under the charms
+        SetForegroundWindow(g_home);
+        // That raised Start over the bar or pane that is closing: put it back below, so the slide-out still shows.
+        if (was != g_home) SetWindowPos(g_home, was, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    } else if (g_previous && IsWindow(g_previous)) {
+        SetForegroundWindow(g_previous);
+    }
 }
 
 void SetForegroundHome(HWND w) { g_home = w; }
