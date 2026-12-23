@@ -1,0 +1,61 @@
+#include "tile_color.h"
+#include <vector>
+#include "check.h"
+
+namespace {
+// A w x h icon of one colour (premultiplied BGRA), optionally with a second colour in the first `n` pixels.
+std::vector<uint8_t> Icon(int w, int h, uint32_t argb, int n = 0, uint32_t other = 0) {
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    for (int i = 0; i < w * h; ++i) {
+        const uint32_t c = i < n ? other : argb;
+        const uint32_t a = c >> 24;
+        px[size_t(i) * 4 + 0] = uint8_t((c & 0xFF) * a / 255);
+        px[size_t(i) * 4 + 1] = uint8_t((c >> 8 & 0xFF) * a / 255);
+        px[size_t(i) * 4 + 2] = uint8_t((c >> 16 & 0xFF) * a / 255);
+        px[size_t(i) * 4 + 3] = uint8_t(a);
+    }
+    return px;
+}
+}   // namespace
+
+int main() {
+    // the manifest's BackgroundColor for one app of a package (read as text)
+    const char* manifest =
+        "<Package><Applications>"
+        "<Application\r\n Id=\"Helper\"><uap:VisualElements BackgroundColor=\"#112233\"/></Application>"
+        "<Application Id='App' Executable='x.exe'>\n  <uap:VisualElements DisplayName='X' BackgroundColor='transparent'/>"
+        "</Application></Applications></Package>";
+    CHECK(ManifestBackground(manifest, L"App") == L"transparent");
+    CHECK(ManifestBackground(manifest, L"Helper") == L"#112233");
+    CHECK(!ManifestBackground(manifest, L"Other").has_value());
+    CHECK(!ManifestBackground("<Package/>", L"App").has_value());
+
+    // its value: "#RRGGBB" or a colour name; "transparent" and unknown names are no colour
+    CHECK(ManifestColor(L"#0182c3") == 0xFF0182C3u);
+    CHECK(ManifestColor(L"white") == 0xFFFFFFFFu);
+    CHECK(ManifestColor(L"Black") == 0xFF000000u);
+    CHECK(!ManifestColor(L"transparent").has_value());
+    CHECK(!ManifestColor(L"chartreuse").has_value());
+
+    // an icon's dominant colour
+    auto red = Icon(16, 16, 0xFFE81123);
+    CHECK(IconColor(red.data(), 16, 16) == 0xFFE81123u);
+    auto blueWithRed = Icon(16, 16, 0xFF0063B1, 40, 0xFFE81123);   // mostly blue
+    const auto blue = IconColor(blueWithRed.data(), 16, 16);
+    CHECK(blue.has_value() && (*blue & 0xFF) > 0x80 && (*blue >> 16 & 0xFF) < 0x40);
+    auto grey = Icon(16, 16, 0xFF808080);
+    CHECK(!IconColor(grey.data(), 16, 16).has_value());    // no clear colour
+    auto clear = Icon(16, 16, 0x00000000);
+    CHECK(!IconColor(clear.data(), 16, 16).has_value());   // nothing opaque
+    auto faint = Icon(16, 16, 0x60E81123);
+    CHECK(!IconColor(faint.data(), 16, 16).has_value());   // only half-transparent pixels
+    auto yellow = Icon(16, 16, 0xFFFFFF00);                 // too light for white text: darkened
+    const auto dark = IconColor(yellow.data(), 16, 16);
+    CHECK(dark.has_value() && (*dark >> 16 & 0xFF) < 0xC0 && (*dark >> 16 & 0xFF) == (*dark >> 8 & 0xFF));
+
+    // the name on a tile: white, or black where white wouldn't show
+    CHECK(TileTextColor(0xFF4617B4u) == 0xFFFFFFFFu);
+    CHECK(TileTextColor(0xFFFFC91Au) == 0xFFFFFFFFu);   // the lightest accent keeps Windows 8.1's white
+    CHECK(TileTextColor(*dark) == 0xFFFFFFFFu);
+    CHECK(TileTextColor(0xFFFFFFFFu) == 0xFF000000u);   // Clipchamp's manifest
+}
