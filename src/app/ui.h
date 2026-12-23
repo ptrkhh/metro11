@@ -59,6 +59,8 @@ void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box);   // 
 void Move(const wuc::Visual& v, const wchar_t* channel, float to, int ms);
 void Fade(const wuc::Visual& v, float to, int ms);
 void Press(const wuc::Visual& v, bool down);
+void ScaleTo(const wuc::Visual& v, float scale, int ms);   // Press's motion to any size, around the centre point it has
+wuc::CompositionEasingFunction MainCurve();
 void JumpX(const wuc::Visual& v, float x);         // at once, stopping any slide
 void JumpOpacity(const wuc::Visual& v, float o);   // at once, stopping any fade
 // One channel (L"Opacity", L"Offset.X", L"Scale.X" ...) from `from` to `to`, starting after `delayMs` (holding `from`

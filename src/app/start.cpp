@@ -186,7 +186,7 @@ void Lift(D2D1_POINT_2F p) {   // the pressed tile comes along with the pointer 
     const int tile = g_press.tile;
     g_press.tile = -1;
     g_press.held = true;   // also when the drag ends before the press does (Esc, a rebuild)
-    BeginDrag(tile, {g_press.at.x + g_press.startPosition, g_press.at.y}, p);
+    BeginDrag(tile, g_press.at, p);
     SetTimer(StartLayer()->Hwnd(), kDragTimer, kDragTickMs, nullptr);
 }
 

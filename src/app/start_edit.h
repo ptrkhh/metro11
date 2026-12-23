@@ -8,15 +8,16 @@
 bool LoadStartLayout();   // mode start. False: there is none, or it was broken and set aside, so the first run's pins are due
 void SaveStartLayout();   // as it is; only logs if start.json couldn't be read at the start. ChangeLayout calls it itself
 // Changes the layout, saves it, and redraws Start where it is scrolled, if it is open: the tiles slide from where they
-// are, also in the middle of a slide, to their new places. Nothing happens if `change` changes nothing. `change` runs
-// twice, so it does nothing but edit the layout it is given. The first change ever keeps start.json as start.json.bak;
-// when it can't, the change shows but isn't saved.
+// are, also in the middle of a slide, to their new places. Nothing happens if `change` changes nothing. The first change
+// ever keeps start.json as start.json.bak; when it can't, the change shows but isn't saved.
+// `change` can run a second time, on a copy, to tell which tile went where. Only the first run's layout counts; if the
+// second one's has another shape (the first moved a whole new layout in, say), the tiles appear without sliding.
 void ChangeLayout(const std::function<void(StartLayout&)>& change);
 // The menu at a shown tile, an index in TileViews(): its size, "Always open a new window", Unpin from Start.
 void OpenTileMenu(int tile, bool keyboard);
 
 // Dragging a shown tile, an index in TileViews(). start.cpp has the pointer; its positions are Start DIPs.
-// `grabbed` is the point of the tile that stays under it, with the tiles scrolled to the start.
+// `grabbed` is the point that stays under it, on the tile as it is on the screen now.
 void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer);
 bool Dragging();
 void DragTo(D2D1_POINT_2F pointer);

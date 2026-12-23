@@ -246,12 +246,17 @@ void Fade(const wuc::Visual& v, float to, int ms) {
 void Press(const wuc::Visual& v, bool down) {
     const auto size = v.Size();
     v.CenterPoint({size.x / 2, size.y / 2, 0.0f});
-    const float s = down ? motion::kPressScale : 1.0f;
+    ScaleTo(v, down ? motion::kPressScale : 1.0f, motion::kPressMs);
+}
+
+void ScaleTo(const wuc::Visual& v, float scale, int ms) {
     const auto a = g_compositor.CreateVector3KeyFrameAnimation();
-    a.InsertKeyFrame(1.0f, {s, s, 1.0f}, g_ease);
-    a.Duration(std::chrono::milliseconds(motion::kPressMs));
+    a.InsertKeyFrame(1.0f, {scale, scale, 1.0f}, g_ease);
+    a.Duration(std::chrono::milliseconds(ms));
     v.StartAnimation(L"Scale", a);
 }
+
+wuc::CompositionEasingFunction MainCurve() { return g_ease; }
 
 void JumpX(const wuc::Visual& v, float x) {
     v.StopAnimation(L"Offset.X");

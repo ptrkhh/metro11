@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +49,7 @@ struct Drag {                                // the lifted tile
     D2D1_POINT_2F grab{};                    // the point of it that stays under the pointer
     D2D1_POINT_2F pointer{};                 // Start DIPs
     std::vector<std::vector<int>> groups;    // the tiles as the drag began, by group: indexes in TileViews()
+    std::vector<std::vector<TileRef>> refs;  // ... and their places in the layout
     std::vector<TileSize> sizes;             // each one's, as in TileViews()
     Drop from, to;                           // its own place and the one it has now, numbered as `groups`
     Places places;                           // the others'; its own is the gap they leave
@@ -104,17 +106,15 @@ void SlideOthers(const Places& to) {   // from wherever they are; what stays, or
     g_drag.places = to;
 }
 
-Drop PlaceNow() {   // the lifted tile's, from the pointer and the tile's centre, both in the tile area
+Drop PlaceNow() {   // the lifted tile's, from the pointer and the tile's centre, both in the tile area; its own when nothing changes
     const TileView& tile = TileViews()[size_t(g_drag.tile)];
+    // ponytail: while Start scrolls at an edge, this position is a frame or two (30 DIP) behind the one on the screen
     const float x = g_drag.pointer.x + ScrollPosition() - look::kStartLeft;
     const float y = g_drag.pointer.y - GroupViews()[0].rect.top;
     const Drop to = FindDrop(SizesOf(g_drag.groups), g_drag.from.before, StartRows(StartMon().h), x,
                              x - g_drag.grab.x + (tile.rect.right - tile.rect.left) / 2,
                              y - g_drag.grab.y + (tile.rect.bottom - tile.rect.top) / 2);
-    // Alone in its group and beside it: that is where it was.
-    const size_t own = g_drag.from.before.group;
-    if (to.newGroup && g_drag.groups[own].size() == 1 && (to.before.group == own || to.before.group == own + 1)) return g_drag.from;
-    return to;
+    return DropInLayout(Layout(), g_drag.refs, g_drag.from.before, to) ? to : g_drag.from;
 }
 
 Drag TakeDrag() {   // the drag is over; the lifted tile is the caller's
@@ -123,23 +123,12 @@ Drag TakeDrag() {   // the drag is over; the lifted tile is the caller's
     return std::exchange(g_drag, Drag{});
 }
 
-wuc::CompositionEasingFunction MainCurve() {
-    return ui::Compositor().CreateCubicBezierEasingFunction({motion::kEaseX1, motion::kEaseY1}, {motion::kEaseX2, motion::kEaseY2});
-}
-
-void ScaleTo(const wuc::Visual& v, float scale, int ms) {   // from what it is now, as ui::Press does
-    const auto a = ui::Compositor().CreateVector3KeyFrameAnimation();
-    a.InsertKeyFrame(1, {scale, scale, 1}, MainCurve());
-    a.Duration(std::chrono::milliseconds(ms));
-    v.StartAnimation(L"Scale", a);
-}
-
 // One channel on the main curve, from `start` to `to`. The compositor works `start` out again in every frame, so it can
 // name visuals that are moving themselves: nothing jumps. (Reading an Offset here doesn't tell where a slide has got to.)
 wuc::ScalarKeyFrameAnimation SlideFrom(const std::wstring& start, float to, int ms) {
     const auto a = ui::Compositor().CreateScalarKeyFrameAnimation();
     a.InsertExpressionKeyFrame(0, start);
-    a.InsertKeyFrame(1, to, MainCurve());
+    a.InsertKeyFrame(1, to, ui::MainCurve());
     a.Duration(std::chrono::milliseconds(ms));
     return a;
 }
@@ -157,7 +146,7 @@ void Settle(const wuc::Visual& tile, D2D1_POINT_2F from, const wuc::ContainerVis
     x.SetReferenceParameter(L"group", group);
     tile.StartAnimation(L"Offset.X", x);
     ui::Animate(tile, L"Offset.Y", from.y - group.Offset().y, to.y, 0, motion::kSettleMs);
-    ScaleTo(tile, 1, motion::kSettleMs);
+    ui::ScaleTo(tile, 1, motion::kSettleMs);
 }
 
 // A group's or tile's number, below `count`, kept in its name or `live` while a copy of the layout changes; -1: it has
@@ -202,6 +191,10 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change) {
     const Drag drag = TakeDrag();   // before the rebuild, which would put its tile back
     const float scrolled = ScrollPosition();
     RedrawStart();
+    // The two runs can differ when `change` brings a whole layout. Then nothing tells what was where: it all just appears.
+    if (!std::equal(marked.groups.begin(), marked.groups.end(), Layout().groups.begin(), Layout().groups.end(),
+                    [](const TileGroup& a, const TileGroup& b) { return a.tiles.size() == b.tiles.size(); }))
+        return;
     const float shift = std::min(scrolled, ScrollEnd()) - scrolled;   // ScrollPosition() doesn't have RedrawStart's scroll yet
     const auto slide = [](const wuc::Visual& v, const std::wstring& channel, float to, const wuc::Visual& old, float shift) {
         const auto a = SlideFrom(L"old." + channel + L" + shift", to, motion::kTileSlideMs);
@@ -262,15 +255,18 @@ void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer) {
     const TileView& lifted = tiles[size_t(tile)];
     g_drag = {};
     g_drag.tile = tile;
-    g_drag.grab = {grabbed.x - lifted.rect.left, grabbed.y - lifted.rect.top};
+    g_drag.grab = {grabbed.x + ScrollPosition() - lifted.rect.left, grabbed.y - lifted.rect.top};
     for (const GroupView& g : GroupViews()) {
         std::vector<int> in;
+        std::vector<TileRef> refs;
         for (size_t i = 0; i < tiles.size(); ++i) {
             if (tiles[i].ref.group != g.group) continue;
             if (int(i) == tile) g_drag.from.before = {g_drag.groups.size(), in.size()};
             in.push_back(int(i));
+            refs.push_back(tiles[i].ref);
         }
         g_drag.groups.push_back(std::move(in));
+        g_drag.refs.push_back(std::move(refs));
     }
     for (const TileView& t : tiles) g_drag.sizes.push_back(Layout().groups[t.ref.group].tiles[t.ref.tile].size);
     g_drag.to = g_drag.from;
@@ -287,7 +283,7 @@ void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer) {
     v.Parent().Children().Remove(v);
     PageVisual().Children().InsertAtTop(v);
     v.CenterPoint({g_drag.grab.x, g_drag.grab.y, 0});   // it grows around the pointer
-    ScaleTo(v, motion::kLiftScale, motion::kPressMs);
+    ui::ScaleTo(v, motion::kLiftScale, motion::kPressMs);
     DragTo(pointer);
 }
 
@@ -319,21 +315,16 @@ void DragTick() { DragTo(g_drag.pointer); }
 
 void DropTile(D2D1_POINT_2F p) {
     DragTo(p);
-    const Drop to = PlaceNow();   // whatever showed last: the place is the one for where the pointer lifted
-    if (to == g_drag.from) {
+    // Whatever showed last: the place is the one for where the pointer lifted.
+    const std::optional<Drop> to = DropInLayout(Layout(), g_drag.refs, g_drag.from.before, PlaceNow());
+    if (!to) {
         EndDrag();
         return;
     }
-    // FindDrop counts what is shown. In the layout: just before the tile or group it names, or at the end.
     const TileRef from = TileViews()[size_t(g_drag.tile)].ref;
-    const size_t g = to.before.group;
-    TileRef before{g < GroupViews().size() ? GroupViews()[g].group : Layout().groups.size(), 0};
-    if (!to.newGroup)
-        before.tile = to.before.tile < g_drag.groups[g].size() ? TileViews()[size_t(g_drag.groups[g][to.before.tile])].ref.tile
-                                                               : Layout().groups[before.group].tiles.size();
     ChangeLayout([&](StartLayout& l) {
-        if (to.newGroup) MoveTileToNewGroup(l, from, before.group);
-        else MoveTile(l, from, before);
+        if (to->newGroup) MoveTileToNewGroup(l, from, to->before.group);
+        else MoveTile(l, from, to->before);
     });
 }
 

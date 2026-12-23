@@ -34,3 +34,14 @@ Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged,
     // `before` numbers places with the dragged tile still in the group.
     return {false, {near, best <= dragged.tile ? best : best + 1}};
 }
+
+std::optional<Drop> DropInLayout(const StartLayout& l, const std::vector<std::vector<TileRef>>& shown, TileRef dragged, const Drop& drop) {
+    const auto [g, t] = drop.before;
+    if (drop.newGroup) {
+        if (shown[dragged.group].size() == 1 && (g == dragged.group || g == dragged.group + 1)) return std::nullopt;
+        return Drop{true, {g < shown.size() ? shown[g][0].group : l.groups.size(), 0}};
+    }
+    if (drop.before == dragged) return std::nullopt;
+    const size_t group = shown[g][0].group;
+    return Drop{false, {group, t < shown[g].size() ? shown[g][t].tile : l.groups[group].tiles.size()}};
+}

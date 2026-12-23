@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <vector>
 #include "start_layout.h"
 
@@ -14,3 +15,8 @@ struct Drop {
 // the tile in each place, from the group's left edge; of equally close places the earliest. Its own place wins a tie and
 // is {false, dragged}.
 Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged, int rows, float pointerX, float x, float y);
+// FindDrop's answer `drop`, which counts only what is shown, as the place in the layout for MoveTile or
+// MoveTileToNewGroup: just before the tile or group it names, or at the end of the group or the layout, so hidden tiles
+// keep their place among the others. `shown` has the shown tiles' places in `l`, grouped as FindDrop's `groups`.
+// nullopt: nothing changes. It is the tile's own place, or a new group beside its own, where it is alone.
+std::optional<Drop> DropInLayout(const StartLayout& l, const std::vector<std::vector<TileRef>>& shown, TileRef dragged, const Drop& drop);
