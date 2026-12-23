@@ -18,6 +18,7 @@
 #include "layout_files.h"
 #include "maximizer.h"
 #include "mode.h"
+#include "new_apps.h"
 #include "pane.h"
 #include "settings.h"
 #include "splash.h"
@@ -75,7 +76,7 @@ void StartModeUi() {
 
 void StopModeUi() {
     CloseCharms(false);
-    StopStart();
+    CloseStart(false);
     ResetStartCorner();   // CloseStart leaves a showing tip when Start is closed
     KillTimer(g_hwnd, kPollTimer);
     StopEdges();
@@ -261,6 +262,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kAppsMessage) {
+        if (wp) SeeAppList();   // before what shows the new ones
         OnAppsChanged();
         return 0;
     }
@@ -294,7 +296,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                        : ready        ? "opened Start"
                                                       : "gave up waiting for the desktop");
             } else if (Apps()->empty()) {
-                RefreshApps(g_hwnd, {});   // the first listing can come back empty right after sign-in; a no-op while one runs
+                RefreshStartApps();   // the first listing can come back empty right after sign-in; a no-op while one runs
             }
         }
         return 0;

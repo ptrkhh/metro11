@@ -36,7 +36,6 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 HWND g_app = nullptr;
 bool g_firstRun = false;
-bool g_iconsDue = false;     // an import's icons, asked for while an older refresh may have been running
 bool g_open = false, g_active = false;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 
@@ -506,30 +505,28 @@ void WarmStart(HWND app) {
     g_app = app;
     WarmStartBackground(app);
     g_firstRun = !LoadStartLayout();
-    RefreshApps(app, PinnedIds());
+    RefreshStartApps();
     LoadAccount(app);
 }
+
+void RefreshStartApps() { RefreshApps(g_app, PinnedIds()); }
 
 bool ImportStartLayout(StartLayout layout) {
     if (!ReplaceLayout(std::move(layout))) return false;
     g_firstRun = false;   // its pins would replace the imported ones
-    RefreshApps(g_app, PinnedIds());   // icons are only loaded for pinned apps
-    g_iconsDue = true;   // that did nothing if a refresh was running: once more after it
+    RefreshStartApps();   // its icons first; if a refresh is running, that one brings them with all the others
     Log("start: a layout imported");
     return true;
 }
 
 void OnAppsChanged() {
     const auto apps = Apps();
-    if (std::exchange(g_iconsDue, false)) RefreshApps(g_app, PinnedIds());
     if (g_firstRun && !apps->empty()) {
-        std::vector<AppName> names;
-        for (const App& a : *apps) names.push_back({a.id, a.name});
-        Layout() = FirstRunLayout(names);
+        Layout() = FirstRunPins(*apps);
         g_firstRun = false;
         SaveStartLayout();
         Log("start: first run, %zu tiles pinned", Layout().groups[0].tiles.size());
-        RefreshApps(g_app, PinnedIds());   // their icons
+        RedrawStart();   // if it is open; the running refresh brings the icons
         return;
     }
     // Every opening asks for a fresh list, which arrives about a second later. Redraw only if a pinned tile changed, so
@@ -581,7 +578,7 @@ void OpenStart(HMONITOR m) {
     RaiseEdges();
     g_open = true;
     CloseSplash(false);   // now that Start covers it: hidden with the foreground, it would let an app come forward
-    RefreshApps(g_app, PinnedIds());   // fresh for the next opening
+    RefreshStartApps();   // fresh for the next opening
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     Log("start: open in %.1f ms%s", ms, keyboard ? "" : "; Windows refused it the keyboard");
 }
@@ -606,11 +603,6 @@ void CloseStart(bool animate) {
             ui::Animate(StartBackground(), L"Opacity", 1, 0, motion::kStartExitBackgroundDelayMs, motion::kStartExitBackgroundMs, true);
         },
         hide);
-}
-
-void StopStart() {
-    CloseStart(false);
-    g_iconsDue = false;   // an import's: the next mode start asks for the icons itself
 }
 
 bool StartOpen() { return g_open; }

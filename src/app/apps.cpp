@@ -1,13 +1,17 @@
 #include "apps.h"
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <propkey.h>
 #include <propsys.h>
 #include <appmodel.h>
 #include <winrt/base.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include "files.h"
 #include "same_text.h"
@@ -93,45 +97,128 @@ std::optional<uint32_t> ManifestTileColor(const App& a) {   // packaged apps: th
     const auto value = ManifestBackground(*xml, std::wstring_view(a.id).substr(bang + 1));
     return value ? ManifestColor(*value) : std::nullopt;
 }
+
+void LoadIcon(App& a) {   // and its tile colour
+    std::optional<uint32_t> color;
+    if (Pixels icon = Icon(a.id); !icon.Empty()) {
+        color = IconColor(icon.bgra.data(), icon.w, icon.h);
+        a.icon = std::make_shared<const Pixels>(std::move(icon));
+    }
+    a.tileColor = ManifestTileColor(a).value_or(color.value_or(0));
+}
+
+std::wstring KnownFolder(const KNOWNFOLDERID& id) {
+    PWSTR s = nullptr;
+    const HRESULT hr = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &s);
+    std::wstring path = Take(s);   // to be freed also when it failed
+    return SUCCEEDED(hr) ? path : L"";
+}
+
+int64_t Created(const std::wstring& path) {   // Unix time; 0: no such file or folder
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return 0;
+    const int64_t ticks = int64_t(d.ftCreationTime.dwHighDateTime) << 32 | d.ftCreationTime.dwLowDateTime;
+    return std::max(int64_t(0), (ticks - 116444736000000000) / 10000000);   // 100 ns ticks since 1601
+}
+
+struct Shortcut {
+    std::wstring name;   // as Windows shows it, which can differ from the file's
+    int64_t created = 0;
+};
+std::vector<Shortcut> Shortcuts() {   // the user's and everyone's Start menu, with all folders in them
+    std::vector<Shortcut> all;
+    for (const KNOWNFOLDERID& id : {FOLDERID_StartMenu, FOLDERID_CommonStartMenu}) {
+        std::error_code ec;
+        std::filesystem::recursive_directory_iterator it(KnownFolder(id), std::filesystem::directory_options::skip_permission_denied, ec);
+        for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+            const std::filesystem::path& file = it->path();
+            const std::wstring type = file.extension();
+            if (!SameText(type, L".lnk") && !SameText(type, L".url")) continue;
+            SHFILEINFOW info{};
+            if (SHGetFileInfoW(file.c_str(), 0, &info, sizeof info, SHGFI_DISPLAYNAME))
+                all.push_back({info.szDisplayName, Created(file)});
+        }
+    }
+    return all;
+}
+
+// The install dates still missing: a packaged app's data folder was made then (Windows' own Package.InstalledDate is
+// also the last update's), another app's shortcut.
+void AddDates(std::vector<App>& apps) {
+    const std::wstring packages = KnownFolder(FOLDERID_LocalAppData) + L"\\Packages\\";
+    std::optional<std::vector<Shortcut>> shortcuts;   // only read if an app needs them
+    for (App& a : apps) {
+        if (a.installed) continue;
+        if (!a.packageFullName.empty()) {
+            a.installed = Created(packages + a.id.substr(0, a.id.find(L'!')));   // <family name>!<app>
+            continue;
+        }
+        if (!shortcuts) shortcuts = Shortcuts();
+        for (const Shortcut& s : *shortcuts)
+            if (SameText(s.name, a.name)) a.installed = std::max(a.installed, s.created);
+    }
+}
+
+void Publish(HWND notify, std::vector<App> apps, bool complete) {
+    auto list = std::make_shared<const std::vector<App>>(std::move(apps));
+    {
+        const std::lock_guard lock(g_lock);
+        g_apps.swap(list);
+    }
+    PostMessageW(notify, kAppsMessage, complete, 0);
+}
 }   // namespace
 
-void RefreshApps(HWND notify, std::vector<std::wstring> withIcons) {
+void RefreshApps(HWND notify, std::vector<std::wstring> pinned) {
     if (g_busy.exchange(true)) return;   // ponytail: one refresh at a time; Start asks again at its next opening
-    const auto previous = Apps();
-    std::thread([notify, withIcons = std::move(withIcons), previous] {
+    // Quitting doesn't wait for the thread: it ends with the process, wherever it is (RunApp's _exit).
+    std::thread([notify, pinned = std::move(pinned), previous = Apps()]() mutable {
         try {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);   // the shell's items, off the UI thread
             const auto start = std::chrono::steady_clock::now();
+            const auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
             std::vector<App> apps = List();
-            int loaded = 0;
-            for (App& a : apps) {
-                bool wanted = false;
-                for (const std::wstring& id : withIcons) wanted = wanted || SameText(id, a.id);
-                if (!wanted) continue;
-                if (const App* old = FindApp(*previous, a.id); old && old->icon) {   // already loaded
-                    a.icon = old->icon;
-                    a.tileColor = old->tileColor;
-                    continue;
+            if (apps.empty()) {   // the shell isn't ready or failed; an empty list would drop every pinned tile
+                Log("apps: nothing listed, in %.0f ms", ms());
+            } else {
+                for (App& a : apps)
+                    if (const App* old = FindApp(*previous, a.id)) {
+                        a.icon = old->icon;
+                        a.tileColor = old->tileColor;
+                        a.installed = old->installed;
+                    }
+                if (previous->empty()) Publish(notify, apps, false);   // Start needn't stay empty until the icons are there
+                if (pinned.empty()) {
+                    const StartLayout pins = FirstRunPins(apps);
+                    for (const Tile& t : pins.groups[0].tiles) pinned.push_back(t.app);
                 }
-                std::optional<uint32_t> color;
-                if (Pixels icon = Icon(a.id); !icon.Empty()) {
-                    color = IconColor(icon.bgra.data(), icon.w, icon.h);
-                    a.icon = std::make_shared<const Pixels>(std::move(icon));
+                int loaded = 0;
+                for (App& a : apps) {
+                    if (a.icon || std::none_of(pinned.begin(), pinned.end(), [&](const std::wstring& id) { return SameText(id, a.id); }))
+                        continue;
+                    LoadIcon(a);
+                    ++loaded;
                 }
-                a.tileColor = ManifestTileColor(a).value_or(color.value_or(0));
-                ++loaded;
+                Publish(notify, apps, false);
+                Log("apps: %zu apps, %d new icons, in %.0f ms", apps.size(), loaded, ms());
+
+                SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);   // nobody waits for the rest
+                AddDates(apps);
+                loaded = 0;
+                for (App& a : apps) {
+                    if (a.icon) continue;
+                    LoadIcon(a);
+                    ++loaded;
+                }
+                SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);   // before g_lock: the UI thread takes it too
+                const auto dated = std::count_if(apps.begin(), apps.end(), [](const App& a) { return a.installed != 0; });
+                Log("apps: complete, %d dates, %d more icons, after %.0f ms", int(dated), loaded, ms());
+                Publish(notify, std::move(apps), true);
             }
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-            Log("apps: %zu apps, %d new icons, in %.0f ms", apps.size(), loaded, ms);
-            if (!apps.empty()) {   // empty: the shell isn't ready or failed; an empty list would drop every pinned tile
-                const std::lock_guard lock(g_lock);
-                g_apps = std::make_shared<const std::vector<App>>(std::move(apps));
-            }
-        } catch (...) {   // out of memory, say (std::bad_alloc): the previous list stays
+        } catch (...) {   // out of memory, say (std::bad_alloc): the last list published stays
             Log("apps: can't list the apps");
         }
         g_busy = false;
-        PostMessageW(notify, kAppsMessage, 0, 0);
         winrt::uninit_apartment();
     }).detach();
 }
@@ -145,4 +232,10 @@ const App* FindApp(const std::vector<App>& apps, std::wstring_view id) {
     for (const App& a : apps)
         if (SameText(a.id, id)) return &a;
     return nullptr;
+}
+
+StartLayout FirstRunPins(const std::vector<App>& apps) {
+    std::vector<AppName> names;
+    for (const App& a : apps) names.push_back({a.id, a.name});
+    return FirstRunLayout(names);
 }

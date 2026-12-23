@@ -12,6 +12,7 @@
 #include "launch_wait.h"
 #include "look.h"
 #include "motion.h"
+#include "new_apps.h"
 #include "start.h"
 #include "window_picture.h"
 
@@ -269,6 +270,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_open = true;
     g_launch.startMs = GetTickCount64();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
+    NoteAppOpened(app.id);
     const Switched switched = window ? SwitchTo(window, app.name) : Switched::No;
     if (switched == Switched::No) {
         ShellOpen(L"shell:AppsFolder\\" + app.id, app.name, g_layer->Hwnd(), generation);
