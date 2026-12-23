@@ -77,6 +77,8 @@ void RestoreForeground();     // give it back, if one of ours still has it
 // While a full-screen window of ours is up (Start, or a starting app's splash), RestoreForeground gives the foreground
 // back to it rather than to the app before it; null when it closes.
 void SetForegroundHome(HWND w);
+// The foreground to `w`, a layer of ours under the one that has it, without raising it over that one and the edge strips.
+void ActivateInPlace(HWND w);
 HWND PreviousForeground();   // the window RememberForeground kept
 void SetPreviousForeground(HWND w);   // instead of that one: the app that has started since
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use

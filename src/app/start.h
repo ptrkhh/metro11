@@ -8,7 +8,7 @@ void OpenStart(HMONITOR monitor);
 // animate false: at once, with a starting app's splash (mode exit, size change, Explorer's restart, Lock and Power)
 void CloseStart(bool animate);
 bool StartOpen();
-void RedrawStart();                   // in place, if open: what it shows has changed
+void RedrawStart();                   // in place, if open: what it shows has changed. The keyboard stays on its tile
 void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)
 void OnAppsChanged();                 // kAppsMessage: the app list or its icons arrived

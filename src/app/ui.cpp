@@ -30,7 +30,7 @@ winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
 HWND g_home = nullptr;   // Start or a starting app's splash, while it is up
-bool g_returningHome = false;   // RestoreForeground is activating g_home (see Layer::Proc)
+HWND g_inPlace = nullptr;   // ActivateInPlace is activating it (see Layer::Proc)
 float g_uiScale = 1;   // the charms size (tray menu)
 float g_startScale = 1;   // the Start size (tray menu)
 
@@ -306,12 +306,16 @@ void RememberForeground() {
 void RestoreForeground() {
     if (!IsOurs(GetForegroundWindow())) return;
     if (g_home && IsWindowVisible(g_home)) {   // back to Start or the splash under the charms
-        g_returningHome = true;
-        SetForegroundWindow(g_home);
-        g_returningHome = false;
+        ActivateInPlace(g_home);
     } else if (g_previous && IsWindow(g_previous)) {
         SetForegroundWindow(g_previous);
     }
+}
+
+void ActivateInPlace(HWND w) {
+    g_inPlace = w;
+    SetForegroundWindow(w);
+    g_inPlace = nullptr;
 }
 
 void SetForegroundHome(HWND w) { g_home = w; }
@@ -347,9 +351,9 @@ LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
     auto* self = reinterpret_cast<Layer*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    // Going back to the home (Start, a splash) keeps its place in the Z order (activation raises a window, and sends this
-    // first): raised, it would cover the closing bar, clock box, pane or menu for a frame.
-    if (msg == WM_WINDOWPOSCHANGING && g_returningHome && hwnd == g_home)
+    // Going back to the home (Start, a splash) or a menu's owner keeps its place in the Z order (activation raises a window,
+    // and sends this first): raised, it would cover the closing bar, clock box, pane or menu for a frame.
+    if (msg == WM_WINDOWPOSCHANGING && hwnd == g_inPlace)
         reinterpret_cast<WINDOWPOS*>(lp)->flags |= SWP_NOZORDER;
     LRESULT result = 0;
     if (self && self->handler_ && self->handler_(msg, wp, lp, result)) return result;

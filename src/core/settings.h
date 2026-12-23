@@ -16,15 +16,14 @@ struct Settings {
     uint32_t startAccent = kStartSchemes[kDefaultScheme].accent;           // Personalize [U]
     bool startWallpaper = false;   // Start shows the desktop wallpaper behind the tiles [U]
     float startScale = 1.0f;       // Start drawn larger than Windows' scale (tray "Start size") [U]
-    bool tilesOpenNewWindow = false;   // a tile tap opens a new window instead of switching (tray) [U]
     bool operator==(const Settings&) const = default;
 };
 
 // settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1,
-//                 "startBackground":"#180052","startAccent":"#4617B4","startWallpaper":false,"startScale":1,
-//                 "tilesOpenNewWindow":false}
+//                 "startBackground":"#180052","startAccent":"#4617B4","startWallpaper":false,"startScale":1}
 std::string SettingsToJson(const Settings& s);
-// nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults.
+// nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults; other
+// keys are ignored, an old file's "tilesOpenNewWindow" too.
 std::optional<Settings> SettingsFromJson(const std::string& json);
 
 std::filesystem::path SettingsPath();   // DataDir()\settings.json

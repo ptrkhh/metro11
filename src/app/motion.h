@@ -24,6 +24,7 @@ inline constexpr int kStartTitleDelayMs = 20, kStartTitleFadeMs = 140, kStartBac
 inline constexpr float kStartExitScale = 0.64f;
 inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
 inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
+inline constexpr int kTileSlideMs = 200;   // a tile to its new place after a change of the layout [C]
 // Starting an app: its tile turns over while it grows to the whole screen, both on cubic-bezier(0.35, 0, 0.25, 1), so the
 // tile's front is seen turning: it is edge-on after 175 ms (on the main curve, after 38). The splash it becomes fades out
 // over the app's window [C].

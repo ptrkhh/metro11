@@ -28,10 +28,12 @@ inline constexpr float kPaneItemHeight = 40;
 inline constexpr float kQuickHeight = 72, kQuickGap = 6, kQuickIcon = 24, kQuickValue = 12;
 inline constexpr uint32_t kPaneColor = 0xFF1D1D1D, kQuickColor = 0xFF2E2E2E;
 
-// Popup menus (Power): white, as Windows 8.1's.
+// Popup menus (Power, account, a tile's): white, as Windows 8.1's.
 inline constexpr float kMenuWidth = 180, kMenuItemHeight = 40, kMenuPadX = 16, kMenuPadY = 8, kMenuText = 14.67f;
 inline constexpr uint32_t kMenuColor = 0xFFFFFFFF, kMenuTextColor = 0xFF000000;
 inline constexpr uint32_t kMenuHover = 0x1F000000, kMenuPressed = 0x40000000;   // laid over an item
+inline constexpr float kMenuTick = 16, kMenuTickColumn = 28;   // the tick's size; how far it moves the names to the right [C]
+inline constexpr uint32_t kMenuLine = 0x33000000;   // between groups of items [C]
 
 // Start screen (spec 9.5): Windows 8.1's grid (start_grid.h) on a page 120 DIP in from the left (Microsoft's layout
 // docs); the rest are starting values from the Windhawk 8.1 Start mod, for Plan 6 to measure.
@@ -60,4 +62,5 @@ inline constexpr wchar_t kBattery0 = 0xE850, kBatteryFull = 0xE83F;   // Battery
 inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706, kNotifications = 0xE91C;
 inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
+inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 }   // namespace glyph

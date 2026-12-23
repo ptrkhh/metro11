@@ -5,6 +5,7 @@
 #include "account.h"
 #include "actions.h"
 #include "app.h"
+#include "files.h"
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
@@ -50,6 +51,10 @@ struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerO
 
 void Create(const ui::Layer::Handler& handler) {
     g_layer = std::make_unique<ui::Layer>(0, handler);
+    const BOOL off = FALSE;   // Windows' own press-and-hold square: a hold is ours (the tile's menu)
+    for (const FEEDBACK_TYPE feedback : {FEEDBACK_TOUCH_PRESSANDHOLD, FEEDBACK_PEN_PRESSANDHOLD})
+        if (!SetWindowFeedbackSetting(g_layer->Hwnd(), feedback, 0, sizeof off, &off))
+            Log("start: Windows' press-and-hold feedback stays on (error %lu)", GetLastError());
     const wuc::Compositor c = ui::Compositor();
     g_page = c.CreateContainerVisual();
     g_layer->Root().Children().InsertAtTop(g_page);
@@ -233,6 +238,15 @@ int TileAt(D2D1_POINT_2F p) {
         const D2D1_RECT_F& r = g_tiles[i].rect;
         if (x >= r.left && x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
     }
+    return -1;
+}
+
+int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileView>& to) {
+    if (i < 0) return -1;
+    const auto same = [&app = from[size_t(i)].app](const TileView& t) { return t.app == app; };
+    auto before = std::count_if(from.begin(), from.begin() + i, same);   // how many of the app's come before it
+    for (size_t j = 0; j < to.size(); ++j)
+        if (same(to[j]) && before-- == 0) return int(j);
     return -1;
 }
 

@@ -7,7 +7,6 @@
 #include <vector>
 #include "account.h"
 #include "actions.h"
-#include "app.h"
 #include "apps.h"
 #include "charms.h"
 #include "corners.h"
@@ -21,6 +20,7 @@
 #include "pane.h"
 #include "splash.h"
 #include "start_background.h"
+#include "start_edit.h"
 #include "start_layout.h"
 #include "start_view.h"
 #include "ui.h"
@@ -29,32 +29,36 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
 HWND g_app = nullptr;
-bool g_firstRun = false, g_layoutUnreadable = false;
+bool g_firstRun = false;
 bool g_open = false, g_active = false;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 
-constexpr float kTapSlop = 8;               // a press that moved less is a tap; more is a pan [C]
+constexpr float kTapSlop = 8;               // a press that moved less is a tap or a hold; more is a pan [C]
+constexpr UINT_PTR kHoldTimer = 1;          // on Start's window, while a finger or pen may become a hold
+constexpr UINT kHoldMs = 500;               // down this long on a tile: its menu
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
 struct PressState {                         // the one pointer down on Start
     bool down = false;
     UINT32 id = 0;
-    POINTER_INPUT_TYPE type = PT_POINTER;
     D2D1_POINT_2F at{};                     // where it went down, Start DIPs
     float startPosition = 0;                // the tracker's position then
     bool panning = false;
     int tile = -1;                          // the pressed tile, or -1; -2 - i: the button i (Buttons())
+    bool right = false;                     // made with the right mouse button (or the pen's): for the tile's menu
+    bool held = false;                      // it opened its tile's menu: from here on it does nothing more
 } g_press;
 PanVelocity g_velocity;
 int g_focus = -1;                                // the keyboard's tile, or -1
-wuc::SpriteVisual g_frame{nullptr};              // its frame, inside TilesVisual()
+wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along
 
-void ShowFocus() {
-    if (g_frame) TilesVisual().Children().Remove(g_frame);
+void ShowFocus(bool scroll = true) {
+    if (g_frame) g_frame.Parent().Children().Remove(g_frame);
     g_frame = nullptr;
     if (g_focus < 0 || size_t(g_focus) >= TileViews().size()) return;
-    const D2D1_RECT_F r = TileViews()[size_t(g_focus)].rect;
+    const TileView& tile = TileViews()[size_t(g_focus)];
+    const D2D1_RECT_F r = tile.rect;
     const float w = r.right - r.left + 8, h = r.bottom - r.top + 8;
     g_frame = ui::Sprite(w, h, StartMon().scale, [w, h](ID2D1DeviceContext* dc) {   // 2 DIP, 2 DIP outside the tile
         ui::FillRect(dc, {0, 0, w, 2}, look::kText);
@@ -62,8 +66,9 @@ void ShowFocus() {
         ui::FillRect(dc, {0, 0, 2, h}, look::kText);
         ui::FillRect(dc, {w - 2, 0, w, h}, look::kText);
     });
-    g_frame.Offset({ui::Snap(r.left - 4, StartMon().scale), ui::Snap(r.top - 4, StartMon().scale), 0});
-    TilesVisual().Children().InsertAtTop(g_frame);
+    g_frame.Offset({ui::Snap(-4, StartMon().scale), ui::Snap(-4, StartMon().scale), 0});
+    tile.visual.Children().InsertAtTop(g_frame);
+    if (!scroll) return;
     // scroll it into view, keeping the page margin
     if (r.left - ScrollPosition() < look::kStartLeft) ScrollTo(r.left - look::kStartLeft);
     else if (r.right - ScrollPosition() > StartMon().w - look::kStartLeft)
@@ -111,6 +116,7 @@ std::vector<std::wstring> PinnedIds() {
 }
 
 void Unpress() {
+    KillTimer(StartLayer()->Hwnd(), kHoldTimer);
     if (g_press.tile >= 0 && size_t(g_press.tile) < TileViews().size()) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
     else if (g_press.tile <= -2) ui::Press(Buttons()[size_t(-2 - g_press.tile)].visual, false);
     g_press = {};
@@ -136,7 +142,8 @@ void InvokeTile(int i) {
     const HMONITOR m = StartMonitor();
     const auto apps = Apps();
     const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
-    if (app && (CurrentSettings().tilesOpenNewWindow || !SwitchTo(*app, *apps))) {   // it starts: its tile becomes its splash
+    const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
+    if (app && (newWindow || !SwitchTo(*app, *apps))) {   // it starts: its tile becomes its splash
         const auto hide = Leave(true);
         ExitTiles();
         tile.visual.IsVisible(false);   // the splash's card takes its place
@@ -150,56 +157,82 @@ void InvokeTile(int i) {
     else if (!app) Log("start: %ls isn't installed any more", tile.app.c_str());
 }
 
+void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
+    KillTimer(StartLayer()->Hwnd(), kHoldTimer);
+    POINTER_INFO pi{};
+    if (!g_press.down || g_press.held || g_press.panning || g_press.tile < 0) return;
+    if (CharmsShowing()) return;   // the bar or a pane came up over it meanwhile
+    if (!GetPointerInfo(g_press.id, &pi) || !(pi.pointerFlags & POINTER_FLAG_INCONTACT)) return;
+    const D2D1_POINT_2F p = StartLayer()->ToDip(pi.ptPixelLocation);
+    if (std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || TileAt(p) != g_press.tile) return;
+    ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
+    g_press.held = true;
+    OpenTileMenu(g_press.tile, false);
+}
+
 bool OnPointer(UINT msg, WPARAM wp) {
     const UINT32 id = GET_POINTERID_WPARAM(wp);
     POINTER_INFO pi{};
     const bool info = GetPointerInfo(id, &pi) != FALSE;
     const D2D1_POINT_2F p = info ? StartLayer()->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
+    const bool finger = pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN;
     switch (msg) {
-    case WM_POINTERDOWN:
+    case WM_POINTERDOWN: {
         CloseCharms(true);   // a press outside the bar, pane or menu closes it (spec 9.4); Start is ours, so they don't see it themselves
-        if (!info || !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right click is Plan 4b's
+        const bool right = !IS_POINTER_FIRSTBUTTON_WPARAM(wp);
+        if (!info || (right && !IS_POINTER_SECONDBUTTON_WPARAM(wp))) return true;   // the middle button does nothing
         if (g_press.down) {   // a second finger; or the first one's release never came (the rule edges.cpp has)
             POINTER_INFO old{};
             if (id != g_press.id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return true;
             Unpress();
         }
-        if (const int b = ButtonAt(p); b >= 0) {
-            g_press = {true, id, pi.pointerType, p, ScrollPosition(), false, -2 - b};
+        if (const int b = right ? -1 : ButtonAt(p); b >= 0) {
+            g_press = {true, id, p, ScrollPosition(), false, -2 - b};
             ui::Press(Buttons()[size_t(b)].visual, true);
             return true;
         }
-        g_press = {true, id, pi.pointerType, p, ScrollPosition(), false, TileAt(p)};
+        g_press = {true, id, p, ScrollPosition(), false, TileAt(p), right};
         if (g_focus >= 0) { g_focus = -1; ShowFocus(); }   // the pointer takes over from the keyboard
-        if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
+        if (finger) {
             if (GetTickCount64() - ScrolledAt() < 100) g_press.tile = -1;   // still coasting: this touch only stops the tiles [C]
             ScrollTo(ScrollPosition());   // a finger going down stops the inertia [C]
             g_velocity.Reset();
             g_velocity.Add(p.x, pi.dwTime);
         }
-        if (g_press.tile >= 0) ui::Press(TileViews()[size_t(g_press.tile)].visual, true);
+        if (g_press.tile < 0) return true;
+        ui::Press(TileViews()[size_t(g_press.tile)].visual, true);
+        if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, kHoldMs, nullptr);
         return true;
+    }
     case WM_POINTERUPDATE:
         if (!g_press.down || id != g_press.id || !info) return false;
-        if (g_press.type != PT_TOUCH && g_press.type != PT_PEN) return true;   // the mouse doesn't drag-scroll [C]
-        if (g_press.tile <= -2) return true;   // nor does a press on a button
+        if (!finger) {   // the mouse doesn't drag-scroll [C]
+            // its button let go while another is held: no release of its own will come
+            if (!(g_press.right ? IS_POINTER_SECONDBUTTON_WPARAM(wp) : IS_POINTER_FIRSTBUTTON_WPARAM(wp))) Unpress();
+            return true;
+        }
+        if (g_press.tile <= -2 || g_press.right || g_press.held) return true;   // nor does a press on a button, or for a menu
         g_velocity.Add(p.x, pi.dwTime);
         if (!g_press.panning && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop) {
             g_press.panning = true;
             g_press.at = p;   // pan from here, so the tiles don't jump by the slop
+            KillTimer(StartLayer()->Hwnd(), kHoldTimer);
             if (g_press.tile >= 0) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
             g_press.tile = -1;
         }
         if (g_press.panning) ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
         return true;
     case WM_POINTERUP: {
-        if (!g_press.down || id != g_press.id) return false;
+        if (!g_press.down || id != g_press.id) return true;   // handled too, or Windows could make a right click of it
         const PressState press = g_press;
         Unpress();
-        if (IS_POINTER_CANCELED_WPARAM(wp)) return true;   // no tap, no fling
+        if (IS_POINTER_CANCELED_WPARAM(wp) || press.held) return true;   // no tap, no fling; a hold's menu stays open
+        if (press.right) {
+            if (press.tile >= 0 && info && TileAt(p) == press.tile) OpenTileMenu(press.tile, false);
+            return true;
+        }
         // A finger or pen can lift past the slop with no update having reported it.
-        const bool moved = (press.type == PT_TOUCH || press.type == PT_PEN) &&
-                           std::hypot(p.x - press.at.x, p.y - press.at.y) >= kTapSlop;
+        const bool moved = finger && std::hypot(p.x - press.at.x, p.y - press.at.y) >= kTapSlop;
         if (press.panning) {
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
             ScrollBy(-g_velocity.Velocity());   // the fling
@@ -240,11 +273,19 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             MoveFocus(wp);
             return true;
         }
-        if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0) {
+        // Not a key still held from choosing in the tile's menu.
+        if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !(HIWORD(lp) & KF_REPEAT)) {
             InvokeTile(g_focus);
             return true;
         }
         return false;
+    case WM_CONTEXTMENU:   // the Menu key or Shift+F10 (-1); a right click is handled in OnPointer
+        if (lp == -1 && g_focus >= 0) OpenTileMenu(g_focus, true);
+        return true;
+    case WM_TIMER:
+        if (wp != kHoldTimer) return false;
+        OnHold();
+        return true;
     case WM_ACTIVATE:   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
         g_active = LOWORD(wp) != WA_INACTIVE;
         if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseStart(true);
@@ -275,10 +316,7 @@ void Build(HMONITOR m) {
 void WarmStart(HWND app) {
     g_app = app;
     WarmStartBackground(app);
-    const LoadedLayout l = LoadLayout(LayoutPath());
-    Layout() = l.layout;
-    g_firstRun = !l.existed || l.broken;   // a broken file was set aside: start again from the first-run pins
-    g_layoutUnreadable = l.unreadable;
+    g_firstRun = !LoadStartLayout();
     RefreshApps(app, PinnedIds());
     LoadAccount(app);
 }
@@ -290,13 +328,13 @@ void OnAppsChanged() {
         for (const App& a : *apps) names.push_back({a.id, a.name});
         Layout() = FirstRunLayout(names);
         g_firstRun = false;
-        if (!g_layoutUnreadable) SaveLayout(LayoutPath(), Layout());
+        SaveStartLayout();
         Log("start: first run, %zu tiles pinned", Layout().groups[0].tiles.size());
         RefreshApps(g_app, PinnedIds());   // their icons
         return;
     }
     // Every opening asks for a fresh list, which arrives about a second later. Redraw only if a pinned tile changed, so
-    // the keyboard's tile and a press carry on.
+    // a press carries on.
     const auto same = [&](const std::wstring& id) {
         const App *was = FindApp(*DrawnApps(), id), *now = FindApp(*apps, id);
         if (!was || !now) return was == now;
@@ -308,8 +346,12 @@ void OnAppsChanged() {
 
 void RedrawStart() {
     if (!g_open) return;
+    const std::vector<TileView> before = TileViews();
+    const int focus = g_focus;
     Build(StartMonitor());
     ScrollTo(std::min(ScrollPosition(), ScrollEnd()));
+    g_focus = SameTile(before, focus, TileViews());
+    ShowFocus(false);   // it stays scrolled where it was
 }
 
 void RelayoutStart() {

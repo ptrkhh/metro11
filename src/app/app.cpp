@@ -26,7 +26,7 @@
 
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
-constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdTilesNewWindow = 3, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
+constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
 constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
 constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
 constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms and Start sizes, %
@@ -182,8 +182,6 @@ void ShowMenu(HWND hwnd, POINT at) {
                     kCmdStartSize + pct, label.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(startSizes), L"Start size");
-    AppendMenuW(menu, MF_STRING | (g_settings.tilesOpenNewWindow ? MF_CHECKED : 0u), kCmdTilesNewWindow,
-                L"Tiles always open a new window");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
     SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
@@ -193,11 +191,6 @@ void ShowMenu(HWND hwnd, POINT at) {
     showing = false;
     if (cmd == kCmdToggleMode) SetMode(!g_modeApplied);   // after a failed start the mode is set but not running: Enter tries again
     else if (cmd == kCmdQuit) QuitNow();
-    else if (cmd == kCmdTilesNewWindow) {
-        const bool on = !g_settings.tilesOpenNewWindow;   // what the menu showed, flipped, even if the file says otherwise
-        ChangeSettings([on](Settings& s) { s.tilesOpenNewWindow = on; });
-        Log("app: tiles always open a new window %d", on);
-    }
     else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
         const float dip = float(cmd - kCmdWidth);
         ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });

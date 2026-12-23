@@ -39,6 +39,9 @@ ui::wuc::ContainerVisual PageVisual();    // everything Start shows
 ui::wuc::ContainerVisual TilesVisual();   // the tiles; it scrolls
 
 const std::vector<TileView>& TileViews();
+// Where the tile `from[i]` is in `to`, another build's TileViews(): the same app's, its second for its second. -1: gone,
+// or `i` is -1. Not by `ref`: a change of the layout renumbers.
+int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileView>& to);
 const std::vector<GroupView>& GroupViews();
 const std::vector<Button>& Buttons();
 int TileAt(D2D1_POINT_2F p);        // -1: none; counts the scrolling
