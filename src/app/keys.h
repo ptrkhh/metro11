@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <vector>
 
 inline constexpr UINT kKeysMessage = WM_APP + 2;   // posted to the app's window; wParam: a Shortcut
 enum class Shortcut : WPARAM { Charms = 1, Settings = 2 };
@@ -9,3 +10,11 @@ enum class Shortcut : WPARAM { Charms = 1, Settings = 2 };
 // delays anyone's typing. Keys meant for an elevated app never reach it: the spec's known limit.
 void StartKeys(HWND target);
 void StopKeys();
+
+// For typing on Start (typing.h): from HoldKeys on, every real press and release is kept back, in order, except Win and what
+// is pressed with it. Injected keys, so also those of the touch keyboard, pass. To end it without a later key overtaking
+// the held ones: take and send, until StopHoldingKeys says yes. By itself it ends after 2.5 s, and with StopKeys: then the
+// held presses are gone and the releases sent, so a hung app never leaves the keyboard dead or a key down.
+bool HoldKeys();                               // not while Win is down. False: there is no hook, so nothing is held
+bool TakeHeldKeys(std::vector<INPUT>& keys);   // those so far, for SendInput; the holding goes on. False: it had ended by itself
+bool StopHoldingKeys();                        // true: over. False: keys came since the last TakeHeldKeys

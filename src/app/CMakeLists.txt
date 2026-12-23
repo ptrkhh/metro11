@@ -1,7 +1,7 @@
 add_executable(metro11 WIN32 main.cpp app.cpp tray.cpp watchdog.cpp maximizer.cpp)
 target_link_libraries(metro11 PRIVATE metro11_core dwmapi)
 
-target_sources(metro11 PRIVATE keys.cpp)
+target_sources(metro11 PRIVATE keys.cpp typing.cpp)
 
 target_sources(metro11 PRIVATE ui.cpp status.cpp actions.cpp charms.cpp)
 target_link_libraries(metro11 PRIVATE d3d11 d2d1 dwrite CoreMessaging shcore)

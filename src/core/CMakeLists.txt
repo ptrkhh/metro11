@@ -36,6 +36,8 @@ metro11_test(edge_geometry_test)
 target_sources(metro11_core PRIVATE hot_corner.cpp)
 metro11_test(hot_corner_test)
 
+metro11_test(key_hold_test)   # all of it is in key_hold.h
+
 target_sources(metro11_core PRIVATE charms_layout.cpp)
 metro11_test(charms_layout_test)
 

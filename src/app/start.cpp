@@ -28,6 +28,7 @@
 #include "start_layout.h"
 #include "start_view.h"
 #include "start_zoom.h"
+#include "typing.h"
 #include "ui.h"
 
 namespace {
@@ -424,8 +425,13 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
 }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
+    if (TypingMessage(msg, wp)) return true;   // also once Start has closed, as Windows Search comes forward
     if (!StartLayer() || !g_open) return false;
     switch (msg) {
+    case WM_CHAR:   // not Space, which starts the framed tile, nor a repeat: maybe a key still held from before Start
+        if (wp > L' ' && wp != 0x7F && !(HIWORD(lp) & KF_REPEAT) && !Dragging() && !NameBoxOpen())
+            TypeToSearch(StartLayer()->Hwnd(), wchar_t(wp));
+        return true;
     case WM_KEYDOWN: {
         const bool repeat = (HIWORD(lp) & KF_REPEAT) != 0;   // maybe a key still held from the tile's menu: it does nothing more here
         if (Dragging()) {   // Esc ends just the drag; the other keys do nothing
