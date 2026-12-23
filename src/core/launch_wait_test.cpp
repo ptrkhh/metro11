@@ -50,27 +50,48 @@ int main() {
         CHECK(w.Look(450, {.window = true, .settled = true}) == Wait);
         CHECK(w.Look(500, settled) == Reveal);
     }
-    {   // never settled: 2 s since it was first seen
+    {   // it never fills the screen (a fixed-size window, an elevated one): 2 s since it was first seen
         LaunchWait w;
         CHECK(w.Look(1000, unsettled) == Wait);
         CHECK(w.Look(2999, unsettled) == Wait);
         CHECK(w.Look(3000, unsettled) == Reveal);
     }
-    {   // nor does settling now and then hold it longer
+    {   // the app's own small splash, then its real window: that one takes over with its 250 ms, also past the 2 s
         LaunchWait w;
         CHECK(w.Look(1000, unsettled) == Wait);
-        CHECK(w.Look(2000, settled) == Wait);
-        CHECK(w.Look(2100, unsettled) == Wait);
         CHECK(w.Look(2900, settled) == Wait);
-        CHECK(w.Look(3000, settled) == Reveal);
+        CHECK(w.Look(3000, settled) == Wait);
+        CHECK(w.Look(3149, settled) == Wait);
+        CHECK(w.Look(3150, settled) == Reveal);
     }
-    {   // the window went away (the app's own splash, say): both times start again with the next one
+    {   // settling now and then doesn't hold it: past the 2 s, the first unsettled look ends it
+        LaunchWait w;
+        CHECK(w.Look(1000, unsettled) == Wait);
+        CHECK(w.Look(2900, settled) == Wait);
+        CHECK(w.Look(3000, settled) == Wait);
+        CHECK(w.Look(3050, unsettled) == Reveal);
+    }
+    {   // the 2 s count from the app's first window, not again from a later one
+        LaunchWait w;
+        CHECK(w.Look(1000, unsettled) == Wait);
+        CHECK(w.Look(1500, nothing) == Wait);
+        CHECK(w.Look(2500, unsettled) == Wait);
+        CHECK(w.Look(2999, unsettled) == Wait);
+        CHECK(w.Look(3000, unsettled) == Reveal);
+    }
+    {   // between its windows there is nothing to show: the splash stays
+        LaunchWait w;
+        CHECK(w.Look(1000, unsettled) == Wait);
+        CHECK(w.Look(2000, nothing) == Wait);
+        CHECK(w.Look(3500, nothing) == Wait);
+        CHECK(w.Look(3550, settled) == Wait);
+        CHECK(w.Look(3800, settled) == Reveal);
+    }
+    {   // a settled window that went away starts its 250 ms again
         LaunchWait w;
         CHECK(w.Look(1000, settled) == Wait);
         CHECK(w.Look(1200, nothing) == Wait);
-        CHECK(w.Look(1300, settled) == Wait);
-        CHECK(w.Look(1500, unsettled) == Wait);
-        CHECK(w.Look(3299, unsettled) == Wait);
-        CHECK(w.Look(3300, unsettled) == Reveal);
+        CHECK(w.Look(1250, settled) == Wait);
+        CHECK(w.Look(1500, settled) == Reveal);
     }
 }

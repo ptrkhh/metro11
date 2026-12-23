@@ -8,16 +8,17 @@ struct LaunchLook {
     bool failed = false;    // Windows couldn't start the app
     bool other = false;     // another program's window has the foreground: a launcher, a prompt, or the user moved on
     bool window = false;    // the app's window is there
-    bool settled = false;   // and forced maximize has nothing left to do for it
+    bool settled = false;   // and it fills the screen as far as it ever will (maximizer.h's FillsScreen)
 };
 enum class LaunchAnswer { Wait, Reveal };
 
 class LaunchWait {
 public:
     // `nowMs`: the time since the launch. Reveal: once the flip has finished, after a failure, behind another program,
-    // when the window has been settled for 250 ms in a row, or 2 s after it was first seen. After 10 s in any case.
+    // when a window has been settled for 250 ms in a row, or for one that isn't, 2 s after the app's first window was
+    // seen (that one may be a small splash of the app's own). After 10 s in any case.
     LaunchAnswer Look(uint64_t nowMs, const LaunchLook& look);
 
 private:
-    std::optional<uint64_t> seen_, settled_;   // since when the window has been there, and settled
+    std::optional<uint64_t> seen_, settled_;   // when the app's first window was seen; since when one has been settled
 };

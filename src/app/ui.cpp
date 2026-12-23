@@ -265,10 +265,11 @@ void JumpOpacity(const wuc::Visual& v, float o) {
     v.Opacity(o);
 }
 
-void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear) {
+void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear,
+             const wuc::CompositionEasingFunction& curve) {
     const auto a = g_compositor.CreateScalarKeyFrameAnimation();
     a.InsertKeyFrame(0.0f, from);
-    a.InsertKeyFrame(1.0f, to, linear ? g_linear : g_ease);
+    a.InsertKeyFrame(1.0f, to, curve ? curve : linear ? g_linear : g_ease);
     a.Duration(std::chrono::milliseconds(ms));
     a.DelayTime(std::chrono::milliseconds(delayMs));
     a.DelayBehavior(wuc::AnimationDelayBehavior::SetInitialValueBeforeDelay);

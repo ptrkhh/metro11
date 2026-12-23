@@ -9,7 +9,6 @@
 #include "launch.h"
 #include "launch_wait.h"
 #include "look.h"
-#include "maximizer.h"
 #include "motion.h"
 
 namespace {
@@ -31,6 +30,7 @@ struct Launch {   // the one the splash is up for
     HWND window = nullptr;         // the app's, at the last look
     ULONGLONG startMs = 0;
     bool flipped = false, failed = false;
+    bool pressed = false;          // a pointer went down on the splash, after the flip
     LaunchWait wait;
 } g_launch;
 
@@ -40,8 +40,9 @@ void Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F 
           const Pixels& icon, uint32_t color) {
     const wuc::Compositor c = ui::Compositor();
     const float w = tile.right - tile.left, h = tile.bottom - tile.top;
-    const auto animate = [](const wuc::Visual& v, const wchar_t* channel, float from, float to) {
-        ui::Animate(v, channel, from, to, 0, motion::kFlipMs);
+    const auto curve = c.CreateCubicBezierEasingFunction({motion::kFlipX1, motion::kFlipY1}, {motion::kFlipX2, motion::kFlipY2});
+    const auto animate = [&](const wuc::Visual& v, const wchar_t* channel, float from, float to) {
+        ui::Animate(v, channel, from, to, 0, motion::kFlipMs, false, curve);
     };
 
     const wuc::ContainerVisual centre = c.CreateContainerVisual();   // the card's centre: what's inside is around (0, 0)
@@ -104,7 +105,7 @@ void Look() {
                           .failed = l.failed,
                           .other = sight.other && sight.other != l.front,
                           .window = sight.window != nullptr,
-                          .settled = sight.window && !WillMaximize(sight.window)};
+                          .settled = sight.settled};
     const ULONGLONG ms = GetTickCount64() - l.startMs;
     if (l.wait.Look(ms, look) == LaunchAnswer::Wait) return;
     Log("splash: %ls after %llu ms, window=%d settled=%d other=%d failed=%d", l.app->name.c_str(), ms, look.window,
@@ -124,15 +125,21 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // losing the fore
         g_launch.failed = true;
         Look();
         return true;
+    case WM_POINTERDOWN:
+        g_launch.pressed = g_launch.flipped;   // not on the flip: it could be the second tap of a double-tap on the tile
+        return true;
+    case WM_POINTERUP:   // a tap or click
+        if (!g_launch.pressed) return true;
+        break;
     case WM_KEYDOWN:
         if (wp != VK_ESCAPE) return false;
-        [[fallthrough]];
-    case WM_POINTERUP:   // a tap or click
-        Log("splash: dismissed");
-        CloseSplash(false);
-        return true;
+        break;
+    default:
+        return false;
     }
-    return false;
+    Log("splash: dismissed");
+    CloseSplash(false);
+    return true;
 }
 }   // namespace
 

@@ -3635,20 +3635,22 @@ The user, 2026-12-23 [U]: opening an app plays Windows 8's flip while the app lo
 - Modify: `src/app/launch.h`, `src/app/launch.cpp`, `src/app/start.h`, `src/app/start.cpp`, `src/app/maximizer.h`, `src/app/maximizer.cpp`, `src/app/app.cpp`, `src/app/look.h`, `src/app/motion.h`, both `CMakeLists.txt`
 
 **What the user sees [C for the values]:**
-- The tapped tile lifts off, turns over around its vertical axis (with a little perspective) and grows until it fills the monitor, 500 ms on the main curve. Its back is the splash: the tile's own colour with the app's icon in the middle, 128 DIP, upright and sharp at rest.
+- The tapped tile lifts off, turns over around its vertical axis (with a little perspective) and grows until it fills the monitor, 500 ms. The turn and the growth both use a gentler curve than the main one, cubic-bezier(0.35, 0, 0.25, 1), so the tile's front is seen turning: on the main curve the card was edge-on after 38 ms [C, after the first build]. Its back is the splash: the tile's own colour with the app's icon in the middle, 128 DIP, upright and sharp at rest.
 - Start's other tiles and its header fade at once, as at closing. Start's background stays until the card covers it, so the desktop never shows through. The tile's place in Start is empty while its card flies.
 - The splash stays until the app is ready, then fades out in 200 ms and shows the app, already maximized.
 
 **When it goes** (`LaunchWait`, pure, with tests). Every 50 ms the splash passes in the time since the launch and what it sees; the answer is Wait or Reveal:
 - Never before the flip has finished.
-- The app's window is there: a candidate window that belongs to the app and is new since the launch, or the foreground window if it belongs to the app. Reveal once it has been settled for 250 ms in a row. Settled: forced maximize has nothing left to do for it (`bool WillMaximize(HWND)` in `maximizer.h`: the same facts, rules and exclusions as `MaybeMaximize`). Not settled for 2 s since it was first seen (an elevated window, one the maximizer gave up on): reveal.
+- The app's window is there: a candidate window that belongs to the app and is new since the launch, or the foreground window if it belongs to the app. Reveal once it has been settled for 250 ms in a row.
+- Settled: it fills the screen as far as it ever will (`bool FillsScreen(HWND)` in `maximizer.h`, with `MaybeMaximize`'s facts and exclusions): maximized, snapped or covering the monitor, or its exe is in the maximize exclusions [C, after the first build].
+- Any other window (one still to be maximized, a fixed-size window, a small splash of the app's own, an elevated window) isn't settled: reveal 2 s after the app's first window was seen. The 2 s don't start again for a later window. A settled window that shows up meanwhile takes over with its 250 ms. Of several windows of the app, the one that fills the screen counts first [C, after the first build].
 - Another program's window takes the foreground after the launch (a launcher, an updater, a consent prompt, or the user moved on): reveal at once.
 - Nothing for 10 s: reveal.
 - The launch failed: reveal at once, back to the window from before. `ShellOpen` reports a failure with a message to the splash's window.
 
 **The splash window:**
 - A layer of its own, full screen on Start's monitor, at the Start size. It takes the foreground when it opens, before `ShellOpen`, so `AllowSetForegroundWindow` still works and Esc reaches it. Losing the foreground alone doesn't close it.
-- A tap, a click or Esc on it closes it at once. `CloseSplash(bool animate)` also runs at once when Start opens, when the mode ends, on a display change, before Lock, Sign out and the Power actions, and when Explorer restarts.
+- A tap, a click or Esc on it closes it at once. Taps and clicks count only once the flip has finished, so a double-tap on a tile doesn't dismiss the splash; Esc always works [C, after the first build]. `CloseSplash(bool animate)` also runs at once when Start opens, when the mode ends, on a display change, before Lock, Sign out and the Power actions, and when Explorer restarts.
 - It must never outlive its job: the 10 s limit runs on a timer of its own window, and the watchdog's full-screen check covers a freeze.
 - A second launch while one splash is up replaces it. A generation counter keeps an old timer, message or animation from touching a newer splash.
 
@@ -3656,7 +3658,7 @@ The user, 2026-12-23 [U]: opening an app plays Windows 8's flip while the app lo
 
 - [ ] **Step 1:** `launch_wait_test.cpp`: each rule above, its order, and the settled time restarting when a window becomes unsettled. The build fails on the missing header.
 - [ ] **Step 2:** `LaunchWait`; the tests pass.
-- [ ] **Step 3:** The splash, `WillMaximize`, and the wiring.
+- [ ] **Step 3:** The splash, `FillsScreen`, and the wiring.
 - [ ] **Step 4:** Build, all tests pass, no `warning C`. Commit: `feat: starting an app flips its tile into a splash until the window is ready`
 
 ---

@@ -10,6 +10,7 @@
 #include <thread>
 #include <utility>
 #include "files.h"
+#include "maximizer.h"
 #include "same_text.h"
 #include "ui.h"
 
@@ -111,25 +112,33 @@ std::vector<HWND> TopLevelWindows() {
 }
 
 LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before) {
-    HWND front = GetForegroundWindow();
-    // A window can have the foreground before it shows (a Store app's frame is cloaked until it is ready): not there yet.
-    if (front && (!OnScreen(front) || ui::IsOurs(front))) front = nullptr;
-    if (front && Belongs(front, app, apps)) return {front, nullptr};
     struct Search {
         const App& app;
         const std::vector<App>& apps;
         const std::vector<HWND>& before;
-        HWND found = nullptr;
+        LaunchSight sight;
+        bool Add(HWND w) {   // one of the app's. False: it fills the screen, so the others don't matter
+            sight.settled = FillsScreen(w);
+            if (sight.settled || !sight.window) sight.window = w;
+            return !sight.settled;
+        }
     } search{app, apps, before};
+    HWND front = GetForegroundWindow();
+    // A window can have the foreground before it shows (a Store app's frame is cloaked until it is ready): not there yet.
+    if (front && (!OnScreen(front) || ui::IsOurs(front))) front = nullptr;
+    if (front && Belongs(front, app, apps)) {
+        if (!search.Add(front)) return search.sight;
+    } else {
+        search.sight.other = front;
+    }
     EnumWindows(
         [](HWND w, LPARAM lp) -> BOOL {
             auto& s = *reinterpret_cast<Search*>(lp);
             if (std::binary_search(s.before.begin(), s.before.end(), w) || !Candidate(w) || !Belongs(w, s.app, s.apps)) return TRUE;
-            s.found = w;
-            return FALSE;
+            return s.Add(w);
         },
         reinterpret_cast<LPARAM>(&search));
-    return {search.found, front};
+    return search.sight;
 }
 
 void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launch) {

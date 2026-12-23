@@ -1,10 +1,11 @@
 #include "maximizer.h"
 #include <windows.h>
 #include <dwmapi.h>
+#include <algorithm>
 #include <filesystem>
-#include <optional>
 #include <unordered_map>
 #include "files.h"
+#include "same_text.h"
 #include "window_rules.h"
 
 namespace {
@@ -71,23 +72,17 @@ WindowFacts Facts(HWND w) {
     return f;
 }
 
-std::optional<WindowFacts> ToMaximize(HWND w) {   // its facts, if it should be maximized and isn't
-    WindowFacts f = Facts(w);
-    if (!NeedsMaximize(f, {})) return {};   // the cheap checks first: the exe name needs a process handle
-    f.exe = ExeName(w);
-    if (!NeedsMaximize(f, g_exclusions)) return {};
-    return f;
-}
-
 void MaybeMaximize(HWND w) {
-    const auto f = ToMaximize(w);
-    if (!f) return;
+    WindowFacts f = Facts(w);
+    if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
+    f.exe = ExeName(w);
+    if (!NeedsMaximize(f, g_exclusions)) return;
     // Our maximize lands asynchronously: events within 1 s of an attempt are its echo, not the app fighting back.
     const uint64_t now = GetTickCount64();
     if (const auto it = g_lastAttempt.find(w); it != g_lastAttempt.end() && now - it->second < 1000) return;
     if (!g_guard.Allow(uintptr_t(w), now)) return;
     g_lastAttempt[w] = now;
-    Log("maximize: %ls (%ls)", f->exe.c_str(), f->className.c_str());
+    Log("maximize: %ls (%ls)", f.exe.c_str(), f.className.c_str());
     ShowWindowAsync(w, SW_MAXIMIZE);   // async, so a hung app can't block us; maximizes on the window's monitor
 }
 
@@ -136,7 +131,12 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
     EnumWindows([](HWND w, LPARAM) -> BOOL { MaybeMaximize(w); return TRUE; }, 0);
 }
 
-bool WillMaximize(HWND w) { return ToMaximize(w).has_value(); }
+bool FillsScreen(HWND w) {
+    const WindowFacts f = Facts(w);
+    if (f.maximized || f.arranged || f.coversMonitor) return true;
+    return std::any_of(g_exclusions.begin(), g_exclusions.end(),
+                       [exe = ExeName(w)](const std::wstring& e) { return SameText(e, exe); });
+}
 
 void StopMaximizer() {
     for (const HWINEVENTHOOK h : g_hooks) UnhookWinEvent(h);

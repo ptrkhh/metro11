@@ -62,8 +62,9 @@ void Press(const wuc::Visual& v, bool down);
 void JumpX(const wuc::Visual& v, float x);         // at once, stopping any slide
 void JumpOpacity(const wuc::Visual& v, float o);   // at once, stopping any fade
 // One channel (L"Opacity", L"Offset.X", L"Scale.X" ...) from `from` to `to`, starting after `delayMs` (holding `from`
-// until then), on the main curve, or linear. `v` is a visual or a brush.
-void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false);
+// until then), on the main curve, or linear, or on `curve` if there is one. `v` is a visual or a brush.
+void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false,
+             const wuc::CompositionEasingFunction& curve = nullptr);
 // Runs `start`, then `done` on the UI thread once every animation `start` began has finished.
 void Then(const std::function<void()>& start, std::function<void()> done);
 

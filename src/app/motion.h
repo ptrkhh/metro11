@@ -24,8 +24,10 @@ inline constexpr int kStartTitleDelayMs = 20, kStartTitleFadeMs = 140, kStartBac
 inline constexpr float kStartExitScale = 0.64f;
 inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
 inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
-// Starting an app: its tile turns over while it grows to the whole screen, on the main curve; the splash it becomes
-// fades out over the app's window [C].
+// Starting an app: its tile turns over while it grows to the whole screen, both on cubic-bezier(0.35, 0, 0.25, 1), so the
+// tile's front is seen turning: it is edge-on after 175 ms (on the main curve, after 38). The splash it becomes fades out
+// over the app's window [C].
+inline constexpr float kFlipX1 = 0.35f, kFlipY1 = 0, kFlipX2 = 0.25f, kFlipY2 = 1;
 inline constexpr int kFlipMs = 500, kSplashFadeMs = 200;
 // The corner tip's logo: how long after it appears the shine starts, and how long that takes to cross it, linear [C].
 inline constexpr int kShineDelayMs = 500, kShineMs = 600;

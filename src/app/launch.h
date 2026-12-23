@@ -18,7 +18,8 @@ inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
 // What a starting app's splash looks at every 50 ms: only the foreground window, and windows that aren't in `before`.
 std::vector<HWND> TopLevelWindows();   // sorted; `before`, taken just before the launch
 struct LaunchSight {
-    HWND window = nullptr;   // the app's: the foreground window if it is the app's, else a new one
+    HWND window = nullptr;   // the app's: one that fills the screen if there is one, else the foreground one, else a new one
+    bool settled = false;    // it fills the screen (maximizer.h)
     HWND other = nullptr;    // another program's window that has the foreground
 };
 LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before);
