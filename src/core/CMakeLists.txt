@@ -44,3 +44,6 @@ metro11_test(start_palette_test)
 
 target_sources(metro11_core PRIVATE start_layout.cpp)
 metro11_test(start_layout_test)
+
+target_sources(metro11_core PRIVATE start_grid.cpp)
+metro11_test(start_grid_test)
