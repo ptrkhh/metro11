@@ -21,7 +21,7 @@ struct App {
 
 // Lists the Apps folder on a worker thread, with icons and tile colours for the IDs in `withIcons`, then posts
 // kAppsMessage to `notify`. Icons already loaded are reused. If a refresh is running, this one is skipped. If the
-// folder lists nothing (the shell isn't ready, or it failed), the previous list stays.
+// folder lists nothing (the shell isn't ready) or listing it fails, even halfway, the previous list stays.
 // ponytail: an app update's new icon shows after metro11 restarts; compare packageFullName if that matters.
 void RefreshApps(HWND notify, std::vector<std::wstring> withIcons);
 std::shared_ptr<const std::vector<App>> Apps();   // the latest list (empty before the first refresh); any thread

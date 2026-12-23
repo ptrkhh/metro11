@@ -37,7 +37,8 @@ std::vector<App> List() {
     if (FAILED(folder->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(items.put())))) return apps;
     PROPERTYKEY packageKey{};   // not in propkey.h; resolved by name
     PSGetPropertyKeyFromName(L"System.AppUserModel.PackageFullName", &packageKey);
-    for (winrt::com_ptr<IShellItem> item; items->Next(1, item.put(), nullptr) == S_OK; item = nullptr) {
+    HRESULT hr = S_OK;
+    for (winrt::com_ptr<IShellItem> item; (hr = items->Next(1, item.put(), nullptr)) == S_OK; item = nullptr) {
         App a;
         PWSTR s = nullptr;
         if (SUCCEEDED(item->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &s))) a.id = Take(s);
@@ -48,6 +49,10 @@ std::vector<App> List() {
         }
         if (a.exe.starts_with(L"::")) a.exe.clear();   // a shell folder (File Explorer), not a program
         if (!a.id.empty()) apps.push_back(std::move(a));
+    }
+    if (hr != S_FALSE) {   // it broke off (S_FALSE is the end): no list rather than half of one
+        Log("apps: the list broke off after %zu apps (0x%08lx)", apps.size(), static_cast<unsigned long>(hr));
+        return {};
     }
     return apps;
 }
@@ -94,29 +99,33 @@ void RefreshApps(HWND notify, std::vector<std::wstring> withIcons) {
     if (g_busy.exchange(true)) return;   // ponytail: one refresh at a time; Start asks again at its next opening
     const auto previous = Apps();
     std::thread([notify, withIcons = std::move(withIcons), previous] {
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);   // the shell's items, off the UI thread
-        const auto start = std::chrono::steady_clock::now();
-        std::vector<App> apps = List();
-        int loaded = 0;
-        for (App& a : apps) {
-            bool wanted = false;
-            for (const std::wstring& id : withIcons) wanted = wanted || SameText(id, a.id);
-            if (!wanted) continue;
-            if (const App* old = FindApp(*previous, a.id); old && !old->icon.Empty()) {   // already loaded
-                a.icon = old->icon;
-                a.tileColor = old->tileColor;
-                continue;
+        try {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);   // the shell's items, off the UI thread
+            const auto start = std::chrono::steady_clock::now();
+            std::vector<App> apps = List();
+            int loaded = 0;
+            for (App& a : apps) {
+                bool wanted = false;
+                for (const std::wstring& id : withIcons) wanted = wanted || SameText(id, a.id);
+                if (!wanted) continue;
+                if (const App* old = FindApp(*previous, a.id); old && !old->icon.Empty()) {   // already loaded
+                    a.icon = old->icon;
+                    a.tileColor = old->tileColor;
+                    continue;
+                }
+                a.icon = Icon(a.id);
+                const auto icon = a.icon.Empty() ? std::nullopt : IconColor(a.icon.bgra.data(), a.icon.w, a.icon.h);
+                a.tileColor = ManifestTileColor(a).value_or(icon.value_or(0));
+                ++loaded;
             }
-            a.icon = Icon(a.id);
-            const auto icon = a.icon.Empty() ? std::nullopt : IconColor(a.icon.bgra.data(), a.icon.w, a.icon.h);
-            a.tileColor = ManifestTileColor(a).value_or(icon.value_or(0));
-            ++loaded;
-        }
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        Log("apps: %zu apps, %d new icons, in %.0f ms", apps.size(), loaded, ms);
-        if (!apps.empty()) {   // empty: the shell isn't ready or failed; an empty list would drop every pinned tile
-            const std::lock_guard lock(g_lock);
-            g_apps = std::make_shared<const std::vector<App>>(std::move(apps));
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            Log("apps: %zu apps, %d new icons, in %.0f ms", apps.size(), loaded, ms);
+            if (!apps.empty()) {   // empty: the shell isn't ready or failed; an empty list would drop every pinned tile
+                const std::lock_guard lock(g_lock);
+                g_apps = std::make_shared<const std::vector<App>>(std::move(apps));
+            }
+        } catch (...) {   // out of memory, say (std::bad_alloc): the previous list stays
+            Log("apps: can't list the apps");
         }
         g_busy = false;
         PostMessageW(notify, kAppsMessage, 0, 0);

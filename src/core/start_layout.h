@@ -39,8 +39,8 @@ std::filesystem::path LayoutPath();   // DataDir()\start.json
 struct LoadedLayout {
     StartLayout layout;
     bool existed = false;      // false on the first run
-    bool unreadable = false;   // there, but it couldn't be read (locked?): don't save over it
-    bool broken = false;       // it didn't parse, so it was set aside as <file>.bad
+    bool unreadable = false;   // there, but it couldn't be read, or set aside when broken (locked?): don't save over it
+    bool broken = false;       // it didn't parse, so it was set aside as <file>.bad (unless `unreadable`)
 };
 // As LoadSettings: missing gives existed = false; broken is renamed to <file>.bad; unreadable is left alone.
 LoadedLayout LoadLayout(const std::filesystem::path& file);

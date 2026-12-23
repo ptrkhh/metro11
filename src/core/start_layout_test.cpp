@@ -61,5 +61,22 @@ int main() {
     const LoadedLayout broken = LoadLayout(file);
     CHECK(broken.existed && broken.broken && broken.layout == StartLayout{});
     CHECK(std::filesystem::exists(dir / L"start.json.bad"));
+
+    // the file while another program holds it: `share` is what that program lets others do with it
+    const auto loadHeld = [&](DWORD share) {
+        const HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(h != INVALID_HANDLE_VALUE);
+        const LoadedLayout l = LoadLayout(file);
+        CloseHandle(h);
+        return l;
+    };
+    CHECK(SaveLayout(file, two));
+    const LoadedLayout locked = loadHeld(0);   // can't be read
+    CHECK(locked.existed && locked.unreadable && !locked.broken);
+    CHECK(LoadLayout(file).layout == two);     // still there, untouched
+    CHECK(WriteFileAtomic(file, "{broken"));
+    const LoadedLayout stuck = loadHeld(FILE_SHARE_READ);   // broken, and can't be set aside: the only copy
+    CHECK(stuck.existed && stuck.broken && stuck.unreadable);
+    CHECK(ReadWholeFile(file) == "{broken");
     std::filesystem::remove_all(dir);
 }

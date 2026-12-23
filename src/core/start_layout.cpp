@@ -95,11 +95,12 @@ LoadedLayout LoadLayout(const std::filesystem::path& file) {
         return {StartLayout{}, true, true};
     }
     if (const auto l = LayoutFromJson(*text)) return {*l, true};
-    Log("start: %ls is broken; set aside as .bad", file.c_str());
     std::filesystem::path bad = file;
     bad += L".bad";
-    MoveFileExW(file.c_str(), bad.c_str(), MOVEFILE_REPLACE_EXISTING);
-    return {StartLayout{}, true, false, true};
+    const bool aside = MoveFileExW(file.c_str(), bad.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+    if (aside) Log("start: %ls is broken; set aside as .bad", file.c_str());
+    else Log("start: %ls is broken and can't be set aside (error %lu); not saving over it", file.c_str(), GetLastError());
+    return {StartLayout{}, true, !aside, true};
 }
 
 bool SaveLayout(const std::filesystem::path& file, const StartLayout& layout) {

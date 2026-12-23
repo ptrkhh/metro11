@@ -3,6 +3,7 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include "account.h"
@@ -321,5 +322,7 @@ int RunApp() {
     }
     g_tray.Remove();
     Log("app: quit");
-    return 0;
+    // Not a return: that destroys the statics while detached workers (apps, account, wallpaper, a launch) may still use
+    // them, and a crash here would make the watchdog start the app again after Quit.
+    _exit(0);
 }
