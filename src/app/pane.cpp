@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "actions.h"
+#include "app.h"
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
@@ -16,6 +17,7 @@
 #include "motion.h"
 #include "power.h"
 #include "start.h"
+#include "start_palette.h"
 #include "status.h"
 #include "ui.h"
 
@@ -130,8 +132,9 @@ void BuildSettings() {
     const HMONITOR m = g_monitor;
     AddText(L"Settings", look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad, top, right, top + 40});
     AddText(L"Windows 8 mode", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText, {pad, top + 40, right, top + 64});
-    AddLink(top + 88, L"Exit Windows 8 mode", look::kPaneItem, [m] { Do(Action::ExitMode, m); });
-    AddLink(top + 88 + look::kPaneItemHeight, L"About", look::kPaneItem, [m] { Do(Action::About, m); });
+    AddLink(top + 88, L"Personalize", look::kPaneItem, [m] { Do(Action::Personalize, m); });
+    AddLink(top + 88 + look::kPaneItemHeight, L"Exit Windows 8 mode", look::kPaneItem, [m] { Do(Action::ExitMode, m); });
+    AddLink(top + 88 + 2 * look::kPaneItemHeight, L"About", look::kPaneItem, [m] { Do(Action::About, m); });
 
     // Six quick buttons above "Change PC settings", each with its value under the icon.
     const Network net = GetNetwork();
@@ -185,6 +188,59 @@ void BuildAbout() {
     });
     AddText(L"Motion values from WinJS (MIT licence).", look::kPaneSmall, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText,
             {pad, y + 124, right, y + 148});
+}
+
+void BuildPersonalize() {
+    const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
+    const HMONITOR m = g_monitor;
+    const Settings& s = CurrentSettings();
+    AddItem({pad - 12, top, pad + 28, top + 40}, [m] { OpenPane(m, Page::Settings); }, [](ID2D1DeviceContext* dc) {
+        ui::Glyph(dc, glyph::kBack, 20, {0, 0, 40, 40}, look::kText);
+    });
+    AddText(L"Personalize", look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad + 36, top, right, top + 40});
+    const float gap = 6, cell = std::floor((right - pad - 6 * gap) / 7);   // 7 to a row
+    // One grid of the 25 schemes' colours. The chosen one is framed in white; a tap saves it and redraws Start.
+    const auto grid = [&](float y, const std::wstring& label, bool accent) {
+        AddText(label, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kText, {pad, y, right, y + 24});
+        y += 32;
+        for (int i = 0, n = 0; i < 25; ++i) {
+            const uint32_t c = accent ? kStartSchemes[i].accent : kStartSchemes[i].background;
+            if (accent && i > 0 && c == kStartSchemes[i - 1].accent) continue;   // neighbours that share an accent: one swatch
+            const bool chosen = c == (accent ? s.startAccent : s.startBackground);
+            const float x = pad + float(n % 7) * (cell + gap), cy = y + float(n / 7) * (cell + gap);
+            ++n;
+            AddItem({x, cy, x + cell, cy + cell}, [m, c, accent] {
+                ChangeSettings([c, accent](Settings& t) { (accent ? t.startAccent : t.startBackground) = c; });
+                RedrawStart();
+                OpenPane(m, Page::Personalize);   // redraw the page: the frame moves
+            }, [c, chosen, cell](ID2D1DeviceContext* dc) {
+                ui::FillRect(dc, {0, 0, cell, cell}, c);
+                if (!chosen) return;
+                ui::FillRect(dc, {0, 0, cell, 2}, look::kText);
+                ui::FillRect(dc, {0, cell - 2, cell, cell}, look::kText);
+                ui::FillRect(dc, {0, 0, 2, cell}, look::kText);
+                ui::FillRect(dc, {cell - 2, 0, cell, cell}, look::kText);
+            });
+        }
+        return y + 4 * cell + 3 * gap;
+    };
+    float y = grid(top + 72, L"Background colour", false);
+    y = grid(y + 24, L"Accent colour", true);
+    const bool on = s.startWallpaper;
+    const float w = right - pad + 16;
+    AddItem({pad - 8, y + 24, pad - 8 + w, y + 24 + 2 * look::kPaneItemHeight}, [m, on] {
+        ChangeSettings([on](Settings& t) { t.startWallpaper = !on; });
+        if (!on) ReloadStartWallpaper();
+        RedrawStart();
+        OpenPane(m, Page::Personalize);
+    }, [on, w](ID2D1DeviceContext* dc) {   // the label, and an 8.1-style switch under it
+        ui::Text(dc, L"Show my desktop background on Start", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL,
+                 {8, 0, w - 8, 36}, look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        ui::FillRect(dc, {8, 44, 52, 64}, on ? look::kText : look::kDimText);
+        ui::FillRect(dc, {on ? 40.0f : 8.0f, 42, on ? 52.0f : 20.0f, 66}, look::kQuickColor);   // the thumb
+        ui::Text(dc, on ? L"On" : L"Off", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {64, 40, w - 8, 68}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    });
 }
 
 int ItemAt(D2D1_POINT_2F p) {   // p: DIPs from the monitor's top-left
@@ -241,8 +297,8 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         SetHighlight();
         return false;
     case WM_KEYDOWN: {
-        if (wp == VK_ESCAPE || (wp == VK_BACK && g_page == Page::About)) {
-            if (g_page == Page::About) {
+        if (wp == VK_ESCAPE || (wp == VK_BACK && g_page != Page::Settings)) {
+            if (g_page != Page::Settings) {
                 OpenPane(g_monitor, Page::Settings);
             } else {
                 CloseCharms(true);
@@ -272,6 +328,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
 }   // namespace
 
 void OpenPane(HMONITOR m, Page page) {
+    const bool redraw = g_open && page == g_page;   // a swatch or the switch was tapped
     CloseBar(true);   // the bar gives way to the pane
     if (!g_open) ui::RememberForeground();
     if (!g_layer) {
@@ -291,18 +348,20 @@ void OpenPane(HMONITOR m, Page page) {
     g_items.clear();
     g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, look::kPaneColor));
     if (page == Page::Settings) BuildSettings();
-    else BuildAbout();
+    else if (page == Page::About) BuildAbout();
+    else BuildPersonalize();
     g_highlight = ui::Fill(1, 1, look::kHover);   // laid over the items
     g_highlight.IsVisible(false);
     g_panel.Children().InsertAtTop(g_highlight);
     g_layer->Place(m, {PanelX(), 0, g_mon.w, g_mon.h});
-    ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
+    if (!redraw) ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
     const bool keyboard = g_layer->Show(true);
     g_paneActive = keyboard;   // its WM_ACTIVATE came before g_open, so PaneMessage skipped it
     RaiseEdges();
-    ui::Move(g_panel, L"Offset.X", PanelX(), motion::kPanelMs);
+    if (!redraw) ui::Move(g_panel, L"Offset.X", PanelX(), motion::kPanelMs);
     g_open = true;
-    Log("pane: %s%s", page == Page::Settings ? "settings" : "about", keyboard ? "" : "; Windows refused it the keyboard");
+    Log("pane: %s%s", page == Page::Settings ? "settings" : page == Page::About ? "about" : "personalize",
+        keyboard ? "" : "; Windows refused it the keyboard");
 }
 
 void ClosePane(bool animate) {

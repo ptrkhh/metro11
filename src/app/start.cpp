@@ -1,11 +1,14 @@
 #include "start.h"
 #include <winrt/Windows.UI.Composition.Interactions.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "account.h"
 #include "actions.h"
@@ -14,6 +17,7 @@
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
+#include "images.h"
 #include "launch.h"
 #include "look.h"
 #include "menu.h"
@@ -241,6 +245,40 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     });
 }
 
+std::mutex g_wallpaperLock;
+const auto g_noWallpaper = std::make_shared<const Pixels>();
+std::shared_ptr<const Pixels> g_wallpaper = g_noWallpaper;   // decoded at a monitor's pixel size
+std::atomic<unsigned> g_wallpaperLoad{0};   // the newest load: an older one that finishes later is dropped
+int g_wallpaperW = 0, g_wallpaperH = 0;     // the size the newest load was asked for (UI thread)
+
+std::shared_ptr<const Pixels> Wallpaper() {
+    const std::lock_guard lock(g_wallpaperLock);
+    return g_wallpaper;
+}
+
+void LoadWallpaper(int w, int h) {   // on a worker thread; posts kStartImagesMessage
+    g_wallpaperW = w, g_wallpaperH = h;
+    std::thread([w, h, load = ++g_wallpaperLoad, notify = g_app] {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);   // WIC
+        auto loaded = g_noWallpaper;
+        try {
+            wchar_t path[MAX_PATH] = L"";
+            Pixels p;
+            if (SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, path, 0) && path[0]) p = LoadImageFile(path, w, h);
+            if (p.Empty()) Log("start: no wallpaper to show (%ls)", path);
+            loaded = std::make_shared<const Pixels>(std::move(p));
+        } catch (...) {   // out of memory, say (std::bad_alloc): the plain colour
+            Log("start: can't load the wallpaper");
+        }
+        {
+            const std::lock_guard lock(g_wallpaperLock);
+            if (load == g_wallpaperLoad) g_wallpaper = std::move(loaded);
+        }
+        PostMessageW(notify, kStartImagesMessage, 0, 0);
+        CoUninitialize();
+    }).detach();
+}
+
 // Everything Start shows, for monitor m at the current settings. Visuals are made fresh each time.
 void Build(HMONITOR m) {
     if (!g_layer) Create();
@@ -258,7 +296,18 @@ void Build(HMONITOR m) {
     g_frame = nullptr;
     g_press.tile = -1;   // a press caught by a rebuild launches nothing; a pan carries on
 
-    g_background = ui::Fill(g_mon.w, g_mon.h, s.startBackground);
+    const int pxW = g_mon.px.right - g_mon.px.left, pxH = g_mon.px.bottom - g_mon.px.top;
+    if (s.startWallpaper && (g_wallpaperW != pxW || g_wallpaperH != pxH)) LoadWallpaper(pxW, pxH);   // redraws when it arrives
+    const auto wallpaper = Wallpaper();
+    if (s.startWallpaper && wallpaper->w == pxW && wallpaper->h == pxH) {
+        const uint32_t wash = look::kWallpaperWash << 24 | (s.startBackground & 0xFFFFFF);
+        g_background = ui::Sprite(g_mon.w, g_mon.h, scale, [wallpaper, wash, w = g_mon.w, h = g_mon.h](ID2D1DeviceContext* dc) {
+            ui::Bitmap(dc, *wallpaper, {0, 0, w, h});
+            ui::FillRect(dc, {0, 0, w, h}, wash);
+        });
+    } else {
+        g_background = ui::Fill(g_mon.w, g_mon.h, s.startBackground);
+    }
     g_page.Children().InsertAtTop(g_background);
     g_header = c.CreateContainerVisual();
     const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, scale, [](ID2D1DeviceContext* dc) {
@@ -487,6 +536,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
 
 void WarmStart(HWND app) {
     g_app = app;
+    ReloadStartWallpaper();
     const LoadedLayout l = LoadLayout(LayoutPath());
     g_layout = l.layout;
     g_firstRun = !l.existed || l.broken;   // a broken file was set aside: start again from the first-run pins
@@ -522,6 +572,12 @@ void RedrawStart() {
     if (!g_open) return;
     Build(g_monitor);
     g_tracker.TryUpdatePosition({std::min(g_position, g_tracker.MaxPosition().x), 0, 0});
+}
+
+void ReloadStartWallpaper() {   // at the size of the monitor Start last opened on (the primary before that)
+    if (!CurrentSettings().startWallpaper || !g_app) return;
+    const ui::Monitor m = ui::MonitorOf(g_monitor ? g_monitor : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), 1);
+    LoadWallpaper(m.px.right - m.px.left, m.px.bottom - m.px.top);
 }
 
 void RelayoutStart() {

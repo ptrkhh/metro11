@@ -1,9 +1,9 @@
 #pragma once
 #include <windows.h>
 
-enum class Page { Settings, About };
+enum class Page { Settings, About, Personalize };
 
-// The Settings charm's pane (spec 9.4) and its About page, at the right edge of `monitor`. UI thread only.
+// The Settings charm's pane (spec 9.4) and its About and Personalize pages, at the right edge of `monitor`. UI thread only.
 void OpenPane(HMONITOR monitor, Page page);
 void ClosePane(bool animate);
 bool PaneOpen();

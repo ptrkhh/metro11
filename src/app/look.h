@@ -42,6 +42,7 @@ inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
+inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
 }   // namespace look
 
 // Segoe Fluent Icons code points.

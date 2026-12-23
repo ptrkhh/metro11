@@ -219,6 +219,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnAppsChanged();
         return 0;
     }
+    if (msg == kStartImagesMessage) {
+        RedrawStart();
+        return 0;
+    }
     if (msg == kAccountMessage) {
         RedrawStart();
         return 0;
@@ -243,6 +247,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_SETTINGCHANGE:
         if (wp == 0x93) RefreshEdges();   // SPI 0x93 (touch settings): Windows' edge swipes may have changed
+        if (wp == SPI_SETDESKWALLPAPER) ReloadStartWallpaper();
         break;
     case WM_POINTERDEVICECHANGE:
     case kEdgesRefreshMessage:

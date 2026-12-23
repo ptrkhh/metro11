@@ -33,7 +33,7 @@ void OpenUri(const wchar_t* uri) {
 }
 
 constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
-                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop"};
+                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop", "Personalize"};
 }   // namespace
 
 void Do(Action action, HMONITOR monitor) {
@@ -80,6 +80,9 @@ void Do(Action action, HMONITOR monitor) {
         break;
     case Action::Desktop:   // Start's Desktop tile: like Win+D (spec 9.5)
         SendKeys({VK_LWIN, 'D'});
+        break;
+    case Action::Personalize:   // Start colours and background [U]
+        OpenPane(monitor, Page::Personalize);
         break;
     }
 }
