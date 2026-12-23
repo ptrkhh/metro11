@@ -280,8 +280,9 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     case WM_POINTERUPDATE:
     case WM_POINTERUP: {
         POINTER_INFO pi{};
-        if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return false;
-        const D2D1_POINT_2F p = g_layer->ToDip(pi.ptPixelLocation);
+        const bool info = GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi) != FALSE;
+        if (!info && msg != WM_POINTERUP) return false;   // a release still unpresses
+        const D2D1_POINT_2F p = info ? g_layer->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
         const int at = ItemAt(p);
         const UINT32 id = GET_POINTERID_WPARAM(wp);
         if (msg == WM_POINTERDOWN) {
@@ -297,12 +298,14 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             g_downY = p.y;
             if (at >= 0) ui::Press(g_items[size_t(at)].visual, true);
         } else if (msg == WM_POINTERUPDATE) {
+            // the first button let go while another is held: no release of its own will come
+            if (g_pointer == id && !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) Unpress();
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
         } else {
             if (g_pointer != id) return true;
             const int pressed = g_pressed;
             Unpress();   // so the Power button doesn't stay pressed under its menu
-            if (IS_POINTER_CANCELED_WPARAM(wp)) return true;
+            if (!info || IS_POINTER_CANCELED_WPARAM(wp)) return true;
             const float dx = p.x - g_downX, dy = p.y - g_downY;
             if (dx > look::kSwipeBackDip && dx > std::abs(dy)) {   // swiped back to the right
                 CloseCharms(true);
@@ -396,7 +399,13 @@ void OpenPane(HMONITOR m, Page page) {
 
 void ClosePane(bool animate) {
     CloseMenu(animate);
-    if (!g_open) return;
+    if (!g_open) {
+        if (!animate && g_layer) {   // it may still be sliding out
+            ++g_generation;
+            g_layer->Hide();
+        }
+        return;
+    }
     g_open = false;
     g_paneActive = false;
     if (g_foreground) UnhookWinEvent(g_foreground);

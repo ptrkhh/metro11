@@ -37,7 +37,7 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 
 HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
-HWND g_taskbar = nullptr;   // Explorer's taskbar window: a new one means Explorer restarted
+HWND g_taskbar = nullptr;   // the taskbar window that took our icon: a new one means Explorer restarted
 int g_signinTicks = 0;
 Settings g_settings;
 Tray g_tray;
@@ -62,7 +62,6 @@ void UpdateTip() {
 
 // Everything the mode runs besides Windows' own settings. Both are safe to call when already done.
 void StartModeUi() {
-    g_taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
     WarmCharms();
@@ -106,6 +105,24 @@ void ExitModeNow() {
         g_tray.Notify(L"Windows' settings aren't all back",
                       L"metro11 couldn't restore taskbar auto-hide or the edge swipes. It tries again the next time it "
                       L"starts; signing out and in also brings the edge swipes back.");
+}
+
+// The handle is read before the add: a taskbar that appears in between counts as new.
+void AddTrayIcon(HWND hwnd) {
+    const HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    g_taskbar = g_tray.Add(hwnd, kTrayMessage) ? taskbar : nullptr;
+}
+
+// A display, or its scale, changed. Nothing here waits on Explorer.
+void OnDisplayChange() {
+    CloseSplash(false);
+    // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
+    // the app coming forward would make them close themselves, animated.
+    if (StartOpen()) ui::RestoreForeground();
+    CloseCharms(false);
+    ResetStartCorner();   // the tip's place and size are the old display's
+    RelayoutStart();
+    RefreshEdges();
 }
 
 void QuitNow() {
@@ -212,16 +229,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted, or the primary display's DPI changed
-        const HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
-        if (g_taskbar && taskbar == g_taskbar) {   // only the DPI: Explorer still has our icon and auto-hide
+        if (g_taskbar && FindWindowW(L"Shell_TrayWnd", nullptr) == g_taskbar) {   // only the DPI: Explorer still has our icon and auto-hide
             Log("app: the taskbar's display scale changed");
-            RelayoutStart();
+            OnDisplayChange();
             return 0;
         }
-        g_taskbar = taskbar;
         Log("app: Explorer restarted");
         CloseStart(false);   // the calls below wait on the new Explorer, and with Start open the watchdog allows 2-3 s
-        g_tray.Add(hwnd, kTrayMessage);
+        AddTrayIcon(hwnd);
         const WindowsSettings w = RealWindowsSettings();
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
         return 0;
@@ -276,14 +291,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnRawTouch();
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
-        CloseSplash(false);
-        // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
-        // the app coming forward would make them close themselves, animated.
-        if (StartOpen()) ui::RestoreForeground();
-        CloseCharms(false);
-        ResetStartCorner();   // the tip's place and size are the old display's
-        RelayoutStart();
-        RefreshEdges();
+        OnDisplayChange();
         return 0;
     case WM_SETTINGCHANGE:
         if (wp == 0x93) RefreshEdges();   // SPI 0x93 (touch settings): Windows' edge swipes may have changed
@@ -331,7 +339,7 @@ int RunApp() {
                              wc.hInstance, nullptr);
     ui::Init();
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    g_tray.Add(g_hwnd, kTrayMessage);
+    AddTrayIcon(g_hwnd);
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
     UpdateTip();   // after the mode starts: the tip follows g_modeApplied

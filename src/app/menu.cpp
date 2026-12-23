@@ -153,7 +153,13 @@ void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std:
 }
 
 void CloseMenu(bool animate) {
-    if (!g_open) return;
+    if (!g_open) {
+        if (!animate && g_layer) {   // it may still be fading out
+            ++g_generation;
+            g_layer->Hide();
+        }
+        return;
+    }
     g_open = false;
     const unsigned generation = ++g_generation;
     if (!animate) {
