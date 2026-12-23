@@ -23,6 +23,7 @@ int main() {
     CHECK(!IsManaged(with([](WindowFacts& f) { f.className = L"Shell_TrayWnd"; }), none));
     CHECK(!IsManaged(normal, {L"NOTEPAD.EXE"}));   // excluded, any case
     CHECK(IsManaged(normal, {L"vlc.exe"}));
+    CHECK(IsExcluded(L"notepad.exe", {L"vlc.exe", L"NOTEPAD.EXE"}) && !IsExcluded(L"notepad.exe", none));
 
     // the shell's Open/Save and folder pickers are the one dialog that is managed
     const WindowFacts picker = with([](WindowFacts& f) {

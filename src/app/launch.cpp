@@ -103,10 +103,14 @@ bool SwitchTo(const App& app, const std::vector<App>& apps) {
     return true;
 }
 
-std::vector<HWND> TopLevelWindows() {
+std::vector<HWND> WindowsOnScreen() {
     std::vector<HWND> all;
-    EnumWindows([](HWND w, LPARAM lp) -> BOOL { reinterpret_cast<std::vector<HWND>*>(lp)->push_back(w); return TRUE; },
-                reinterpret_cast<LPARAM>(&all));
+    EnumWindows(
+        [](HWND w, LPARAM lp) -> BOOL {
+            if (OnScreen(w)) reinterpret_cast<std::vector<HWND>*>(lp)->push_back(w);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&all));
     std::sort(all.begin(), all.end());
     return all;
 }

@@ -12,14 +12,16 @@ constexpr const wchar_t* kShellClasses[] = {
 };
 }   // namespace
 
+bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions) {
+    return std::any_of(exclusions.begin(), exclusions.end(), [&](const std::wstring& e) { return SameText(e, exe); });
+}
+
 bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions) {
     const bool shell = std::any_of(std::begin(kShellClasses), std::end(kShellClasses),
                                    [&](const wchar_t* c) { return w.className == c; });
-    const bool excluded =
-        std::any_of(exclusions.begin(), exclusions.end(), [&](const std::wstring& e) { return SameText(e, w.exe); });
     const bool mainWindow = !w.owned && !w.toolWindow && w.maximizeBox;
     return w.visible && !w.cloaked && !w.child && w.sizable && (mainWindow || w.fileDialog) && !w.ours && !shell &&
-           !excluded;
+           !IsExcluded(w.exe, exclusions);
 }
 
 bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclusions) {

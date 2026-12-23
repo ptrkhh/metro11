@@ -679,6 +679,7 @@ void OpenStart(HMONITOR m) {
     ResetStartCorner();
     if (g_open) return;
     const auto start = std::chrono::steady_clock::now();
+    ui::SetForegroundHome(nullptr);   // a splash's: an app that came forward under it is the one to remember
     ui::RememberForeground();
     CloseCharms(true);   // the bar or pane gives way (the Start charm opens Start)
     Build(m);

@@ -18,6 +18,8 @@ struct WindowFacts {
     std::wstring className, exe;               // exe: the file name, e.g. L"notepad.exe"
 };
 
+bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions);   // exe names, any case
+
 // Spec 9.8: only resizable main windows are managed: top-level, visible, unowned, not a tool window,
 // resizable with a maximize box, not cloaked, not ours, not shell UI. The one dialog that is managed is the
 // shell's file or folder picker (owned, but resizable). `exclusions` are exe names, any case.

@@ -1,24 +1,28 @@
 #include "splash.h"
 #include <winrt/Windows.Foundation.Numerics.h>
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include "app.h"
+#include "charms.h"
 #include "edges.h"
 #include "files.h"
 #include "launch.h"
 #include "launch_wait.h"
 #include "look.h"
 #include "motion.h"
+#include "start.h"
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
-constexpr UINT_PTR kLookTimer = 1;
+constexpr UINT_PTR kLookTimer = 1, kHideTimer = 2;
 constexpr UINT kLookMs = 50;
+constexpr UINT kHideMs = motion::kSplashFadeMs + 100;   // then a fade ends without its animation, which stalls while locked
 
 std::unique_ptr<ui::Layer> g_layer;
-bool g_open = false;
+bool g_open = false, g_fading = false;   // up for a launch; on its way out. Never both
 unsigned g_generation = 0;   // so an older launch's message or animation can't touch a newer splash
 std::function<void()> g_covered;   // OpenSplash's; null once it has run
 
@@ -30,7 +34,7 @@ struct Launch {   // the one the splash is up for
     HWND window = nullptr;         // the app's, at the last look
     ULONGLONG startMs = 0;
     bool flipped = false, failed = false;
-    bool pressed = false;          // a pointer went down on the splash, after the flip
+    std::optional<UINT32> press;   // the pointer whose release dismisses the splash
     LaunchWait wait;
 } g_launch;
 
@@ -101,6 +105,7 @@ void Look() {
     Launch& l = g_launch;
     const LaunchSight sight = LookForApp(*l.app, *l.apps, l.before);
     l.window = sight.window;
+    if (l.window) std::erase(l.before, l.window);   // an old one that came forward still counts once the charms are in front
     const LaunchLook look{.flipped = l.flipped,
                           .failed = l.failed,
                           .other = sight.other && sight.other != l.front,
@@ -113,7 +118,24 @@ void Look() {
     CloseSplash(true);
 }
 
-bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // losing the foreground is normal: the app comes forward under it
+void Hide() {
+    g_fading = false;
+    ++g_generation;   // a fade's completion that comes later does nothing
+    KillTimer(g_layer->Hwnd(), kHideTimer);
+    g_layer->Hide();
+    g_layer->Root().Children().RemoveAll();
+}
+
+bool FadingMessage(UINT msg, WPARAM wp, LRESULT& result) {
+    if (msg == WM_TIMER && wp == kHideTimer) Hide();
+    else if (msg == WM_POINTERACTIVATE) result = PA_NOACTIVATE;   // a tap doesn't take the foreground from the app
+    else if (msg == WM_MOUSEACTIVATE) result = MA_NOACTIVATE;
+    else return false;
+    return true;
+}
+
+bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing the foreground is normal: the app comes forward under it
+    if (g_fading) return FadingMessage(msg, wp, result);
     if (!g_open) return false;
     switch (msg) {
     case WM_TIMER:
@@ -125,11 +147,16 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // losing the fore
         g_launch.failed = true;
         Look();
         return true;
-    case WM_POINTERDOWN:
-        g_launch.pressed = g_launch.flipped;   // not on the flip: it could be the second tap of a double-tap on the tile
+    case WM_POINTERDOWN: {
+        const bool charms = CharmsShowing();
+        CloseCharms(true);   // a press outside them closes only them (as on Start)
+        g_launch.press.reset();
+        // Not on the flip: it could be the second tap of a double-tap on the tile.
+        if (g_launch.flipped && !charms && IS_POINTER_FIRSTBUTTON_WPARAM(wp)) g_launch.press = GET_POINTERID_WPARAM(wp);
         return true;
+    }
     case WM_POINTERUP:   // a tap or click
-        if (!g_launch.pressed) return true;
+        if (g_launch.press != UINT32(GET_POINTERID_WPARAM(wp)) || IS_POINTER_CANCELED_WPARAM(wp)) return true;
         break;
     case WM_KEYDOWN:
         if (wp != VK_ESCAPE) return false;
@@ -151,7 +178,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_covered = std::move(covered);
     g_launch.apps = std::move(apps);   // the rest is as CloseSplash left it: empty
     g_launch.app = &app;
-    g_launch.before = TopLevelWindows();
+    g_launch.before = WindowsOnScreen();
     const ui::Monitor mon = ui::MonitorOf(m, ui::StartScale());
     const wuc::ContainerVisual root = g_layer->Root();
     root.Children().RemoveAll();
@@ -167,6 +194,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
         g_launch.front = GetForegroundWindow();
         Log("splash: Windows refused it the keyboard");
     }
+    ui::SetForegroundHome(g_layer->Hwnd());   // the charms over it give the foreground back to it
     RaiseEdges();
     g_open = true;
     g_launch.startMs = GetTickCount64();
@@ -175,18 +203,25 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
 }
 
 void CloseSplash(bool animate) {
-    if (!g_open) return;
+    if (!g_open) {
+        if (g_fading && !animate) Hide();
+        return;
+    }
     g_open = false;
-    const HWND splash = g_layer->Hwnd();
-    KillTimer(splash, kLookTimer);
+    KillTimer(g_layer->Hwnd(), kLookTimer);
     Covered();
-    if (GetForegroundWindow() == splash && !(g_launch.window && ui::Activate(g_launch.window))) ui::RestoreForeground();
+    if (!StartOpen()) ui::SetForegroundHome(nullptr);   // open, Start has taken over as the home already
+    if (g_launch.window) ui::SetPreviousForeground(g_launch.window);   // also for the bar or pane, when they close later
+    if (GetForegroundWindow() == g_layer->Hwnd()) ui::RestoreForeground();
     g_launch = {};
-    const auto hide = [generation = ++g_generation] {
-        if (generation != g_generation) return;
-        g_layer->Hide();
-        g_layer->Root().Children().RemoveAll();
-    };
-    if (animate) ui::Then([] { ui::Fade(g_layer->Root(), 0, motion::kSplashFadeMs); }, hide);
-    else hide();
+    if (!animate) {
+        Hide();
+        return;
+    }
+    g_fading = true;
+    SetTimer(g_layer->Hwnd(), kHideTimer, kHideMs, nullptr);
+    ui::Then([] { ui::Fade(g_layer->Root(), 0, motion::kSplashFadeMs); },
+             [generation = ++g_generation] {
+                 if (generation == g_generation) Hide();
+             });
 }

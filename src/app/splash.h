@@ -12,5 +12,6 @@
 // drawing. `covered` runs once: when the flip has covered the monitor, or as the splash closes before that.
 void OpenSplash(HMONITOR monitor, const App& app, std::shared_ptr<const std::vector<App>> apps, D2D1_RECT_F tile,
                 const ui::wuc::SpriteVisual& face, std::function<void()> covered);
-// If it has the foreground, that goes to the app's window if it is there, else back to the window from before.
+// If it has the foreground, that goes to the app's window if it is there, else back to the window from before; if the
+// charms have it, it goes there when they close. animate false: at once, also when it is fading already.
 void CloseSplash(bool animate);

@@ -72,12 +72,13 @@ void Then(const std::function<void()>& start, std::function<void()> done);
 // after a no-op mouse input, which makes us that process.
 bool Activate(HWND w);
 bool IsOurs(HWND w);          // a window of this process
-void RememberForeground();    // before we take the foreground: the window to give it back to (kept while Start is open)
+void RememberForeground();    // before we take the foreground: the window to give it back to (kept while there is a home)
 void RestoreForeground();     // give it back, if one of ours still has it
-// While a full-screen window of ours is open (Start), RestoreForeground gives the foreground back to it rather than to
-// the app before it; null when it closes.
+// While a full-screen window of ours is up (Start, or a starting app's splash), RestoreForeground gives the foreground
+// back to it rather than to the app before it; null when it closes.
 void SetForegroundHome(HWND w);
 HWND PreviousForeground();   // the window RememberForeground kept
+void SetPreviousForeground(HWND w);   // instead of that one: the app that has started since
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use
 
 // A borderless topmost tool window showing a composition visual tree. Hidden until Show. Lives as long as the app.

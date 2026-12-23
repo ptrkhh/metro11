@@ -29,7 +29,7 @@ winrt::com_ptr<ID2D1Factory1> g_d2d;
 winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
-HWND g_home = nullptr;   // Start, while it is open
+HWND g_home = nullptr;   // Start or a starting app's splash, while it is up
 bool g_returningHome = false;   // RestoreForeground is activating g_home (see Layer::Proc)
 float g_uiScale = 1;   // the charms size (tray menu)
 float g_startScale = 1;   // the Start size (tray menu)
@@ -297,14 +297,15 @@ bool Activate(HWND w) {
 }
 
 void RememberForeground() {
-    if (g_home) return;   // kept from when Start opened: now it could be Quick Settings, over a pane over Start
+    // Kept from when Start opened, also under a splash: now it could be Quick Settings, over a pane over Start.
+    if (g_home) return;
     const HWND f = GetForegroundWindow();
     if (!IsOurs(f)) g_previous = f;
 }
 
 void RestoreForeground() {
     if (!IsOurs(GetForegroundWindow())) return;
-    if (g_home && IsWindowVisible(g_home)) {   // back to Start under the charms
+    if (g_home && IsWindowVisible(g_home)) {   // back to Start or the splash under the charms
         g_returningHome = true;
         SetForegroundWindow(g_home);
         g_returningHome = false;
@@ -316,6 +317,8 @@ void RestoreForeground() {
 void SetForegroundHome(HWND w) { g_home = w; }
 
 HWND PreviousForeground() { return g_previous; }
+
+void SetPreviousForeground(HWND w) { g_previous = w; }
 
 bool CursorSuppressed() {
     CURSORINFO ci{sizeof ci};
@@ -344,8 +347,8 @@ LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
     auto* self = reinterpret_cast<Layer*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    // Going back to Start keeps its place in the Z order (activation raises a window, and sends this first): raised, it
-    // would cover the closing bar, clock box, pane or menu for a frame.
+    // Going back to the home (Start, a splash) keeps its place in the Z order (activation raises a window, and sends this
+    // first): raised, it would cover the closing bar, clock box, pane or menu for a frame.
     if (msg == WM_WINDOWPOSCHANGING && g_returningHome && hwnd == g_home)
         reinterpret_cast<WINDOWPOS*>(lp)->flags |= SWP_NOZORDER;
     LRESULT result = 0;

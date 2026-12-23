@@ -15,8 +15,9 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps);   // its most 
 void ShellOpen(std::wstring target, std::wstring name, HWND notify = nullptr, WPARAM launch = 0);
 inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
 
-// What a starting app's splash looks at every 50 ms: only the foreground window, and windows that aren't in `before`.
-std::vector<HWND> TopLevelWindows();   // sorted; `before`, taken just before the launch
+// What a starting app's splash looks at every 50 ms: the foreground window, and windows that weren't on screen before the
+// launch. One that was hidden or cloaked then (an app in the tray, a suspended Store app) counts as new when it shows.
+std::vector<HWND> WindowsOnScreen();   // sorted; `before`, taken just before the launch. Minimized ones are in it
 struct LaunchSight {
     HWND window = nullptr;   // the app's: one that fills the screen if there is one, else the foreground one, else a new one
     bool settled = false;    // it fills the screen (maximizer.h)

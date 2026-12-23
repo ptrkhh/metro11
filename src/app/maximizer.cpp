@@ -1,11 +1,9 @@
 #include "maximizer.h"
 #include <windows.h>
 #include <dwmapi.h>
-#include <algorithm>
 #include <filesystem>
 #include <unordered_map>
 #include "files.h"
-#include "same_text.h"
 #include "window_rules.h"
 
 namespace {
@@ -133,9 +131,7 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
 
 bool FillsScreen(HWND w) {
     const WindowFacts f = Facts(w);
-    if (f.maximized || f.arranged || f.coversMonitor) return true;
-    return std::any_of(g_exclusions.begin(), g_exclusions.end(),
-                       [exe = ExeName(w)](const std::wstring& e) { return SameText(e, exe); });
+    return f.maximized || f.arranged || f.coversMonitor || IsExcluded(ExeName(w), g_exclusions);
 }
 
 void StopMaximizer() {
