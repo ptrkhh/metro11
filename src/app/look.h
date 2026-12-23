@@ -44,6 +44,8 @@ inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
+inline constexpr float kDragEdge = 60;   // Start scrolls while a dragged tile's pointer is this near its left or right edge [C]
+inline constexpr float kDropBar = 4;   // the width of the bar that shows where a new group goes [C]
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
 inline constexpr float kSplashIcon = 128;   // a starting app's icon, in the middle of its splash [C]
 inline constexpr float kFlipDepth = 2;   // how far the eye is from the flipping tile, in screen widths: less is deeper [C]

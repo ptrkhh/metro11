@@ -1,6 +1,7 @@
 #include "start_view.h"
 #include <winrt/Windows.UI.Composition.Interactions.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include "account.h"
 #include "actions.h"
@@ -289,4 +290,14 @@ void ScrollHome() {
 
 void ScrollTo(float position) { g_tracker.TryUpdatePosition({position, 0, 0}); }
 void ScrollStep(float dip) { g_tracker.TryUpdatePositionBy({dip, 0, 0}); }
+void ScrollSteadily(float velocity) {   // in the compositor, so no frame is dropped
+    const float to = velocity < 0 ? 0 : ScrollEnd();
+    const int ms = int(std::abs(to - g_position) / std::abs(velocity) * 1000);
+    if (ms < 1) return;   // there already
+    const wuc::Compositor c = ui::Compositor();
+    const auto a = c.CreateVector3KeyFrameAnimation();
+    a.InsertKeyFrame(1, {to, 0, 0}, c.CreateLinearEasingFunction());
+    a.Duration(std::chrono::milliseconds(ms));
+    g_tracker.TryUpdatePositionWithAnimation(a);
+}
 void ScrollBy(float velocity) { g_tracker.TryUpdatePositionWithAdditionalVelocity({velocity, 0, 0}); }

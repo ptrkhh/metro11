@@ -25,6 +25,11 @@ inline constexpr float kStartExitScale = 0.64f;
 inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
 inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
 inline constexpr int kTileSlideMs = 200;   // a tile to its new place after a change of the layout [C]
+// Dragging a tile [C]: how much it grows as it is lifted, how long it takes into its place when let go, how often the
+// others make room somewhere else at most, and how fast Start scrolls under it at the screen's edges (DIP/s).
+inline constexpr float kLiftScale = 1.05f;
+inline constexpr int kSettleMs = 150, kPlaceMs = 120;
+inline constexpr float kDragScroll = 900;
 // Starting an app: its tile turns over while it grows to the whole screen, both on cubic-bezier(0.35, 0, 0.25, 1), so the
 // tile's front is seen turning: it is edge-on after 175 ms (on the main curve, after 38). The splash it becomes fades out
 // over the app's window [C].

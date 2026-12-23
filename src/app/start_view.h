@@ -52,7 +52,8 @@ float ScrollEnd();                  // the furthest it scrolls
 ULONGLONG ScrolledAt();             // GetTickCount64 when the tiles last moved
 void ScrollHome();                  // to the start, and ScrollPosition() says so at once
 void ScrollTo(float position);      // at once
-void ScrollStep(float dip);         // by that much, at once
+void ScrollStep(float dip);         // by that much, at once, within its ends; 0: it stops exactly where it is
+void ScrollSteadily(float velocity);   // DIP/s, to the end that way
 void ScrollBy(float velocity);      // DIP/s, with inertia
 
 void EnterView();                   // the opening's motion

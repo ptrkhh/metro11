@@ -36,6 +36,9 @@ unsigned g_generation = 0;   // so an old close animation can't hide a newer ope
 constexpr float kTapSlop = 8;               // a press that moved less is a tap or a hold; more is a pan [C]
 constexpr UINT_PTR kHoldTimer = 1;          // on Start's window, while a finger or pen may become a hold
 constexpr UINT kHoldMs = 500;               // down this long on a tile: its menu
+constexpr float kMouseSlop = 4;             // the mouse drags a tile once it has moved this far [C]
+constexpr UINT_PTR kDragTimer = 2;          // while a tile is dragged
+constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
@@ -47,7 +50,7 @@ struct PressState {                         // the one pointer down on Start
     bool panning = false;
     int tile = -1;                          // the pressed tile, or -1; -2 - i: the button i (Buttons())
     bool right = false;                     // made with the right mouse button (or the pen's): for the tile's menu
-    bool held = false;                      // it opened its tile's menu: from here on it does nothing more
+    bool held = false;                      // it opened its tile's menu, or lifted its tile: letting go launches nothing
 } g_press;
 PanVelocity g_velocity;
 int g_focus = -1;                                // the keyboard's tile, or -1
@@ -116,6 +119,8 @@ std::vector<std::wstring> PinnedIds() {
 }
 
 void Unpress() {
+    EndDrag();   // a tile still lifted goes back
+    KillTimer(StartLayer()->Hwnd(), kDragTimer);
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
     if (g_press.tile >= 0 && size_t(g_press.tile) < TileViews().size()) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
     else if (g_press.tile <= -2) ui::Press(Buttons()[size_t(-2 - g_press.tile)].visual, false);
@@ -171,7 +176,28 @@ void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     }
     ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
     g_press.held = true;
+    g_press.at = p;   // a drag counts from here
     OpenTileMenu(g_press.tile, false);
+}
+
+void Lift(D2D1_POINT_2F p) {   // the pressed tile comes along with the pointer from here on
+    const int tile = g_press.tile;
+    g_press.tile = -1;
+    g_press.held = true;   // also when the drag ends before the press does (Esc, a rebuild)
+    BeginDrag(tile, {g_press.at.x + g_press.startPosition, g_press.at.y}, p);
+    SetTimer(StartLayer()->Hwnd(), kDragTimer, kDragTickMs, nullptr);
+}
+
+void OnDragTimer() {
+    if (!Dragging()) {
+        KillTimer(StartLayer()->Hwnd(), kDragTimer);
+        return;
+    }
+    POINTER_INFO pi{};
+    const bool gone = GetPointerInfo(g_press.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
+                                                      : GetLastError() == ERROR_INVALID_PARAMETER;   // no such pointer any more
+    if (gone) Unpress();   // its release never came
+    else DragTick();
 }
 
 bool OnPointer(UINT msg, WPARAM wp) {
@@ -208,16 +234,36 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, kHoldMs, nullptr);
         return true;
     }
-    case WM_POINTERUPDATE:
+    case WM_POINTERUPDATE: {
         if (!g_press.down || id != g_press.id || !info) return false;
-        if (!finger) {   // the mouse doesn't drag-scroll [C]
-            // its button let go while another is held: no release of its own will come
-            if (!(g_press.right ? IS_POINTER_SECONDBUTTON_WPARAM(wp) : IS_POINTER_FIRSTBUTTON_WPARAM(wp))) Unpress();
+        // No release of its own will come: it never came, or the mouse's button was let go while another is held.
+        if (!(pi.pointerFlags & POINTER_FLAG_INCONTACT) ||
+            (!finger && !(g_press.right ? IS_POINTER_SECONDBUTTON_WPARAM(wp) : IS_POINTER_FIRSTBUTTON_WPARAM(wp)))) {
+            Unpress();
             return true;
         }
-        if (g_press.tile <= -2 || g_press.right || g_press.held) return true;   // nor does a press on a button, or for a menu
+        if (Dragging()) {
+            DragTo(p);
+            return true;
+        }
+        const float moved = std::hypot(p.x - g_press.at.x, p.y - g_press.at.y);
+        if (g_press.held) {   // from the menu it opened on to a drag
+            if (g_press.tile < 0 || moved < kTapSlop) return true;
+            if (g_active || CharmsShowing()) {   // the open menu has the foreground: it has been used, or closed
+                g_press.tile = -1;
+                return true;
+            }
+            CloseMenu(true);
+            Lift(p);
+            return true;
+        }
+        if (!finger) {   // the mouse doesn't drag-scroll [C]
+            if (g_press.tile >= 0 && !g_press.right && moved >= kMouseSlop) Lift(p);
+            return true;
+        }
+        if (g_press.tile <= -2 || g_press.right) return true;   // nor does a press on a button, or for a menu
         g_velocity.Add(p.x, pi.dwTime);
-        if (!g_press.panning && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop) {
+        if (!g_press.panning && moved >= kTapSlop) {
             g_press.panning = true;
             g_press.at = p;   // pan from here, so the tiles don't jump by the slop
             KillTimer(StartLayer()->Hwnd(), kHoldTimer);
@@ -226,8 +272,10 @@ bool OnPointer(UINT msg, WPARAM wp) {
         }
         if (g_press.panning) ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
         return true;
+    }
     case WM_POINTERUP: {
         if (!g_press.down || id != g_press.id) return true;   // handled too, or Windows could make a right click of it
+        if (Dragging() && info && !IS_POINTER_CANCELED_WPARAM(wp)) DropTile(p);
         const PressState press = g_press;
         Unpress();
         if (IS_POINTER_CANCELED_WPARAM(wp) || press.held) return true;   // no tap, no fling; a hold's menu stays open
@@ -269,6 +317,10 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     switch (msg) {
     case WM_KEYDOWN: {
         const bool repeat = (HIWORD(lp) & KF_REPEAT) != 0;   // maybe a key still held from the tile's menu: it does nothing more here
+        if (Dragging()) {   // Esc ends just the drag; the other keys do nothing
+            if (wp == VK_ESCAPE) EndDrag();
+            return wp == VK_ESCAPE;
+        }
         if (wp == VK_ESCAPE && !repeat) {   // back to the last app [C]
             CloseStart(true);
             ui::RestoreForeground();
@@ -285,11 +337,12 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         return false;
     }
     case WM_CONTEXTMENU:   // the Menu key or Shift+F10 (-1); a right click is handled in OnPointer
-        if (lp == -1 && g_focus >= 0) OpenTileMenu(g_focus, true);
+        if (lp == -1 && g_focus >= 0 && !Dragging()) OpenTileMenu(g_focus, true);
         return true;
     case WM_TIMER:
-        if (wp != kHoldTimer) return false;
-        OnHold();
+        if (wp == kHoldTimer) OnHold();
+        else if (wp == kDragTimer) OnDragTimer();
+        else return false;
         return true;
     case WM_ACTIVATE:   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
         g_active = LOWORD(wp) != WA_INACTIVE;
@@ -304,13 +357,14 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     case WM_POINTERHWHEEL:
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL:
-        OnWheel(msg, wp);
+        if (!Dragging()) OnWheel(msg, wp);
         return true;
     }
     return false;
 }
 
 void Build(HMONITOR m) {
+    EndDrag();   // its tile's visual goes
     g_focus = -1;
     g_frame = nullptr;
     g_press.tile = -1;   // a press caught by a rebuild launches nothing; a pan carries on
@@ -354,7 +408,7 @@ void RedrawStart() {
     const std::vector<TileView> before = TileViews();
     const int focus = g_focus;
     Build(StartMonitor());
-    ScrollTo(std::min(ScrollPosition(), ScrollEnd()));
+    ScrollStep(0);   // it stays exactly where it is, within the new end
     g_focus = SameTile(before, focus, TileViews());
     ShowFocus(false);   // it stays scrolled where it was
 }
