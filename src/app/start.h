@@ -6,7 +6,8 @@
 inline constexpr UINT kStartImagesMessage = WM_APP + 6;   // the wallpaper arrived
 void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last app if open
 void OpenStart(HMONITOR monitor);
-void CloseStart(bool animate);        // animate false: at once (mode exit, size change)
+// animate false: at once, with a starting app's splash (mode exit, size change, Explorer's restart, Lock and Power)
+void CloseStart(bool animate);
 bool StartOpen();
 // The bottom-left corner's tip (corners.cpp decides when): a square as tall as the taskbar. Returns its side in pixels.
 LONG ShowStartTip(HMONITOR monitor);

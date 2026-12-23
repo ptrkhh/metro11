@@ -26,6 +26,7 @@
 #include "pan_velocity.h"
 #include "pane.h"
 #include "power.h"
+#include "splash.h"
 #include "start_grid.h"
 #include "start_layout.h"
 #include "tile_color.h"
@@ -411,24 +412,52 @@ int TileAt(D2D1_POINT_2F p) {   // the tile under a point (Start DIPs), with the
     return -1;
 }
 
-void InvokeTile(int i) {
-    if (i < 0 || size_t(i) >= g_tiles.size()) return;
-    const std::wstring app = g_tiles[size_t(i)].app;
-    const HMONITOR m = g_monitor;
-    CloseStart(true);   // its 320 ms close plays while the app comes forward
-    if (app == kDesktopTile) {
-        Do(Action::Desktop, m);
-        return;
-    }
-    const auto apps = Apps();
-    if (const App* a = FindApp(*apps, app)) LaunchOrSwitch(*a, *apps, CurrentSettings().tilesOpenNewWindow);
-    else Log("start: %ls isn't installed any more", app.c_str());
-}
-
 void Unpress() {
     if (g_press.tile >= 0 && size_t(g_press.tile) < g_tiles.size()) ui::Press(g_tiles[size_t(g_press.tile)].visual, false);
     else if (g_press.tile <= -2) ui::Press(g_buttons[size_t(-2 - g_press.tile)].visual, false);
     g_press = {};
+}
+
+// What every closing changes at once. What moves is the caller's; so is running the result, which hides the layer
+// unless Start has opened again.
+std::function<void()> Leave(bool animate) {
+    ResetStartCorner();
+    g_open = false;
+    g_active = false;
+    Unpress();
+    CloseMenu(animate);
+    ui::SetForegroundHome(nullptr);
+    return [generation = ++g_generation] {
+        if (generation == g_generation) g_layer->Hide();
+    };
+}
+
+void ExitTiles() {   // the closing's motion, but for the background
+    g_stage.CenterPoint({g_mon.w / 2, g_mon.h / 2, 0});
+    ui::Animate(g_stage, L"Opacity", 1, 0, 0, motion::kStartExitTilesMs, true);
+    ui::Animate(g_stage, L"Scale.X", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
+    ui::Animate(g_stage, L"Scale.Y", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
+    ui::Animate(g_header, L"Opacity", 1, 0, 0, motion::kStartExitTitleMs, true);
+}
+
+void InvokeTile(int i) {
+    if (i < 0 || size_t(i) >= g_tiles.size()) return;
+    const TileView tile = g_tiles[size_t(i)];
+    const HMONITOR m = g_monitor;
+    const auto apps = Apps();
+    const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
+    if (app && (CurrentSettings().tilesOpenNewWindow || !SwitchTo(*app, *apps))) {   // it starts: its tile becomes its splash
+        const auto hide = Leave(true);
+        ExitTiles();
+        tile.visual.IsVisible(false);   // the splash's card takes its place
+        const float scrolled = ui::Snap(g_position, g_mon.scale);
+        OpenSplash(m, *app, apps, {tile.rect.left - scrolled, tile.rect.top, tile.rect.right - scrolled, tile.rect.bottom},
+                   tile.visual, hide);   // Start's background stays until the card covers it
+        return;
+    }
+    CloseStart(true);   // its 320 ms close plays while the app comes forward
+    if (tile.app == kDesktopTile) Do(Action::Desktop, m);
+    else if (!app) Log("start: %ls isn't installed any more", tile.app.c_str());
 }
 
 bool OnPointer(UINT msg, WPARAM wp) {
@@ -663,36 +692,26 @@ void OpenStart(HMONITOR m) {
     ui::SetForegroundHome(g_layer->Hwnd());
     RaiseEdges();
     g_open = true;
+    CloseSplash(false);   // now that Start covers it: hidden with the foreground, it would let an app come forward
     RefreshApps(g_app, PinnedIds());   // fresh for the next opening
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     Log("start: open in %.1f ms%s", ms, keyboard ? "" : "; Windows refused it the keyboard");
 }
 
 void CloseStart(bool animate) {
+    if (!animate) CloseSplash(false);   // everything of Start's goes, also when only a splash is left of it
     if (!g_open) return;
-    ResetStartCorner();
-    g_open = false;
-    g_active = false;
-    Unpress();
-    CloseMenu(animate);
-    ui::SetForegroundHome(nullptr);
-    const unsigned generation = ++g_generation;
+    const auto hide = Leave(animate);
     if (!animate) {
-        g_layer->Hide();
+        hide();
         return;
     }
     ui::Then(
         [] {
-            g_stage.CenterPoint({g_mon.w / 2, g_mon.h / 2, 0});
-            ui::Animate(g_stage, L"Opacity", 1, 0, 0, motion::kStartExitTilesMs, true);
-            ui::Animate(g_stage, L"Scale.X", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
-            ui::Animate(g_stage, L"Scale.Y", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
-            ui::Animate(g_header, L"Opacity", 1, 0, 0, motion::kStartExitTitleMs, true);
+            ExitTiles();
             ui::Animate(g_background, L"Opacity", 1, 0, motion::kStartExitBackgroundDelayMs, motion::kStartExitBackgroundMs, true);
         },
-        [generation] {
-            if (generation == g_generation) g_layer->Hide();   // not opened again meanwhile
-        });
+        hide);
 }
 
 bool StartOpen() { return g_open; }

@@ -43,6 +43,8 @@ inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
+inline constexpr float kSplashIcon = 128;   // a starting app's icon, in the middle of its splash [C]
+inline constexpr float kFlipDepth = 2;   // how far the eye is from the flipping tile, in screen widths: less is deeper [C]
 // The bottom-left corner's tip, in Windows' DIPs: a square as tall as the taskbar [U]. The rest [C].
 inline constexpr float kStartTip = 48;   // its side when the taskbar can't be measured
 inline constexpr float kStartTipLogo = 28.0f / 72;   // the logo's part of the side

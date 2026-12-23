@@ -56,3 +56,6 @@ metro11_test(pan_velocity_test)
 
 target_sources(metro11_core PRIVATE start_corner.cpp)
 metro11_test(start_corner_test)
+
+target_sources(metro11_core PRIVATE launch_wait.cpp)
+metro11_test(launch_wait_test)

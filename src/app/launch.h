@@ -3,12 +3,22 @@
 #include <vector>
 #include "apps.h"
 
-// Spec 9.5's tap: the app's most recent window comes forward if it has one; otherwise the app starts, unelevated,
-// through shell:AppsFolder\<id> on a worker thread. `apps` is the list the window checks compare against.
-// With `newWindow` it never looks for a window and always starts the app.
-void LaunchOrSwitch(const App& app, const std::vector<App>& apps, bool newWindow);
+// Spec 9.5's tap: the app's most recent window comes forward if it has one. False: it has none (or a minimized one that
+// isn't ours to restore), so the app is to be started; splash.h does that. `apps` is the list the window checks compare
+// against.
+bool SwitchTo(const App& app, const std::vector<App>& apps);
 HWND FindAppWindow(const App& app, const std::vector<App>& apps);   // its most recent top-level window, or null
 // Opens `target` (a shell: path, a URI, a web address) as a double-click would, on a worker thread: the UI thread never
 // waits on the shell, because the watchdog kills an app that doesn't answer for 2-3 s while Start is open. What opens
-// may take the foreground, also if our window has closed by then. `name` is for the log.
-void ShellOpen(std::wstring target, std::wstring name);
+// may take the foreground, also if our window has closed by then. `name` is for the log. If it can't be opened, `notify`
+// gets kLaunchFailedMessage with `launch` as its wParam.
+void ShellOpen(std::wstring target, std::wstring name, HWND notify = nullptr, WPARAM launch = 0);
+inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
+
+// What a starting app's splash looks at every 50 ms: only the foreground window, and windows that aren't in `before`.
+std::vector<HWND> TopLevelWindows();   // sorted; `before`, taken just before the launch
+struct LaunchSight {
+    HWND window = nullptr;   // the app's: the foreground window if it is the app's, else a new one
+    HWND other = nullptr;    // another program's window that has the foreground
+};
+LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before);

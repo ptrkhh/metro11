@@ -5,6 +5,7 @@
 #include <dwmapi.h>
 #include <appmodel.h>
 #include <winrt/base.h>
+#include <algorithm>
 #include <string>
 #include <thread>
 #include <utility>
@@ -46,11 +47,13 @@ ProcessFacts FactsOf(DWORD pid) {
     return f;
 }
 
-bool Candidate(HWND w) {   // a window the user could switch to
-    if (!IsWindowVisible(w) || GetWindow(w, GW_OWNER) || ui::IsOurs(w)) return false;
-    if (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return false;
+bool OnScreen(HWND w) {
     DWORD cloaked = 0;
-    return FAILED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) || cloaked == 0;
+    return IsWindowVisible(w) && (FAILED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) || cloaked == 0);
+}
+
+bool Candidate(HWND w) {   // a window the user could switch to
+    return OnScreen(w) && !GetWindow(w, GW_OWNER) && !ui::IsOurs(w) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
 }
 
 bool Belongs(HWND w, const App& app, const std::vector<App>& apps) {
@@ -86,29 +89,63 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
     return search.found ? search.found : search.topmost;
 }
 
-void LaunchOrSwitch(const App& app, const std::vector<App>& apps, bool newWindow) {
-    if (const HWND w = newWindow ? nullptr : FindAppWindow(app, apps)) {
-        if (!IsIconic(w) || ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
-            if (ui::Activate(w)) Log("launch: switched to %ls", app.name.c_str());
-            else Log("launch: Windows refused to switch to %ls (error %lu)", app.name.c_str(), GetLastError());
-            return;
-        }
+bool SwitchTo(const App& app, const std::vector<App>& apps) {
+    const HWND w = FindAppWindow(app, apps);
+    if (!w) return false;
+    if (IsIconic(w) && !ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
         // Minimized, and not ours to restore (an elevated app): launching it is what's left.
         Log("launch: Windows refused to restore %ls (error %lu)", app.name.c_str(), GetLastError());
+        return false;
     }
-    ShellOpen(L"shell:AppsFolder\\" + app.id, app.name);
+    if (ui::Activate(w)) Log("launch: switched to %ls", app.name.c_str());
+    else Log("launch: Windows refused to switch to %ls (error %lu)", app.name.c_str(), GetLastError());
+    return true;
 }
 
-void ShellOpen(std::wstring target, std::wstring name) {
+std::vector<HWND> TopLevelWindows() {
+    std::vector<HWND> all;
+    EnumWindows([](HWND w, LPARAM lp) -> BOOL { reinterpret_cast<std::vector<HWND>*>(lp)->push_back(w); return TRUE; },
+                reinterpret_cast<LPARAM>(&all));
+    std::sort(all.begin(), all.end());
+    return all;
+}
+
+LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before) {
+    HWND front = GetForegroundWindow();
+    // A window can have the foreground before it shows (a Store app's frame is cloaked until it is ready): not there yet.
+    if (front && (!OnScreen(front) || ui::IsOurs(front))) front = nullptr;
+    if (front && Belongs(front, app, apps)) return {front, nullptr};
+    struct Search {
+        const App& app;
+        const std::vector<App>& apps;
+        const std::vector<HWND>& before;
+        HWND found = nullptr;
+    } search{app, apps, before};
+    EnumWindows(
+        [](HWND w, LPARAM lp) -> BOOL {
+            auto& s = *reinterpret_cast<Search*>(lp);
+            if (std::binary_search(s.before.begin(), s.before.end(), w) || !Candidate(w) || !Belongs(w, s.app, s.apps)) return TRUE;
+            s.found = w;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return {search.found, front};
+}
+
+void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launch) {
     AllowSetForegroundWindow(ASFW_ANY);   // now, while the user's tap still gives us the right: what opens may come forward
-    std::thread([target = std::move(target), name = std::move(name)] {
+    std::thread([target = std::move(target), name = std::move(name), notify, launch] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   // ShellExecuteEx asks for COM, STA
         SHELLEXECUTEINFOW sei{sizeof sei};
         sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // this thread ends right after; never "runas": apps start unelevated
         sei.lpFile = target.c_str();
         sei.nShow = SW_SHOWNORMAL;
-        if (ShellExecuteExW(&sei)) Log("launch: started %ls", name.c_str());
-        else Log("launch: can't start %ls (error %lu)", name.c_str(), GetLastError());
+        if (ShellExecuteExW(&sei)) {
+            Log("launch: started %ls", name.c_str());
+        } else {
+            Log("launch: can't start %ls (error %lu)", name.c_str(), GetLastError());
+            if (notify) PostMessageW(notify, kLaunchFailedMessage, launch, 0);
+        }
         CoUninitialize();
     }).detach();
 }

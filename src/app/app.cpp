@@ -18,6 +18,7 @@
 #include "mode.h"
 #include "pane.h"
 #include "settings.h"
+#include "splash.h"
 #include "start.h"
 #include "tray.h"
 #include "ui.h"
@@ -265,6 +266,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnRawTouch();
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
+        CloseSplash(false);
         // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
         // the app coming forward would make them close themselves, animated.
         if (StartOpen()) ui::RestoreForeground();

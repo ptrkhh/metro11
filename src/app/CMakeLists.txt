@@ -21,7 +21,7 @@ target_link_libraries(metro11 PRIVATE propsys)
 
 target_sources(metro11 PRIVATE start.cpp)
 
-target_sources(metro11 PRIVATE launch.cpp)
+target_sources(metro11 PRIVATE launch.cpp splash.cpp)
 
 target_sources(metro11 PRIVATE menu.cpp account.cpp images.cpp)
 target_link_libraries(metro11 PRIVATE windowscodecs shlwapi)
