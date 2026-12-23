@@ -6,11 +6,13 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "actions.h"
 #include "app.h"
 #include "apps.h"
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
+#include "launch.h"
 #include "look.h"
 #include "motion.h"
 #include "pan_velocity.h"
@@ -64,6 +66,52 @@ struct PressState {                         // the one pointer down on Start
     int tile = -1;                          // the pressed tile, or -1
 } g_press;
 PanVelocity g_velocity;
+int g_focus = -1;                                // the keyboard's tile, or -1
+wuc::SpriteVisual g_frame{nullptr};              // its frame, inside g_scroll
+
+void ShowFocus() {
+    if (g_frame) g_scroll.Children().Remove(g_frame);
+    g_frame = nullptr;
+    if (g_focus < 0 || size_t(g_focus) >= g_tiles.size()) return;
+    const D2D1_RECT_F r = g_tiles[size_t(g_focus)].rect;
+    const float w = r.right - r.left + 8, h = r.bottom - r.top + 8;
+    g_frame = ui::Sprite(w, h, g_mon.scale, [w, h](ID2D1DeviceContext* dc) {   // 2 DIP, 2 DIP outside the tile
+        ui::FillRect(dc, {0, 0, w, 2}, look::kText);
+        ui::FillRect(dc, {0, h - 2, w, h}, look::kText);
+        ui::FillRect(dc, {0, 0, 2, h}, look::kText);
+        ui::FillRect(dc, {w - 2, 0, w, h}, look::kText);
+    });
+    g_frame.Offset({r.left - 4, r.top - 4, 0});
+    g_scroll.Children().InsertAtTop(g_frame);
+    // scroll it into view, keeping the page margin
+    if (r.left - g_position < look::kStartLeft) g_tracker.TryUpdatePosition({r.left - look::kStartLeft, 0, 0});
+    else if (r.right - g_position > g_mon.w - look::kStartLeft)
+        g_tracker.TryUpdatePosition({r.right - (g_mon.w - look::kStartLeft), 0, 0});
+}
+
+void MoveFocus(WPARAM key) {   // to the nearest tile that way: distance along it, plus twice the distance across
+    if (g_tiles.empty()) return;
+    if (g_focus < 0) {
+        g_focus = 0;
+        ShowFocus();
+        return;
+    }
+    const auto centre = [](const D2D1_RECT_F& r) { return D2D1_POINT_2F{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; };
+    const D2D1_POINT_2F from = centre(g_tiles[size_t(g_focus)].rect);
+    int best = -1;
+    float bestScore = 0;
+    for (size_t i = 0; i < g_tiles.size(); ++i) {
+        const D2D1_POINT_2F c = centre(g_tiles[i].rect);
+        const float dx = c.x - from.x, dy = c.y - from.y;
+        const float along = key == VK_RIGHT ? dx : key == VK_LEFT ? -dx : key == VK_DOWN ? dy : -dy;
+        const float across = key == VK_RIGHT || key == VK_LEFT ? std::abs(dy) : std::abs(dx);
+        if (along < 1) continue;
+        const float score = along + 2 * across;
+        if (best < 0 || score < bestScore) best = int(i), bestScore = score;
+    }
+    if (best >= 0) g_focus = best;
+    ShowFocus();
+}
 
 struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerOwner> {
     void CustomAnimationStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerCustomAnimationStateEnteredArgs&) {}
@@ -133,6 +181,8 @@ void Build(HMONITOR m) {
     g_scroll.Children().RemoveAll();
     g_groups.clear();
     g_tiles.clear();
+    g_focus = -1;
+    g_frame = nullptr;
     g_press.tile = -1;   // a press caught by a rebuild launches nothing; a pan carries on
 
     g_background = ui::Fill(g_mon.w, g_mon.h, s.startBackground);
@@ -225,8 +275,17 @@ int TileAt(D2D1_POINT_2F p) {   // the tile under a point (Start DIPs), with the
     return -1;
 }
 
-void InvokeTile(int i) {   // Task 9 launches or switches
-    Log("start: tile %d", i);
+void InvokeTile(int i) {
+    if (i < 0 || size_t(i) >= g_tiles.size()) return;
+    const std::wstring app = g_tiles[size_t(i)].app;
+    const HMONITOR m = g_monitor;
+    CloseStart(true);   // its 320 ms close plays while the app comes forward
+    if (app == kDesktopTile) {
+        Do(Action::Desktop, m);
+        return;
+    }
+    const auto apps = Apps();
+    if (const App* a = FindApp(*apps, app)) LaunchOrSwitch(*a, *apps);
 }
 
 void Unpress() {
@@ -249,6 +308,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
             Unpress();
         }
         g_press = {true, id, pi.pointerType, p, g_position, false, TileAt(p)};
+        if (g_focus >= 0) { g_focus = -1; ShowFocus(); }   // the pointer takes over from the keyboard
         if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
             if (GetTickCount64() - g_movedMs < 100) g_press.tile = -1;   // still coasting: this touch only stops the tiles [C]
             g_tracker.TryUpdatePosition({g_position, 0, 0});   // a finger going down stops the inertia [C]
@@ -308,6 +368,14 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         if (wp == VK_ESCAPE) {   // back to the last app [C]
             CloseStart(true);
             ui::RestoreForeground();
+            return true;
+        }
+        if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
+            MoveFocus(wp);
+            return true;
+        }
+        if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0) {
+            InvokeTile(g_focus);
             return true;
         }
         return false;

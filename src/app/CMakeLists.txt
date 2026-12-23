@@ -20,3 +20,5 @@ target_sources(metro11 PRIVATE apps.cpp)
 target_link_libraries(metro11 PRIVATE propsys)
 
 target_sources(metro11 PRIVATE start.cpp)
+
+target_sources(metro11 PRIVATE launch.cpp)
