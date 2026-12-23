@@ -78,11 +78,13 @@ int main() {
     CHECK(Settings{}.startAccent == 0xFF4617B4u);
     CHECK(!Settings{}.startWallpaper);
     CHECK(Settings{}.startScale == 1.0f);
+    CHECK(!Settings{}.tilesOpenNewWindow);
     Settings look;
     look.startBackground = 0xFF008D8Fu;
     look.startAccent = 0xFF00D1D2u;
     look.startWallpaper = true;
     look.startScale = 1.2f;
+    look.tilesOpenNewWindow = true;
     CHECK(SettingsFromJson(SettingsToJson(look)) == look);
     CHECK(SettingsToJson(look).find("\"startBackground\":\"#008D8F\"") != std::string::npos);
     CHECK(SettingsFromJson("{\"startBackground\":\"purple\"}")->startBackground == 0xFF180052u);
@@ -90,5 +92,6 @@ int main() {
     CHECK(!SettingsFromJson("{\"startWallpaper\":\"yes\"}").has_value());
     CHECK(SettingsFromJson("{\"startScale\":1.5}")->startScale == 1.0f);
     CHECK(!SettingsFromJson("{\"startScale\":\"big\"}").has_value());
+    CHECK(!SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}").has_value());
     std::filesystem::remove_all(dir);
 }

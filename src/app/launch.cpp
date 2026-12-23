@@ -86,8 +86,8 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
     return search.found ? search.found : search.topmost;
 }
 
-void LaunchOrSwitch(const App& app, const std::vector<App>& apps) {
-    if (const HWND w = FindAppWindow(app, apps)) {
+void LaunchOrSwitch(const App& app, const std::vector<App>& apps, bool newWindow) {
+    if (const HWND w = newWindow ? nullptr : FindAppWindow(app, apps)) {
         if (!IsIconic(w) || ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
             if (ui::Activate(w)) Log("launch: switched to %ls", app.name.c_str());
             else Log("launch: Windows refused to switch to %ls (error %lu)", app.name.c_str(), GetLastError());

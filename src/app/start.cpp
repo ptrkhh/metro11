@@ -421,7 +421,7 @@ void InvokeTile(int i) {
         return;
     }
     const auto apps = Apps();
-    if (const App* a = FindApp(*apps, app)) LaunchOrSwitch(*a, *apps);
+    if (const App* a = FindApp(*apps, app)) LaunchOrSwitch(*a, *apps, CurrentSettings().tilesOpenNewWindow);
     else Log("start: %ls isn't installed any more", app.c_str());
 }
 
