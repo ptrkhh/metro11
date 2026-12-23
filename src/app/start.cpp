@@ -707,11 +707,14 @@ void ShowStartTip(HMONITOR m) {
     const float s = look::kStartTip;
     const uint32_t accent = CurrentSettings().startAccent;
     g_tip->Root().Children().RemoveAll();
-    g_tip->Root().Children().InsertAtTop(ui::Sprite(s, s, mon.scale, [s, accent](ID2D1DeviceContext* dc) {
+    const wuc::SpriteVisual box = ui::Sprite(s, s, mon.scale, [s, accent](ID2D1DeviceContext* dc) {
         ui::FillRect(dc, {0, 0, s, s}, accent);
         ui::StartLogo(dc, {0, 0, s, s}, 28, look::kText);
-    }));
-    g_tip->Place(m, {0, mon.h - s, s, mon.h}, 1);
+    });
+    const float top = ui::Snap(mon.h - s, mon.scale);
+    box.Offset({0, top, 0});   // Place keeps monitor positions: the sprite sits where the window is
+    g_tip->Root().Children().InsertAtTop(box);
+    g_tip->Place(m, {0, top, s, mon.h}, 1);
     g_tip->Show(false);   // above the taskbar, which shows itself when the cursor reaches the bottom edge
 }
 
