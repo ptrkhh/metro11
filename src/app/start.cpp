@@ -81,7 +81,7 @@ void ShowFocus() {
         ui::FillRect(dc, {0, 0, 2, h}, look::kText);
         ui::FillRect(dc, {w - 2, 0, w, h}, look::kText);
     });
-    g_frame.Offset({r.left - 4, r.top - 4, 0});
+    g_frame.Offset({ui::Snap(r.left - 4, g_mon.scale), ui::Snap(r.top - 4, g_mon.scale), 0});
     g_scroll.Children().InsertAtTop(g_frame);
     // scroll it into view, keeping the page margin
     if (r.left - g_position < look::kStartLeft) g_tracker.TryUpdatePosition({r.left - look::kStartLeft, 0, 0});
@@ -97,15 +97,21 @@ void MoveFocus(WPARAM key) {   // to the nearest tile that way: distance along i
         return;
     }
     const auto centre = [](const D2D1_RECT_F& r) { return D2D1_POINT_2F{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; };
-    const D2D1_POINT_2F from = centre(g_tiles[size_t(g_focus)].rect);
+    const D2D1_RECT_F current = g_tiles[size_t(g_focus)].rect;
+    const D2D1_POINT_2F from = centre(current);
     int best = -1;
     float bestScore = 0;
     for (size_t i = 0; i < g_tiles.size(); ++i) {
         const D2D1_POINT_2F c = centre(g_tiles[i].rect);
+        const D2D1_RECT_F& r = g_tiles[i].rect;
+        const bool past = key == VK_RIGHT  ? r.left >= current.right
+                          : key == VK_LEFT ? r.right <= current.left
+                          : key == VK_DOWN ? r.top >= current.bottom
+                                           : r.bottom <= current.top;
+        if (!past) continue;   // wholly that way, so Left never lands on a tile below
         const float dx = c.x - from.x, dy = c.y - from.y;
         const float along = key == VK_RIGHT ? dx : key == VK_LEFT ? -dx : key == VK_DOWN ? dy : -dy;
         const float across = key == VK_RIGHT || key == VK_LEFT ? std::abs(dy) : std::abs(dx);
-        if (along < 1) continue;
         const float score = along + 2 * across;
         if (best < 0 || score < bestScore) best = int(i), bestScore = score;
     }
@@ -286,6 +292,7 @@ void InvokeTile(int i) {
     }
     const auto apps = Apps();
     if (const App* a = FindApp(*apps, app)) LaunchOrSwitch(*a, *apps);
+    else Log("start: %ls isn't installed any more", app.c_str());
 }
 
 void Unpress() {

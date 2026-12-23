@@ -68,25 +68,32 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
     struct Search {
         const App* app;
         const std::vector<App>* apps;
-        HWND found = nullptr;
+        HWND found = nullptr, topmost = nullptr;
     } search{&app, &apps};
     EnumWindows(
-        [](HWND w, LPARAM lp) -> BOOL {   // Z-order: the first match is the most recent
+        [](HWND w, LPARAM lp) -> BOOL {   // Z-order: the first match is the most recent; topmost ones come before all others
             auto& s = *reinterpret_cast<Search*>(lp);
             if (!Candidate(w) || !Belongs(w, *s.app, *s.apps)) return TRUE;
+            if (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) {   // e.g. picture-in-picture: only if there is no other
+                if (!s.topmost) s.topmost = w;
+                return TRUE;
+            }
             s.found = w;
             return FALSE;
         },
         reinterpret_cast<LPARAM>(&search));
-    return search.found;
+    return search.found ? search.found : search.topmost;
 }
 
 void LaunchOrSwitch(const App& app, const std::vector<App>& apps) {
     if (const HWND w = FindAppWindow(app, apps)) {
-        if (IsIconic(w)) ShowWindowAsync(w, SW_RESTORE);   // async, so a hung app can't freeze Start
-        SetForegroundWindow(w);   // we have the foreground: the tap was ours
-        Log("launch: switched to %ls", app.name.c_str());
-        return;
+        if (!IsIconic(w) || ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
+            if (ui::Activate(w)) Log("launch: switched to %ls", app.name.c_str());
+            else Log("launch: Windows refused to switch to %ls (error %lu)", app.name.c_str(), GetLastError());
+            return;
+        }
+        // Minimized, and not ours to restore (an elevated app): launching it is what's left.
+        Log("launch: Windows refused to restore %ls (error %lu)", app.name.c_str(), GetLastError());
     }
     AllowSetForegroundWindow(ASFW_ANY);   // let the new app take the foreground from us
     std::thread([id = app.id, name = app.name] {
