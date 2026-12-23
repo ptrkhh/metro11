@@ -91,11 +91,13 @@ int main() {
     look.startAccent = 0xFF00D1D2u;
     look.startWallpaper = true;
     look.startScale = 1.2f;
+    look.appsByDate = true;
     CHECK(SettingsFromJson(SettingsToJson(look)) == look);
     CHECK(SettingsToJson(look).find("\"startBackground\":\"#008D8F\"") != std::string::npos);
     CHECK(SettingsFromJson("{\"startBackground\":\"purple\"}")->startBackground == 0xFF180052u);
     CHECK(!SettingsFromJson("{\"startBackground\":4617}").has_value());
     CHECK(!SettingsFromJson("{\"startWallpaper\":\"yes\"}").has_value());
+    CHECK(!SettingsFromJson("{\"appsByDate\":\"yes\"}").has_value());
     CHECK(SettingsFromJson("{\"startScale\":1.5}")->startScale == 1.0f);
     CHECK(!SettingsFromJson("{\"startScale\":\"big\"}").has_value());
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value

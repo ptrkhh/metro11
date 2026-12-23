@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <cwctype>
+#include "same_text.h"
 
 namespace {
 bool Has(const StartLayout& l, TileRef t) { return t.group < l.groups.size() && t.tile < l.groups[t.group].tiles.size(); }
@@ -55,4 +56,25 @@ void RenameGroup(StartLayout& l, size_t group, std::wstring name) {
     if (!name.empty() && IS_HIGH_SURROGATE(name.back())) name.pop_back();   // never half a character: cut here, or by the text field
     while (!name.empty() && iswspace(name.back())) name.pop_back();
     l.groups[group].name = std::move(name);
+}
+
+bool IsPinned(const StartLayout& l, std::wstring_view app) {
+    return std::any_of(l.groups.begin(), l.groups.end(), [&](const TileGroup& g) {
+        return std::any_of(g.tiles.begin(), g.tiles.end(), [&](const Tile& t) { return SameText(t.app, app); });
+    });
+}
+
+bool PinApp(StartLayout& l, std::wstring app) {
+    size_t count = 0;
+    for (const TileGroup& g : l.groups) count += g.tiles.size();
+    if (count >= kMaxTiles || IsPinned(l, app)) return false;
+    if (l.groups.empty() || !l.groups.back().name.empty()) l.groups.emplace_back();
+    l.groups.back().tiles.push_back({std::move(app)});
+    return true;
+}
+
+void UnpinApp(StartLayout& l, std::wstring_view app) {
+    std::erase_if(l.groups, [&](TileGroup& g) {
+        return std::erase_if(g.tiles, [&](const Tile& t) { return SameText(t.app, app); }) && g.tiles.empty();
+    });
 }

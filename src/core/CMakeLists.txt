@@ -68,3 +68,12 @@ metro11_test(drop_target_test)
 
 target_sources(metro11_core PRIVATE zoom_layout.cpp)
 metro11_test(zoom_layout_test)
+
+target_sources(metro11_core PRIVATE app_order.cpp)
+metro11_test(app_order_test)
+
+target_sources(metro11_core PRIVATE page_swipe.cpp)
+metro11_test(page_swipe_test)
+
+target_sources(metro11_core PRIVATE seen_apps.cpp)
+metro11_test(seen_apps_test)

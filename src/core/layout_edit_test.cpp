@@ -85,4 +85,18 @@ int main() {
     MoveGroup(l, 0, 4);
     RenameGroup(l, 4, L"no");
     CHECK(l == before);
+
+    StartLayout pins;
+    CHECK(PinApp(pins, L"a") && pins.groups.size() == 1 && pins.groups[0].tiles[0].size == TileSize::Medium);
+    CHECK(PinApp(pins, L"b") && pins.groups[0].tiles.size() == 2);          // the last group has no name: into it
+    CHECK(!PinApp(pins, L"A") && IsPinned(pins, L"B") && !IsPinned(pins, L"c"));
+    pins.groups[0].name = L"Work";
+    CHECK(PinApp(pins, L"c") && pins.groups.size() == 2 && pins.groups[1].tiles[0].app == L"c" && pins.groups[1].name.empty());
+    pins.groups[0].tiles.push_back({L"c"});                                 // a second tile of the same app, by hand
+    UnpinApp(pins, L"C");
+    CHECK(pins.groups.size() == 1 && pins.groups[0].tiles.size() == 2 && !IsPinned(pins, L"c"));
+    UnpinApp(pins, L"gone");
+    CHECK(pins.groups[0].tiles.size() == 2);
+    StartLayout full{{{L"", std::vector<Tile>(kMaxTiles, Tile{L"x"})}}};
+    CHECK(!PinApp(full, L"y") && full.groups[0].tiles.size() == kMaxTiles);
 }

@@ -24,6 +24,7 @@ std::string SettingsToJson(const Settings& s) {
     o.SetNamedValue(L"startAccent", JsonValue::CreateStringValue(HexColor(s.startAccent)));
     o.SetNamedValue(L"startWallpaper", JsonValue::CreateBooleanValue(s.startWallpaper));
     o.SetNamedValue(L"startScale", JsonValue::CreateNumberValue(std::stod(std::format("{}", s.startScale))));
+    o.SetNamedValue(L"appsByDate", JsonValue::CreateBooleanValue(s.appsByDate));
     return winrt::to_string(o.Stringify());
 }
 
@@ -70,6 +71,11 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         if (v.ValueType() != JsonValueType::Number) return std::nullopt;
         const double scale = v.GetNumber();
         if (scale >= 1 && scale <= 1.4) s.startScale = float(scale);   // 1-1.4, what the tray offers
+    }
+    if (o.HasKey(L"appsByDate")) {
+        const IJsonValue v = o.GetNamedValue(L"appsByDate");
+        if (v.ValueType() != JsonValueType::Boolean) return std::nullopt;
+        s.appsByDate = v.GetBoolean();
     }
     return s;
 }
