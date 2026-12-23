@@ -29,19 +29,21 @@ constexpr UINT kCmdSize = 1000;                                     // kCmdSize 
 constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms and Start sizes, %
 constexpr UINT kCmdStartSize = 2000;                                // kCmdStartSize + percent: Start's size
 constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
+constexpr UINT_PTR kSigninTimer = 2;   // sign-in: waits for the desktop, then opens Start
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
+int g_signinTicks = 0;
 Settings g_settings;
 Tray g_tray;
 bool g_modeApplied = false;   // the mode is running: EnterMode worked, so Windows' originals are saved and auto-hide may be put back
 
-// First run: start with Windows (HKCU Run key). Later: keep an existing entry pointing at this exe, in case
-// the folder moved. An entry the user deleted stays deleted.
+// First run: start with Windows (HKCU Run key). Later: keep an existing entry pointing at this exe up to date
+// (the folder moved, or an older command). An entry the user deleted stays deleted.
 void UpdateAutostart(bool firstRun) {
-    const std::wstring command = L"\"" + ExePath() + L"\"";
-    wchar_t current[MAX_PATH + 3] = L"";
+    const std::wstring command = L"\"" + ExePath() + L"\" --signin";   // sign-in lands on Start (spec 9.9)
+    wchar_t current[MAX_PATH + 16] = L"";
     DWORD size = sizeof current;
     const bool exists =
         RegGetValueW(HKEY_CURRENT_USER, kRunKey, L"metro11", RRF_RT_REG_SZ, nullptr, current, &size) == ERROR_SUCCESS;
@@ -237,6 +239,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 PollCorners(cursor);
             }
         }
+        if (wp == kSigninTimer) {   // the desktop is ready once Explorer's taskbar is up and our app list has arrived
+            const bool ready = FindWindowW(L"Shell_TrayWnd", nullptr) && !Apps()->empty();
+            if (ready || ++g_signinTicks >= 120 || !g_modeApplied) {
+                KillTimer(hwnd, kSigninTimer);
+                if (ready && g_modeApplied) OpenStart(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
+                Log("app: sign-in %s", !g_modeApplied ? "found the mode off, so Start stays closed"
+                                       : ready        ? "opened Start"
+                                                      : "gave up waiting for the desktop");
+            } else if (Apps()->empty()) {
+                RefreshApps(g_hwnd, {});   // the first listing can come back empty right after sign-in; a no-op while one runs
+            }
+        }
         return 0;
     case WM_INPUT:   // a touchscreen contact, from the raw-input sink edges.cpp registered
         OnRawTouch();
@@ -297,6 +311,7 @@ int RunApp() {
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
     UpdateTip();   // after the mode starts: the tip follows g_modeApplied
+    if (wcsstr(GetCommandLineW(), L" --signin") && g_modeApplied) SetTimer(g_hwnd, kSigninTimer, 500, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

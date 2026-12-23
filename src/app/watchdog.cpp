@@ -111,9 +111,12 @@ int RunWatchdog() {
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     RotateLog();
     Log("watchdog: start");
-    std::wstring commandLine = L"\"" + ExePath() + L"\" --app";
+    const std::wstring base = L"\"" + ExePath() + L"\" --app";
+    bool signin = wcsstr(GetCommandLineW(), L"--signin") != nullptr;   // from the Run key: only the first app lands on Start
     std::vector<uint64_t> crashes;
     for (;;) {
+        std::wstring commandLine = base + (signin ? L" --signin" : L"");
+        signin = false;
         STARTUPINFOW si{sizeof si};
         PROCESS_INFORMATION app{};
         if (CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &app)) {
