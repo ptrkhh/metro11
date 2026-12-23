@@ -8,7 +8,9 @@
 #include "app.h"
 #include "app_order.h"
 #include "apps.h"
+#include "apps_page.h"
 #include "look.h"
+#include "motion.h"
 #include "new_apps.h"
 #include "start_view.h"
 #include "tile_color.h"
@@ -16,16 +18,17 @@
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
-struct RowLook {   // all that a row's or a heading's drawing shows
-    bool heading = false;
+struct RowLook {   // all that the drawing of a row, a heading or a letter shows
+    enum Kind { Row, Heading, Letter } kind = Row;
+    float w = look::kAppWidth;
     std::wstring text;
     uint32_t color = 0;                   // the app's own, or the accent
     uint32_t newColor = 0;                // "NEW"'s; 0: it isn't
     std::shared_ptr<const Pixels> icon;   // null until loaded. Held, so another icon never gets its address
     bool operator==(const RowLook&) const = default;
 };
-struct Piece {     // a row or a heading, in the order of their places
-    int row = -1;                         // in g_rows; -1: a heading
+struct Piece {     // a letter, a row or a heading, in this order and that of their places
+    int index = -1;                       // in g_letters or g_rows; a heading: -1
     D2D1_RECT_F rect{};
     RowLook look;
     ui::Drawing drawing;                  // of `look`
@@ -34,12 +37,17 @@ struct Piece {     // a row or a heading, in the order of their places
 };
 std::vector<Piece> g_pieces;
 std::vector<AppRow> g_rows;
+std::vector<AppLetter> g_letters;
 float g_scale = 0;                        // the last plan's
 bool g_drawn = false;                     // something was really drawn since the last plan
 
 wuc::ContainerVisual Rows() {   // they scroll inside AppsVisual()
     static const wuc::ContainerVisual rows = ui::Compositor().CreateContainerVisual();
     return rows;
+}
+wuc::ContainerVisual Letters() {
+    static const wuc::ContainerVisual letters = ui::Compositor().CreateContainerVisual();
+    return letters;
 }
 
 int LocalDay(int64_t unixTime) {   // days since 1970, local time; 0: unknown
@@ -48,9 +56,16 @@ int LocalDay(int64_t unixTime) {   // days since 1970, local time; 0: unknown
 }
 
 void Draw(Piece& p) {
-    const float w = look::kAppWidth, h = look::kAppRow, scale = g_scale;
+    const float w = p.look.w, h = p.look.kind == RowLook::Letter ? look::kLetter : look::kAppRow, scale = g_scale;
     const wuc::SpriteVisual drawn = ui::Sprite(w, h, scale, [&look = p.look, w, h, scale](ID2D1DeviceContext* dc) {   // shows nothing that isn't in `look`
-        if (look.heading) {
+        if (look.kind == RowLook::Letter) {
+            dc->Clear(D2D1::ColorF(look.color & 0xFFFFFF));   // all of it, as a tile's
+            const float room = w - 2 * look::kLetterPad, wide = ui::TextWidth(look.text, look::kLetterText, DWRITE_FONT_WEIGHT_SEMI_LIGHT);
+            ui::Text(dc, look.text, wide > room ? look::kLetterText * room / wide : look::kLetterText, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
+                     {look::kLetterPad, 0, w, h - look::kLetterPad / 2}, look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+            return;
+        }
+        if (look.kind == RowLook::Heading) {
             ui::Text(dc, look.text, look::kGroupName, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, h}, look::kText,
                      DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             return;
@@ -71,8 +86,9 @@ void Draw(Piece& p) {
     }
     p.visual = drawn;
     p.visual.Offset({p.rect.left, p.rect.top, 0});
-    Rows().Children().InsertAtTop(p.visual);
-    if (p.row >= 0) g_rows[size_t(p.row)].visual = p.visual;
+    (p.look.kind == RowLook::Letter ? Letters() : Rows()).Children().InsertAtTop(p.visual);
+    if (p.look.kind == RowLook::Letter) g_letters[size_t(p.index)].visual = p.visual;
+    if (p.look.kind == RowLook::Row) g_rows[size_t(p.index)].visual = p.visual;
 }
 
 Piece* NextPiece(bool missingOnly) {   // on the screen first; null: all are built
@@ -80,7 +96,8 @@ Piece* NextPiece(bool missingOnly) {   // on the screen first; null: all are bui
     Piece* next = nullptr;
     for (Piece& p : g_pieces) {
         if (p.built || (missingOnly && p.visual)) continue;
-        if (p.rect.right > left && p.rect.left < left + StartMon().w) return &p;
+        const bool letter = p.look.kind == RowLook::Letter;
+        if (letter == LettersShown() && (letter || (p.rect.right > left && p.rect.left < left + StartMon().w))) return &p;
         if (!next && !missingOnly) next = &p;
     }
     return next;
@@ -98,6 +115,16 @@ int AppRowAt(D2D1_POINT_2F p) {
     return -1;
 }
 
+const std::vector<AppLetter>& AppLetters() { return g_letters; }
+
+int LetterAt(D2D1_POINT_2F p) {
+    for (size_t i = 0; i < g_letters.size(); ++i) {
+        const D2D1_RECT_F& r = g_letters[i].rect;
+        if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return g_letters[i].visual ? int(i) : -1;
+    }
+    return -1;
+}
+
 Scroller& AppsScroller() {
     static Scroller scroller;
     return scroller;
@@ -105,8 +132,12 @@ Scroller& AppsScroller() {
 
 wuc::ContainerVisual AppsVisual() {
     static const wuc::ContainerVisual page = [] {
-        const wuc::ContainerVisual v = ui::Compositor().CreateContainerVisual();
-        v.Children().InsertAtTop(Rows());
+        const wuc::ContainerVisual v = ui::Compositor().CreateContainerVisual(), rows = ui::Compositor().CreateContainerVisual();
+        rows.Children().InsertAtTop(Rows());   // one inside the other: `rows` shrinks around the screen's middle, wherever Rows() is
+        v.Children().InsertAtTop(rows);
+        v.Children().InsertAtTop(Letters());
+        GoWithLetters(rows, false, motion::kRowsAway);
+        GoWithLetters(Letters(), true, motion::kLettersAway);
         return v;
     }();
     return page;
@@ -129,35 +160,38 @@ void PlanApps() {
     if (mon.scale != g_scale) {   // no drawing fits: gone before the new ones are made, so there are never two full sets
         g_pieces.clear();
         Rows().Children().RemoveAll();
+        Letters().Children().RemoveAll();
         AppsScroller().Carry(Rows(), mon.scale);
     }
     g_scale = mon.scale;
+    for (const wuc::ContainerVisual& v : {Rows().Parent(), Letters()}) v.CenterPoint({mon.w / 2, mon.h / 2, 0});   // as the letters come and go
 
-    std::multimap<std::pair<bool, std::wstring>, Piece> old;   // headings by their title, rows by their app
+    std::multimap<std::pair<RowLook::Kind, std::wstring>, Piece> old;   // letters and headings by their title, rows by their app
     for (Piece& p : g_pieces) {
-        std::wstring key = p.row < 0 ? p.look.text : g_rows[size_t(p.row)].app;
-        old.emplace(std::pair(p.row < 0, std::move(key)), std::move(p));
+        std::wstring key = p.look.kind == RowLook::Row ? g_rows[size_t(p.index)].app : p.look.text;
+        old.emplace(std::pair(p.look.kind, std::move(key)), std::move(p));
     }
     g_pieces.clear();
     g_rows.clear();
-    const auto place = [&](const std::wstring& key, AppCell cell, RowLook look) {
+    g_letters.clear();
+    const auto place = [&](const std::wstring& key, D2D1_POINT_2F at, RowLook look) {
         Piece p;
-        if (const auto was = old.find({look.heading, key}); was != old.end()) {
+        if (const auto was = old.find({look.kind, key}); was != old.end()) {
             p = std::move(was->second);
             old.erase(was);
         }
         if (p.look != look) p.drawing = {};
         p.look = std::move(look);
         p.built = false;
-        p.row = p.look.heading ? -1 : int(g_rows.size());
-        const float x = ui::Snap(look::kStartLeft + float(cell.column) * look::kAppColumn, mon.scale);   // whole pixels: sharp text
-        const float y = ui::Snap(look::kStartTop + float(cell.row) * look::kAppRow, mon.scale);
-        p.rect = {x, y, x + look::kAppWidth, y + look::kAppRow};
+        const RowLook::Kind kind = p.look.kind;
+        p.index = kind == RowLook::Row ? int(g_rows.size()) : kind == RowLook::Letter ? int(g_letters.size()) : -1;
+        const float x = ui::Snap(at.x, mon.scale), y = ui::Snap(at.y, mon.scale);   // whole pixels: sharp text
+        p.rect = {x, y, x + p.look.w, y + (kind == RowLook::Letter ? look::kLetter : look::kAppRow)};
         if (p.visual) {
             p.visual.Offset({x, y, 0});
             p.visual.IsVisible(true);   // hidden as its app was opened
         }
-        if (!p.look.heading) {
+        if (kind == RowLook::Row) {
             const float top = y + (look::kAppRow - look::kAppPlate) / 2;
             g_rows.push_back({key, p.rect, {x, top, x + look::kAppPlate, top + look::kAppPlate}, p.visual});
         }
@@ -171,16 +205,28 @@ void PlanApps() {
     for (const AppSection& section : sections) counts.push_back(section.apps.size());
     const AppPlaces places = PlaceApps(counts, AppRows(mon.h));
     const uint32_t newColor = LightEnough(s.startAccent, s.startBackground);
+    // The letters first, so BuildApps draws them right after what the screen shows.
+    const float square = s.appsByDate ? look::kLetterDate : look::kLetter, gap = look::kLetterGap;
+    const int down = LetterRows(int(sections.size()), square, mon.w, mon.h);
+    for (int i = 0; i < int(sections.size()); ++i) {
+        const std::wstring& title = sections[size_t(i)].title;
+        place(title, {look::kStartLeft + float(i / down) * (square + gap), look::kStartTop + float(i % down) * (look::kLetter + gap)},
+              {.kind = RowLook::Letter, .w = square, .text = title, .color = s.startAccent});
+        g_letters.push_back({g_pieces.back().rect, float(places.headings[size_t(i)].column) * look::kAppColumn, g_pieces.back().visual});
+    }
+    const auto cell = [](AppCell c) {
+        return D2D1_POINT_2F{look::kStartLeft + float(c.column) * look::kAppColumn, look::kStartTop + float(c.row) * look::kAppRow};
+    };
     for (size_t i = 0; i < sections.size(); ++i) {
-        place(sections[i].title, places.headings[i], {.heading = true, .text = sections[i].title});
+        place(sections[i].title, cell(places.headings[i]), {.kind = RowLook::Heading, .text = sections[i].title});
         for (size_t j = 0; j < sections[i].apps.size(); ++j) {
             const App& a = (*apps)[sections[i].apps[j]];
-            place(a.id, places.apps[i][j], {.text = a.name, .color = a.tileColor ? a.tileColor : s.startAccent,
-                                            .newColor = IsNewApp(a.id) ? newColor : 0, .icon = a.icon});
+            place(a.id, cell(places.apps[i][j]), {.text = a.name, .color = a.tileColor ? a.tileColor : s.startAccent,
+                                                  .newColor = IsNewApp(a.id) ? newColor : 0, .icon = a.icon});
         }
     }
     for (const auto& [key, gone] : old)
-        if (gone.visual) Rows().Children().Remove(gone.visual);
+        if (gone.visual) gone.visual.Parent().Children().Remove(gone.visual);
     const float end = std::max(0.0f, 2 * look::kStartLeft + float(places.columns) * look::kAppColumn -
                                          (look::kAppColumn - look::kAppWidth) - mon.w);
     if (end != AppsScroller().End()) {   // else a scroll that still coasts goes on

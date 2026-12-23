@@ -53,8 +53,8 @@ constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: abou
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
 struct Target {                             // what lies under a pointer
-    enum Kind { Nothing, Tile, Group, Button, Row } kind = Nothing;   // a group: zoomed out all of it, else its name's line
-    int index = -1;                         // in TileViews(), GroupViews(), Buttons() or AppRowViews()
+    enum Kind { Nothing, Tile, Group, Button, Row, Letter } kind = Nothing;   // a group: zoomed out all of it, else its name's line
+    int index = -1;                         // in TileViews(), GroupViews(), Buttons(), AppRowViews() or AppLetters()
 };
 struct PressState {                         // the one pointer down on Start
     bool down = false;
@@ -80,6 +80,7 @@ int g_focus = -1;                                // the keyboard's tile, or on A
 wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along; or among the rows
 
 Scroller& PageScroller() { return OnAppsPage() ? AppsScroller() : TilesScroller(); }
+bool SmallView() { return ZoomedOut() || LettersShown(); }   // instead of tiles or rows: no scrolling, no keyboard's frame
 
 void ShowFocus(bool scroll = true) {
     if (g_frame) g_frame.Parent().Children().Remove(g_frame);
@@ -155,6 +156,7 @@ std::vector<std::wstring> PinnedIds() {
 void ShowPressed(const Target& on, bool down) {   // a group doesn't show it
     if (on.kind == Target::Tile) ui::Press(TileViews()[size_t(on.index)].visual, down);
     else if (on.kind == Target::Row) ui::Press(AppRowViews()[size_t(on.index)].visual, down);
+    else if (on.kind == Target::Letter) ui::Press(AppLetters()[size_t(on.index)].visual, down);
     else if (on.kind == Target::Button) ui::Press(Buttons()[size_t(on.index)].visual, down);
 }
 
@@ -182,13 +184,13 @@ void LeaveTiles() {
     CloseOverTiles();
 }
 
-void Zoom(bool out, int group = -1) {   // in: to that group, or to where Start was scrolled before
-    if (OnAppsPage()) return;
-    if (out == ZoomedOut() && !g_pinch.on) return;   // there already, or on its way
+void Zoom(bool out, int to = -1) {   // in: to that group or letter, or to where the page was scrolled before
+    if (out == SmallView() && !g_pinch.on) return;   // there already, or on its way
+    TurnPage(OnAppsPage());   // a finger may have been turning it
     LeaveTiles();
-    TurnPage(false);   // a finger may have been turning it
-    if (out) ZoomStartOut();
-    else ZoomStartIn(group);
+    if (OnAppsPage()) ShowLetters(out, to);
+    else if (out) ZoomStartOut();
+    else ZoomStartIn(to);
 }
 
 void GoToPage(bool apps) {   // the arrows and the keys, from wherever the pages are
@@ -267,6 +269,11 @@ Target TargetAt(D2D1_POINT_2F p, bool right) {   // `right`: for a menu, which a
     // The view is still on its way: the second tap of a double tap on a group would start an app.
     if (ZoomMoving() || PageMoving()) return {};
     if (OnAppsPage()) {
+        if (LettersMoving()) return {};
+        if (LettersShown()) {
+            const int i = right ? -1 : LetterAt(p);
+            return i >= 0 ? Target{Target::Letter, i} : Target{};
+        }
         const int i = AppRowAt(p);
         return i >= 0 ? Target{Target::Row, i} : Target{};
     }
@@ -281,6 +288,7 @@ bool StillAt(const Target& on, D2D1_POINT_2F p) {   // what was pressed is still
     case Target::Group: return GroupAt(p) == on.index;
     case Target::Button: return ButtonAt(p) == on.index;
     case Target::Row: return AppRowAt(p) == on.index;
+    case Target::Letter: return LetterAt(p) == on.index;
     case Target::Nothing: break;
     }
     return false;
@@ -338,20 +346,17 @@ void OnDragTimer() {
 void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_pinch.on || Dragging()) return;   // a third one; or a tile or group is on its way
     if (g_press.held && g_press.on.kind == Target::Nothing) return;   // that press is over: it was a pinch or a drag
-    if (g_press.on.kind == Target::Button || ButtonAt(p) >= 0) return;
-    if (OnAppsPage() || (g_press.swiping && g_press.panning)) {   // the page stays the first finger's
-        ShowPressed(g_press.on, false);
-        g_press.on = {};   // but two are no tap on a row, nor a hold
-        return;
-    }
+    if (g_press.on.kind == Target::Button) return;
+    if (!OnAppsPage() && ButtonAt(p) >= 0) return;   // on All Apps it is a pinch there too: two fingers never open a row
+    if (g_press.swiping && g_press.panning) return;   // the page stays the first finger's
     const UINT32 one = g_press.id;
+    TurnPage(OnAppsPage());   // the first finger may have stopped it on its way here
     LeaveTiles();   // also the menu of a hold
-    TurnPage(false);   // the first finger may have stopped it on its way here
     g_press.down = true;
     g_press.id = one;
     g_press.at = first;
     g_pinch = {true, id, p};
-    BeginPinch(first, p);
+    OnAppsPage() ? BeginLettersPinch(first, p) : BeginPinch(first, p);
 }
 
 bool OnPointer(UINT msg, WPARAM wp) {
@@ -363,7 +368,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
     if (g_pinch.on && msg != WM_POINTERDOWN && (id == g_press.id || id == g_pinch.id)) {
         if (info && msg != WM_POINTERCAPTURECHANGED && !IS_POINTER_CANCELED_WPARAM(wp)) {
             (id == g_press.id ? g_press.at : g_pinch.at) = p;
-            PinchTo(g_press.at, g_pinch.at);
+            OnAppsPage() ? LettersPinchTo(g_press.at, g_pinch.at) : PinchTo(g_press.at, g_pinch.at);
         }
         if (msg != WM_POINTERUPDATE || (info && !(pi.pointerFlags & POINTER_FLAG_INCONTACT))) FinishPinch(id);
         return true;
@@ -409,6 +414,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         }
         if (g_press.on.kind == Target::Nothing) return true;
         ShowPressed(g_press.on, true);
+        if (g_press.on.kind == Target::Letter) return true;   // it has no menu: held long, it is still a tap
         if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, kHoldMs, nullptr);
         return true;
     }
@@ -455,7 +461,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         }
         if (!g_press.panning || ZoomedOut()) return true;
         if (g_press.swiping) SwipeTo(g_press.at.y - p.y);
-        else PageScroller().ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
+        else if (!LettersShown()) PageScroller().ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
         return true;
     }
     case WM_POINTERUP: {
@@ -476,7 +482,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         // A finger or pen can lift past the slop with no update having reported it.
         const bool moved = finger && std::hypot(p.x - press.at.x, p.y - press.at.y) >= kTapSlop;
         if (press.panning) {
-            if (ZoomedOut()) return true;   // it doesn't scroll
+            if (SmallView()) return true;   // it doesn't scroll
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
             PageScroller().ScrollBy(-g_velocity.Velocity());   // the fling
         } else if (!info || !StillAt(press.on, p)) {
@@ -488,7 +494,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
             InvokeTile(press.on.index);
         } else if (press.on.kind == Target::Row && !moved) {
             InvokeRow(press.on.index);
-        } else if (press.on.kind == Target::Group && ZoomedOut() && !moved) {   // on a name: nothing
+        } else if (((press.on.kind == Target::Group && ZoomedOut()) || press.on.kind == Target::Letter) && !moved) {   // on a name: nothing
             Zoom(false, press.on.index);
         }
         return true;
@@ -509,10 +515,10 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
                                 : (GET_KEYSTATE_WPARAM(wp) & MK_CONTROL) != 0;
     if (upright && (marked || GetKeyState(VK_CONTROL) < 0)) {
         if (delta < 0) Zoom(true);
-        else if (delta > 0) Zoom(false, GroupAt(StartLayer()->ToDip({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)})));
+        else if (delta > 0) Zoom(false, OnAppsPage() ? -1 : GroupAt(StartLayer()->ToDip({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)})));
         return;
     }
-    if (ZoomedOut() || g_pinch.on) return;
+    if (SmallView() || g_pinch.on) return;
     CloseMenu(true);   // its tile or group moves away, as in LeaveTiles
     SaveNameBox();
     const float sign = upright ? -1.0f : 1.0f;   // wheel down, tilt right: right
@@ -551,7 +557,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             if (wp == VK_ESCAPE) EndDrag();
             return wp == VK_ESCAPE;
         }
-        const bool zoomed = ZoomedOut() || g_pinch.on;
+        const bool zoomed = SmallView() || g_pinch.on;
         if (wp == VK_ESCAPE && !repeat && zoomed) {
             Zoom(false);
             return true;

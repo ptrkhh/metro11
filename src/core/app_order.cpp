@@ -84,3 +84,10 @@ AppPlaces PlaceApps(const std::vector<size_t>& counts, int rows) {
     }
     return p;
 }
+
+int LetterRows(int count, float squareDip, float widthDip, float heightDip) {
+    constexpr float gap = 10, pitch = 70 + gap;
+    const int across = (std::max)(1, int((widthDip - 120 + gap) / (squareDip + gap)));
+    // ponytail: under 460 DIP of height (1080 pixels at more than 230%) the last ones can end below the screen
+    return (std::max)({1, int((heightDip - 150 - 80 + gap) / pitch), (count + across - 1) / across});
+}

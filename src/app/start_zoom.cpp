@@ -48,8 +48,6 @@ void ScrollIn(float to) {
 float PlaceOf(int group) {   // scrolled to the group: its left edge at the page margin
     return std::clamp(GroupViews()[size_t(group)].rect.left - look::kStartLeft, 0.0f, ScrollEnd());
 }
-
-float Span(D2D1_POINT_2F a, D2D1_POINT_2F b) { return std::max(kLeastSpan, std::hypot(a.x - b.x, a.y - b.y)); }
 }   // namespace
 
 bool ZoomedOut() { return g_zoomed; }
@@ -84,6 +82,8 @@ D2D1_RECT_F GroupOnScreen(int group) {
 D2D1_POINT_2F FromZoomedOut(D2D1_POINT_2F p) {
     return {look::kStartLeft + (p.x - g_view.left) / g_view.scale, GroupViews()[0].rect.top + (p.y - g_view.top) / g_view.scale};
 }
+
+float Span(D2D1_POINT_2F a, D2D1_POINT_2F b) { return std::max(kLeastSpan, std::hypot(a.x - b.x, a.y - b.y)); }
 
 void BeginPinch(D2D1_POINT_2F a, D2D1_POINT_2F b) {
     g_span = Span(a, b);

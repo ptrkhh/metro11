@@ -17,6 +17,13 @@ struct AppRow {
 };
 const std::vector<AppRow>& AppRowViews();
 int AppRowAt(D2D1_POINT_2F p);      // as it is scrolled; -1: none
+struct AppLetter {                  // a square of the letters, one for each heading in their order (apps_page.h has when they show)
+    D2D1_RECT_F rect;               // it doesn't scroll
+    float scroll;                   // how far the page is scrolled with the heading at its left margin
+    ui::wuc::SpriteVisual visual{nullptr};   // null until its turn in BuildApps
+};
+const std::vector<AppLetter>& AppLetters();
+int LetterAt(D2D1_POINT_2F p);      // -1: none
 Scroller& AppsScroller();
 ui::wuc::ContainerVisual AppsVisual();   // all of it
 ui::wuc::ContainerVisual AppRowsVisual();   // the rows and headings in it; it scrolls
@@ -24,7 +31,7 @@ ui::wuc::ContainerVisual AppRowsVisual();   // the rows and headings in it; it s
 ui::wuc::SpriteVisual AppPlate(const App& app);
 
 // Sorts the apps and gives the rows their places for StartMon(). A row that was there goes to its new place at once and
-// keeps its picture until BuildApps has the new one. Row numbers change here and nowhere else.
+// keeps its picture until BuildApps has the new one. So does a letter. Their numbers change here and nowhere else.
 void PlanApps();
-// Draws rows for about `ms`, the columns on the screen first; or `missingOnly` what is missing there. False: all are done.
+// Draws rows and letters for about `ms`, what the screen shows first; or `missingOnly` what is missing there. False: all are done.
 bool BuildApps(double ms, bool missingOnly);

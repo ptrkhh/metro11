@@ -22,7 +22,7 @@ struct GroupView {
     ui::wuc::ContainerVisual visual{nullptr};
 };
 struct Button {   // something at the top right, the "-" or an arrow: not scrolled, pressed like a tile
-    enum Where { Always, Tiles, Apps } where;   // on both pages; on Start's own, but not zoomed out; on All Apps
+    enum Where { Always, Tiles, Apps } where;   // on both pages; on Start's own, but not zoomed out; on All Apps, but not with its letters
     D2D1_RECT_F rect;
     std::function<void()> invoke;
     ui::wuc::SpriteVisual visual{nullptr};
@@ -30,7 +30,7 @@ struct Button {   // something at the top right, the "-" or an arrow: not scroll
 
 StartLayout& Layout();              // start.json's tiles, hidden ones too
 // Everything Start shows, for `monitor` at the current settings. The first build makes the layer, which sends its
-// messages to `handler`. `zoomOut` is what the "-" button does, `turnPage` what the arrows do. All Apps' rows are
+// messages to `handler`. `zoomOut` is what the "-" buttons do, `turnPage` what the arrows do. All Apps' rows are
 // apps_view.cpp's.
 void BuildView(HMONITOR monitor, const ui::Layer::Handler& handler, std::function<void()> zoomOut,
                std::function<void(bool toApps)> turnPage);

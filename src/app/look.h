@@ -56,6 +56,9 @@ inline constexpr float kAppNew = 12, kAppNewTop = 29;   // "NEW" under the name:
 inline constexpr float kPlateSharp = 6;   // the plate a starting app flips from is drawn this much larger: it grows 12-fold before it is edge-on
 inline constexpr float kAppSort = 20, kAppSortTop = 68, kAppSortGap = 24;   // "by name" beside "Apps", on its baseline: its size; the button's top; the gap
 inline constexpr float kAppSortArrow = 12, kAppSortArrowGap = 8;   // the arrow behind it
+// The letters of All Apps, from the rows' corner (app_order.h has how many go down a column). The squares are the plan's, the text [C].
+inline constexpr float kLetter = 70, kLetterDate = 310, kLetterGap = 10;   // a square's side; its width by date; between two
+inline constexpr float kLetterText = 32, kLetterPad = 8;   // at the bottom left. A title too wide for its square ("Other") is smaller
 inline constexpr float kDragEdge = 60;   // Start scrolls while a dragged tile's pointer is this near its left or right edge [C]
 inline constexpr float kDropBar = 4;   // the width of the bar that shows where a new group goes [C]
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]

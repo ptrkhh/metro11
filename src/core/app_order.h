@@ -28,3 +28,7 @@ struct AppPlaces {
 int AppRows(float heightDip);   // rows of 56 DIP between 150 from the top and 80 from the bottom, at least 2
 // Down each column, then the next. A heading takes a row, and never the last one of a column.
 AppPlaces PlaceApps(const std::vector<size_t>& counts, int rows);
+
+// The letters, a square for each heading: so many go down each column. They are 70 DIP high and `squareDip` wide with 10
+// between, from 120 DIP from the left; as high as the rows reach, or lower if the columns wouldn't fit beside each other.
+int LetterRows(int count, float squareDip, float widthDip, float heightDip);

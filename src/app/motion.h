@@ -31,7 +31,8 @@ inline constexpr float kLiftScale = 1.05f;
 inline constexpr int kSettleMs = 150, kPlaceMs = 120;
 inline constexpr float kDragScroll = 900;
 inline constexpr int kPageMs = 367;   // from Start to All Apps and back, when no finger leads: edge UI's time [C]
-inline constexpr int kZoomMs = 300;   // to the zoomed-out view and back, when no finger leads [C]
+inline constexpr int kZoomMs = 300;   // to the zoomed-out view and back, when no finger leads; to the letters and back [C]
+inline constexpr float kRowsAway = 0.7f, kLettersAway = 1.3f;   // All Apps' rows shrink to this as its letters come, those from this [C]
 // Starting an app: its tile turns over while it grows to the whole screen, both on cubic-bezier(0.35, 0, 0.25, 1), so the
 // tile's front is seen turning: it is edge-on after 175 ms (on the main curve, after 38). The splash it becomes fades out
 // over the app's window [C].

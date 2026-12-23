@@ -54,4 +54,9 @@ int main() {
     p = PlaceApps({1, 1}, 4);
     CHECK(p.headings[1] == (AppCell{0, 2}) && p.columns == 1);
     CHECK(PlaceApps({}, 4).columns == 0);
+
+    CHECK(LetterRows(28, 70, 1536, 864) == 8 && LetterRows(4, 310, 1536, 864) == 8);   // what fits in height
+    CHECK(LetterRows(28, 70, 1920, 1080) == 10 && LetterRows(28, 70, 617, 1097) == 10);
+    CHECK(LetterRows(28, 70, 784, 441) == 4);   // two rows would need 14 columns, and 8 fit
+    CHECK(LetterRows(0, 70, 1536, 864) == 8 && LetterRows(4, 310, 300, 200) == 4);
 }

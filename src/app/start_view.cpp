@@ -105,6 +105,7 @@ void AddButton(Button::Where where, D2D1_RECT_F r, std::function<void()> invoke,
     v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     (where == Button::Tiles ? g_tilesHeader : where == Button::Apps ? g_appsHeader : g_header).Children().InsertAtTop(v);
     if (where == Button::Tiles) ShowInNormalView(v);
+    if (where == Button::Apps) GoWithLetters(v, false);
     g_buttons.push_back({where, r, std::move(invoke), v});
 }
 
@@ -149,9 +150,9 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     });
 }
 
-void AddZoomButton(std::function<void()> zoomOut) {   // bottom right, as Windows 8.1's
+void AddZoomButton(Button::Where where, std::function<void()> zoomOut) {   // bottom right, as Windows 8.1's; each page has its own
     const float b = look::kStartButton, right = g_mon.w - look::kZoomButtonEdge, bottom = g_mon.h - look::kZoomButtonEdge;
-    AddButton(Button::Tiles, {right - b, bottom - b, right, bottom}, std::move(zoomOut),
+    AddButton(where, {right - b, bottom - b, right, bottom}, std::move(zoomOut),
               [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kMinus, 20, {0, 0, b, b}, look::kDimText); });
 }
 
@@ -235,9 +236,10 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     AddTitle(g_appsHeader, L"Apps");
     g_buttons.clear();
     AddTopRight();
-    AddZoomButton(std::move(zoomOut));
+    AddZoomButton(Button::Tiles, zoomOut);
     AddArrows(turnPage);
     AddSort();
+    AddZoomButton(Button::Apps, std::move(zoomOut));
     CarryOnPage(g_tilesHeader, false);
     CarryOnPage(g_tilesPage, false);
     CarryOnPage(g_appsHeader, true);
@@ -336,7 +338,7 @@ int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileVie
 int ButtonAt(D2D1_POINT_2F p) {
     for (size_t i = 0; i < g_buttons.size(); ++i) {
         if (g_buttons[i].where == Button::Tiles && (ZoomedOut() || OnAppsPage() || PageMoving())) continue;
-        if (g_buttons[i].where == Button::Apps && (!OnAppsPage() || PageMoving())) continue;
+        if (g_buttons[i].where == Button::Apps && (LettersShown() || !OnAppsPage() || PageMoving())) continue;
         const D2D1_RECT_F& r = g_buttons[i].rect;
         if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
     }
