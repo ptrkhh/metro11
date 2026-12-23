@@ -144,11 +144,16 @@ void Unpress() {
     g_pinch = {};   // the picture stays as the fingers left it: Start closes, or the caller moves it on
 }
 
-void Zoom(bool out, int group = -1) {   // in: to that group, or to where Start was scrolled before
-    if (out == ZoomedOut() && !g_pinch.on) return;   // there already, or on its way
+// What every way out of the normal view ends first: the button, the wheel and the keys (Zoom), and a pinch.
+void LeaveTiles() {
     Unpress();
     CloseMenu(true);   // its tile moves away
     DropFocus();   // Enter must not start a tile there
+}
+
+void Zoom(bool out, int group = -1) {   // in: to that group, or to where Start was scrolled before
+    if (out == ZoomedOut() && !g_pinch.on) return;   // there already, or on its way
+    LeaveTiles();
     if (out) ZoomStartOut();
     else ZoomStartIn(group);
 }
@@ -242,8 +247,7 @@ void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_press.held && g_press.tile < 0) return;   // that press is over: it was a pinch or a drag
     if (g_press.tile <= -2 || ButtonAt(p) >= 0) return;
     const UINT32 one = g_press.id;
-    Unpress();
-    CloseMenu(true);   // the hold's
+    LeaveTiles();   // also the menu of a hold
     g_press.down = true;
     g_press.id = one;
     g_press.at = first;
@@ -357,7 +361,6 @@ bool OnPointer(UINT msg, WPARAM wp) {
         } else if (press.tile <= -2 && info && ButtonAt(p) == -2 - press.tile) {
             const auto invoke = Buttons()[size_t(-2 - press.tile)].invoke;   // a copy: invoking may rebuild Buttons()
             invoke();
-            if (ZoomedOut()) DropFocus();   // as Zoom does, for the "-" button
         } else if (press.tile >= 0 && info && !moved && TileAt(p) == press.tile) {
             InvokeTile(press.tile);
         } else if (press.group >= 0 && info && !moved && GroupAt(p) == press.group) {
@@ -458,7 +461,7 @@ void Build(HMONITOR m) {
     g_focus = -1;
     g_frame = nullptr;
     g_press.tile = g_press.group = -1;   // a press caught by a rebuild launches nothing; a pan carries on
-    BuildView(m, StartMessage);
+    BuildView(m, StartMessage, [] { Zoom(true); });
 }
 }   // namespace
 

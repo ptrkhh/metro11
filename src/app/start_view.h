@@ -29,8 +29,8 @@ struct Button {   // something at the top right, or the "-": not scrolled, press
 
 StartLayout& Layout();              // start.json's tiles, hidden ones too
 // Everything Start shows, for `monitor` at the current settings. The first build makes the layer, which sends its
-// messages to `handler`.
-void BuildView(HMONITOR monitor, const ui::Layer::Handler& handler);
+// messages to `handler`. `zoomOut` is what the "-" button does.
+void BuildView(HMONITOR monitor, const ui::Layer::Handler& handler, std::function<void()> zoomOut);
 ui::Layer* StartLayer();            // null before the first build
 HMONITOR StartMonitor();            // the last build's; null before it
 void SetStartMonitor(HMONITOR monitor);

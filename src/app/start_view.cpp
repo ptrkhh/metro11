@@ -145,9 +145,9 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     });
 }
 
-void AddZoomButton() {   // bottom right, as Windows 8.1's
+void AddZoomButton(std::function<void()> zoomOut) {   // bottom right, as Windows 8.1's
     const float b = look::kStartButton, right = g_mon.w - look::kZoomButtonEdge, bottom = g_mon.h - look::kZoomButtonEdge;
-    AddButton({right - b, bottom - b, right, bottom}, ZoomStartOut,
+    AddButton({right - b, bottom - b, right, bottom}, std::move(zoomOut),
               [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kMinus, 20, {0, 0, b, b}, look::kDimText); });
     g_buttons.back().normalOnly = true;
     ShowInNormalView(g_buttons.back().visual);
@@ -161,7 +161,7 @@ wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
 }
 
 // Visuals are made fresh each time.
-void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
+void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void()> zoomOut) {
     if (!g_layer) Create(handler);
     const wuc::Compositor c = ui::Compositor();
     const Settings& s = CurrentSettings();
@@ -184,7 +184,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
     g_page.Children().InsertAtTop(g_header);
     g_buttons.clear();
     AddTopRight();
-    AddZoomButton();
+    AddZoomButton(std::move(zoomOut));
     // The stage outlives a build: a close animation still running on it would win over these (as in ui::JumpX).
     for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
     g_stage.Scale({1, 1, 1});
