@@ -40,6 +40,7 @@ std::string LayoutToJson(const StartLayout& layout);
 // nullopt if the text isn't a JSON object or "groups" isn't an array. Groups that aren't objects, and tiles without an
 // "app" string, are skipped; an unknown size is medium; other keys are ignored.
 std::optional<StartLayout> LayoutFromJson(const std::string& json);
+bool HasTiles(const StartLayout& layout);   // at least one, of an installed app or not
 
 std::filesystem::path LayoutPath();   // DataDir()\start.json
 
@@ -52,6 +53,9 @@ struct LoadedLayout {
 // As LoadSettings: missing gives existed = false; broken is renamed to <file>.bad; unreadable is left alone.
 LoadedLayout LoadLayout(const std::filesystem::path& file);
 bool SaveLayout(const std::filesystem::path& file, const StartLayout& layout);
+// Before a save: copies `file` to <file>.bak. One that is there already stays, unless `replace`.
+// True also if there is no file. False: it couldn't be copied, so a save could lose it.
+bool BackUpLayout(const std::filesystem::path& file, bool replace);
 
 struct AppName {
     std::wstring id, name;   // an installed app: its Apps folder ID and display name

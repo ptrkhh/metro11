@@ -20,6 +20,7 @@ target_sources(metro11 PRIVATE apps.cpp)
 target_link_libraries(metro11 PRIVATE propsys)
 
 target_sources(metro11 PRIVATE start.cpp start_edit.cpp start_view.cpp start_zoom.cpp start_background.cpp start_tip.cpp)
+target_sources(metro11 PRIVATE layout_files.cpp)
 
 target_sources(metro11 PRIVATE launch.cpp splash.cpp window_picture.cpp)
 

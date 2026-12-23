@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <algorithm>
 #include <string_view>
 #include "files.h"
 #include "same_text.h"
@@ -87,6 +88,10 @@ std::optional<StartLayout> LayoutFromJson(const std::string& json) {
     return layout;
 }
 
+bool HasTiles(const StartLayout& layout) {
+    return std::any_of(layout.groups.begin(), layout.groups.end(), [](const TileGroup& g) { return !g.tiles.empty(); });
+}
+
 std::filesystem::path LayoutPath() { return DataDir() / L"start.json"; }
 
 LoadedLayout LoadLayout(const std::filesystem::path& file) {
@@ -108,6 +113,19 @@ LoadedLayout LoadLayout(const std::filesystem::path& file) {
 
 bool SaveLayout(const std::filesystem::path& file, const StartLayout& layout) {
     return WriteFileAtomic(file, LayoutToJson(layout));
+}
+
+bool BackUpLayout(const std::filesystem::path& file, bool replace) {
+    std::filesystem::path backup = file;
+    backup += L".bak";
+    if (CopyFileW(file.c_str(), backup.c_str(), !replace)) {
+        Log("start: %ls kept as .bak", file.c_str());
+        return true;
+    }
+    const DWORD error = GetLastError();
+    if (error == ERROR_FILE_NOT_FOUND || (error == ERROR_FILE_EXISTS && !replace)) return true;
+    Log("start: can't copy %ls to .bak (error %lu), so it isn't saved over", file.c_str(), error);
+    return false;
 }
 
 StartLayout FirstRunLayout(const std::vector<AppName>& installed) {

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "account.h"
 #include "actions.h"
@@ -32,6 +33,7 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 HWND g_app = nullptr;
 bool g_firstRun = false;
+bool g_iconsDue = false;     // an import's icons, asked for while an older refresh may have been running
 bool g_open = false, g_active = false;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 
@@ -468,8 +470,18 @@ void WarmStart(HWND app) {
     LoadAccount(app);
 }
 
+bool ImportStartLayout(StartLayout layout) {
+    if (!ReplaceLayout(std::move(layout))) return false;
+    g_firstRun = false;   // its pins would replace the imported ones
+    RefreshApps(g_app, PinnedIds());   // icons are only loaded for pinned apps
+    g_iconsDue = true;   // that did nothing if a refresh was running: once more after it
+    Log("start: a layout imported");
+    return true;
+}
+
 void OnAppsChanged() {
     const auto apps = Apps();
+    if (std::exchange(g_iconsDue, false)) RefreshApps(g_app, PinnedIds());
     if (g_firstRun && !apps->empty()) {
         std::vector<AppName> names;
         for (const App& a : *apps) names.push_back({a.id, a.name});

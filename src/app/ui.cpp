@@ -288,10 +288,7 @@ void Then(const std::function<void()>& start, std::function<void()> done) {
     batch.Completed([done = std::move(done)](auto&&, auto&&) { done(); });
 }
 
-bool IsOurs(HWND w) {
-    DWORD pid = 0;
-    return w && GetWindowThreadProcessId(w, &pid) && pid == GetCurrentProcessId();
-}
+bool IsOurs(HWND w) { return w && GetWindowThreadProcessId(w, nullptr) == GetCurrentThreadId(); }
 
 bool Activate(HWND w) {
     if (SetForegroundWindow(w)) return true;

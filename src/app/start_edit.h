@@ -13,6 +13,10 @@ void SaveStartLayout();   // as it is; only logs if start.json couldn't be read 
 // `change` can run a second time, on a copy, to tell which tile went where. Only the first run's layout counts; if the
 // second one's has another shape (the first moved a whole new layout in, say), the tiles appear without sliding.
 void ChangeLayout(const std::function<void(StartLayout&)>& change);
+// An import: `layout` instead of the one there is. start.json is copied over start.json.bak, `layout` is saved, and only
+// then Start has it, and shows it if it is open. False: start.json couldn't be read at the start, or copied or saved
+// over now, and the layout is as it was.
+bool ReplaceLayout(StartLayout layout);
 // The menu at a shown tile, an index in TileViews(): its size, "Always open a new window", Unpin from Start.
 void OpenTileMenu(int tile, bool keyboard);
 

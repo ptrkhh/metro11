@@ -73,7 +73,9 @@ void Then(const std::function<void()>& start, std::function<void()> done);
 // Foreground. Windows only lets the process that got the last input take it; Activate tries plainly, then again
 // after a no-op mouse input, which makes us that process.
 bool Activate(HWND w);
-bool IsOurs(HWND w);          // a window of this process
+// A window of the UI thread: our layers and strips, the tray's menu. Not our file dialogs (layout_files.cpp), which have a
+// thread of their own: they count as another app's, so Start gives way to them and they are maximized (spec 9.8).
+bool IsOurs(HWND w);
 void RememberForeground();    // before we take the foreground: the window to give it back to (kept while there is a home)
 void RestoreForeground();     // give it back, if one of ours still has it
 // While a full-screen window of ours is up (Start, or a starting app's splash), RestoreForeground gives the foreground

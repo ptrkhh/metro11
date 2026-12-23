@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
@@ -23,21 +22,6 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
 bool g_unreadable = false;   // start.json couldn't be read, or set aside when broken: never saved over
-
-// start.json as the user had it before the first change, kept once. False: it couldn't be, so saving could lose it.
-bool KeepBackup() {
-    const std::filesystem::path file = LayoutPath();
-    std::filesystem::path backup = file;
-    backup += L".bak";
-    if (CopyFileW(file.c_str(), backup.c_str(), TRUE)) {
-        Log("start: start.json kept as start.json.bak");
-        return true;
-    }
-    const DWORD error = GetLastError();
-    if (error == ERROR_FILE_EXISTS || error == ERROR_FILE_NOT_FOUND) return true;   // kept before, or nothing to keep
-    Log("start: can't copy start.json to start.json.bak (error %lu), so the change isn't saved", error);
-    return false;
-}
 
 struct Places {                              // where the shown tiles are, or are sliding to
     std::vector<D2D1_POINT_2F> tiles;        // each one's place in its group, as in TileViews()
@@ -185,7 +169,7 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change) {
     }
     if (!same) {
         Layout() = std::move(next);
-        if (g_unreadable || KeepBackup()) SaveStartLayout();
+        if (g_unreadable || BackUpLayout(LayoutPath(), false)) SaveStartLayout();
     }
     if (!open) return;
     const Drag drag = TakeDrag();   // before the rebuild, which would put its tile back
@@ -225,6 +209,22 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change) {
             }
         },
         [groups] {});   // kept until then: a slide stops dead when the group it comes from is gone
+}
+
+bool ReplaceLayout(StartLayout layout) {
+    if (g_unreadable) {
+        Log("start: start.json couldn't be read, so nothing is saved over it");
+        return false;
+    }
+    if (!BackUpLayout(LayoutPath(), true)) return false;
+    if (!SaveLayout(LayoutPath(), layout)) {
+        Log("start: can't save start.json");
+        return false;
+    }
+    if (StartOpen()) CloseMenu(true);   // a tile's menu has its tile's place in the old layout
+    Layout() = std::move(layout);
+    RedrawStart();
+    return true;
 }
 
 void OpenTileMenu(int tile, bool keyboard) {

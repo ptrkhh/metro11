@@ -35,6 +35,9 @@ int main() {
     CHECK(!LayoutFromJson("not json").has_value());
     CHECK(!LayoutFromJson("{\"groups\":3}").has_value());
     CHECK(LayoutPath() == DataDir() / L"start.json");
+    CHECK(HasTiles(two) && !HasTiles({}));
+    CHECK(!HasTiles(*LayoutFromJson("{\"groups\":[{\"name\":\"empty\"},{\"tiles\":[]}]}")));
+    CHECK(HasTiles(*LayoutFromJson("{\"groups\":[{},{\"tiles\":[{\"app\":\"not installed\"}]}]}")));
 
     // the first run pins whichever of Windows' usual apps exist (spec 9.5), by ID, else by name, then Desktop
     const StartLayout first = FirstRunLayout({
@@ -71,9 +74,13 @@ int main() {
     CHECK(std::filesystem::exists(dir / L"start.json.bad"));
 
     // the file while another program holds it: `share` is what that program lets others do with it
-    const auto loadHeld = [&](DWORD share) {
-        const HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const auto hold = [](const std::filesystem::path& p, DWORD share) {
+        const HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         CHECK(h != INVALID_HANDLE_VALUE);
+        return h;
+    };
+    const auto loadHeld = [&](DWORD share) {
+        const HANDLE h = hold(file, share);
         const LoadedLayout l = LoadLayout(file);
         CloseHandle(h);
         return l;
@@ -86,5 +93,30 @@ int main() {
     const LoadedLayout stuck = loadHeld(FILE_SHARE_READ);   // broken, and can't be set aside: the only copy
     CHECK(stuck.existed && stuck.broken && stuck.unreadable);
     CHECK(ReadWholeFile(file) == "{broken");
+
+    // the backup before a save: one that is there already stays, or an import replaces it
+    const auto backup = dir / L"start.json.bak";
+    std::filesystem::remove(file);
+    CHECK(BackUpLayout(file, false) && BackUpLayout(file, true));   // no file: nothing to lose
+    CHECK(!std::filesystem::exists(backup));
+    CHECK(SaveLayout(file, two));
+    CHECK(BackUpLayout(file, false) && LoadLayout(backup).layout == two);   // the first copy
+    CHECK(SaveLayout(file, own));
+    CHECK(BackUpLayout(file, false) && LoadLayout(backup).layout == two);   // kept
+    CHECK(BackUpLayout(file, true) && LoadLayout(backup).layout == own);    // replaced
+    CHECK(SaveLayout(file, two));
+    HANDLE held = hold(backup, FILE_SHARE_READ);
+    CHECK(!BackUpLayout(file, true));    // it can't be replaced now
+    CHECK(BackUpLayout(file, false));    // but it is there
+    CloseHandle(held);
+    CHECK(LoadLayout(backup).layout == own && LoadLayout(file).layout == two);   // both untouched
+    std::filesystem::remove(file);
+    CHECK(BackUpLayout(file, true) && LoadLayout(backup).layout == own);   // no file: the old backup stays
+    std::filesystem::remove(backup);
+    CHECK(SaveLayout(file, two));
+    held = hold(file, 0);
+    CHECK(!BackUpLayout(file, false) && !BackUpLayout(file, true));   // the file itself can't be read
+    CloseHandle(held);
+    CHECK(!std::filesystem::exists(backup));
     std::filesystem::remove_all(dir);
 }

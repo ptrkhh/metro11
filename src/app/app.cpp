@@ -14,6 +14,7 @@
 #include "edges.h"
 #include "files.h"
 #include "keys.h"
+#include "layout_files.h"
 #include "maximizer.h"
 #include "mode.h"
 #include "pane.h"
@@ -26,6 +27,7 @@
 
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kCmdExport = 3, kCmdImport = 4;                       // the Start layout, to a file and back
 constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
 constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
 constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
@@ -182,6 +184,9 @@ void ShowMenu(HWND hwnd, POINT at) {
                     kCmdStartSize + pct, label.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(startSizes), L"Start size");
+    const UINT files = g_modeApplied ? MF_STRING : MF_STRING | MF_GRAYED;   // the layout is only loaded with the mode
+    AppendMenuW(menu, files, kCmdExport, L"Export Start layout...");
+    AppendMenuW(menu, files, kCmdImport, L"Import Start layout...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
     SetForegroundWindow(hwnd);   // so the menu closes when the user clicks elsewhere
@@ -191,6 +196,10 @@ void ShowMenu(HWND hwnd, POINT at) {
     showing = false;
     if (cmd == kCmdToggleMode) SetMode(!g_modeApplied);   // after a failed start the mode is set but not running: Enter tries again
     else if (cmd == kCmdQuit) QuitNow();
+    else if (cmd == kCmdExport) {
+        if (!ExportLayout(hwnd)) g_tray.Notify(L"Start layout", L"Start has no tiles, so there is nothing to export.");
+    }
+    else if (cmd == kCmdImport) ImportLayout(hwnd);
     else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
         const float dip = float(cmd - kCmdWidth);
         ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });
@@ -256,6 +265,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kAccountMessage) {
         RedrawStart();
+        return 0;
+    }
+    if (msg == kLayoutFileMessage) {
+        if (const wchar_t* notice = OnLayoutFile(g_modeApplied)) g_tray.Notify(L"Start layout", notice);
         return 0;
     }
     switch (msg) {
@@ -345,7 +358,7 @@ int RunApp() {
     }
     g_tray.Remove();
     Log("app: quit");
-    // Not a return: that destroys the statics while detached workers (apps, account, wallpaper, a launch) may still use
-    // them, and a crash here would make the watchdog start the app again after Quit.
+    // Not a return: that destroys the statics while detached workers (apps, account, wallpaper, a launch, a file
+    // dialog) may still use them, and a crash here would make the watchdog start the app again after Quit.
     _exit(0);
 }

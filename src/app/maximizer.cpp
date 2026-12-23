@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <unordered_map>
 #include "files.h"
+#include "ui.h"
 #include "window_rules.h"
 
 namespace {
@@ -47,9 +48,7 @@ WindowFacts Facts(HWND w) {
     f.coversMonitor = GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) && GetWindowRect(w, &r) &&
                       r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right &&
                       r.bottom >= mi.rcMonitor.bottom;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(w, &pid);
-    f.ours = pid == GetCurrentProcessId();
+    f.ours = ui::IsOurs(w);   // not our file dialogs: they are maximized like any app's
     wchar_t className[256] = L"";
     GetClassNameW(w, className, 256);
     f.className = className;
@@ -118,8 +117,7 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
     if (!g_hooks.empty()) return;
     g_exclusions = exclusions;
     const auto hook = [](DWORD first, DWORD last) {
-        g_hooks.push_back(
-            SetWinEventHook(first, last, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
+        g_hooks.push_back(SetWinEventHook(first, last, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT));
     };
     hook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND);
     hook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND);
