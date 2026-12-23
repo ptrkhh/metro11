@@ -9,7 +9,8 @@
 #include "turn.h"
 
 namespace {
-constexpr double kStepMs = 5;   // a step begins no row after this long: most take under 1 ms, a few 3
+constexpr double kStepMs = 2;   // a step begins no row after this long: most take under 1 ms, a few 3
+constexpr float kNear = 8;      // DIP: this near its place, the page takes taps. Its last 8 DIP take it a third of its time [C]
 
 bool g_onApps = false;
 bool g_swiping = false;         // a finger has the page
@@ -28,7 +29,7 @@ void CALLBACK OnStep(HWND, UINT, UINT_PTR, DWORD) {
 }   // namespace
 
 bool OnAppsPage() { return g_onApps; }
-bool PageMoving() { return g_swiping || Way().Moving(); }
+bool PageMoving() { return g_swiping || Way().Left() * StartMon().h > kNear; }
 
 void TurnPage(bool toApps) {
     if (toApps == g_onApps && !g_swiping) return;

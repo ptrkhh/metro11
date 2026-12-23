@@ -15,3 +15,5 @@ std::optional<uint32_t> ManifestColor(std::wstring_view value);
 // when the icon is grey, black, white, faint or empty.
 std::optional<uint32_t> IconColor(const uint8_t* bgra, int w, int h);
 uint32_t TileTextColor(uint32_t tile);   // white, or black on a nearly white tile
+// `color` made lighter until it can be read on `background` (a contrast of 4.5), or white.
+uint32_t LightEnough(uint32_t color, uint32_t background);

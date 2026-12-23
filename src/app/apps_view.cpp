@@ -1,7 +1,6 @@
 #include "apps_view.h"
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <ctime>
 #include <map>
 #include <memory>
@@ -12,6 +11,7 @@
 #include "look.h"
 #include "new_apps.h"
 #include "start_view.h"
+#include "tile_color.h"
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
@@ -45,28 +45,6 @@ wuc::ContainerVisual Rows() {   // they scroll inside AppsVisual()
 int LocalDay(int64_t unixTime) {   // days since 1970, local time; 0: unknown
     tm local{};
     return unixTime && !_localtime64_s(&local, &unixTime) ? int(_mkgmtime64(&local) / 86400) : 0;
-}
-
-double Luminance(uint32_t rgb) {
-    const auto part = [rgb](int shift) {
-        const double c = (rgb >> shift & 0xFF) / 255.0;
-        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0);
-}
-
-// `color` made lighter until it can be read on `background` (a contrast of 4.5), or white.
-uint32_t LightEnough(uint32_t color, uint32_t background) {
-    const double least = 4.5 * (Luminance(background) + 0.05) - 0.05;
-    for (int white = 0; white < 100; white += 5) {
-        uint32_t mixed = 0xFF;
-        for (const int shift : {16, 8, 0}) {
-            const uint32_t c = color >> shift & 0xFF;
-            mixed = mixed << 8 | (c + (0xFF - c) * uint32_t(white) / 100);
-        }
-        if (Luminance(mixed) >= least) return mixed;
-    }
-    return 0xFFFFFFFF;
 }
 
 void Draw(Piece& p) {

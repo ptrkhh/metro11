@@ -58,4 +58,10 @@ int main() {
     CHECK(TileTextColor(0xFFFFC91Au) == 0xFFFFFFFFu);   // the lightest accent keeps Windows 8.1's white
     CHECK(TileTextColor(*dark) == 0xFFFFFFFFu);
     CHECK(TileTextColor(0xFFFFFFFFu) == 0xFF000000u);   // Clipchamp's manifest
+
+    // text in the accent on Start's background: as it is, lighter in steps of 5%, or white
+    CHECK(LightEnough(0xFFFFD800u, 0xFF180052u) == 0xFFFFD800u);
+    CHECK(LightEnough(0xFF4617B4u, 0xFF180052u) == 0xFF9073D2u);   // 40% white
+    CHECK(LightEnough(0xFF000000u, 0xFF000000u) == 0xFF7F7F7Fu);   // black needs a luminance of 0.175: 50%
+    CHECK(LightEnough(0xFF123456u, 0xFF808080u) == 0xFFFFFFFFu);   // even white has only 3.9 there
 }

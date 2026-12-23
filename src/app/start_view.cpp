@@ -222,6 +222,8 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
     g_stage.Scale({1, 1, 1});
     g_stage.Opacity(1);
+    // It ends at the screen's top and bottom, also as it shrinks: beyond them lies the other page. At the sides more tiles show.
+    g_stage.Clip(c.CreateRectangleClip(-g_mon.w, 0, 2 * g_mon.w, g_mon.h));
     g_page.Children().InsertAtTop(g_stage);
     g_page.Children().InsertAtTop(g_header);   // the pages pass below the top right
 

@@ -13,6 +13,7 @@ public:
     const ui::wuc::CompositionPropertySet& Properties() const { return motion_; }
     float Share() const { return share_; }   // where the fingers are, or the end it runs to
     bool Moving() const { return GetTickCount64() < endMs_; }   // still on its way to an end
+    float Left() const;              // how far from that end it still is, while no fingers have it
     void Follow(float share);        // the fingers are there now
     // Stops a run where it is, for Follow to go on from. Share() then tells where that is, to within a frame or two of the
     // run: the compositor knows it exactly, so nothing jumps.

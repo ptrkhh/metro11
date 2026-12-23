@@ -25,6 +25,14 @@ std::optional<std::string> Attribute(std::string_view xml, size_t tag, std::stri
 }
 
 double Luma(double r, double g, double b) { return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }   // 0-1
+
+double Luminance(uint32_t rgb) {   // 0-1, as contrast is reckoned
+    const auto part = [rgb](int shift) {
+        const double c = (rgb >> shift & 0xFF) / 255.0;
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0);
+}
 }   // namespace
 
 std::optional<std::wstring> ManifestBackground(std::string_view xml, std::wstring_view appId) {
@@ -84,4 +92,17 @@ std::optional<uint32_t> IconColor(const uint8_t* bgra, int w, int h) {
 
 uint32_t TileTextColor(uint32_t tile) {
     return Luma(tile >> 16 & 0xFF, tile >> 8 & 0xFF, tile & 0xFF) > 0.8 ? 0xFF000000u : 0xFFFFFFFFu;
+}
+
+uint32_t LightEnough(uint32_t color, uint32_t background) {
+    const double least = 4.5 * (Luminance(background) + 0.05) - 0.05;
+    for (int white = 0; white < 100; white += 5) {
+        uint32_t mixed = 0xFF;
+        for (const int shift : {16, 8, 0}) {
+            const uint32_t c = color >> shift & 0xFF;
+            mixed = mixed << 8 | (c + (0xFF - c) * uint32_t(white) / 100);
+        }
+        if (Luminance(mixed) >= least) return mixed;
+    }
+    return 0xFFFFFFFF;
 }

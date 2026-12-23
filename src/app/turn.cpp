@@ -24,6 +24,12 @@ float Turn::Rest::Left() const {
     return from && t < 1 ? from * (1 - MainCurveAt(t)) : 0;
 }
 
+float Turn::Left() const {
+    float left = 0;
+    for (const Rest& r : rests_) left += r.Left();
+    return std::abs(left);
+}
+
 Turn::Turn() {
     const auto c = ui::Compositor();
     motion_ = c.CreatePropertySet();

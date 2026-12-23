@@ -361,7 +361,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
             Scroller& scroller = PageScroller();
             if (GetTickCount64() - scroller.MovedMs() < 100) g_press.on = {};   // still coasting: this touch only stops the page [C]
             scroller.ScrollTo(scroller.Position());   // a finger going down stops the inertia [C]
-            if (!right && PageMoving()) TakePage();   // and a page on its way
+            if (!right && !ZoomedOut() && PageMoving()) TakePage();   // and a page on its way
             g_velocity.Reset();
             g_velocityY.Reset();
             g_velocity.Add(p.x, pi.dwTime);
