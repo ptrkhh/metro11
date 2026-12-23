@@ -22,5 +22,8 @@ struct LaunchSight {
     HWND window = nullptr;   // the app's: one that fills the screen if there is one, else the foreground one, else a new one
     bool settled = false;    // it fills the screen (maximizer.h)
     HWND other = nullptr;    // another program's window that has the foreground
+    HWND inFront = nullptr;  // the app's window that has it. Both null: ours has it, none, or one that isn't on screen yet
 };
-LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before);
+// `came`: the last look's `inFront`, or null. While it is on screen it counts as the foreground one, also when the charms
+// have the foreground since.
+LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before, HWND came);

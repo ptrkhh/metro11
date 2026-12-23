@@ -115,7 +115,7 @@ std::vector<HWND> WindowsOnScreen() {
     return all;
 }
 
-LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before) {
+LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::vector<HWND>& before, HWND came) {
     struct Search {
         const App& app;
         const std::vector<App>& apps;
@@ -131,9 +131,11 @@ LaunchSight LookForApp(const App& app, const std::vector<App>& apps, const std::
     // A window can have the foreground before it shows (a Store app's frame is cloaked until it is ready): not there yet.
     if (front && (!OnScreen(front) || ui::IsOurs(front))) front = nullptr;
     if (front && Belongs(front, app, apps)) {
+        search.sight.inFront = front;
         if (!search.Add(front)) return search.sight;
     } else {
         search.sight.other = front;
+        if (came && OnScreen(came) && !search.Add(came)) return search.sight;
     }
     EnumWindows(
         [](HWND w, LPARAM lp) -> BOOL {

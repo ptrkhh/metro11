@@ -14,6 +14,7 @@
 #include "look.h"
 #include "motion.h"
 #include "pane.h"
+#include "splash.h"
 #include "status.h"
 #include "ui.h"
 
@@ -241,7 +242,10 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         return true;
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
         g_barActive = LOWORD(wp) != WA_INACTIVE;
-        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseCharms(true);
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) {
+            if (g_byMouse) CloseCharms(true);
+            else CharmsLostForeground();   // over a starting app's splash it may stay
+        }
         return false;
     }
     return false;
@@ -323,7 +327,7 @@ void CharmsMouseLeave() {
 }
 
 void CharmsForeground(HWND w) {   // a bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]
-    if (g_state == State::Open && !g_byMouse && !g_barActive && w && !ui::IsOurs(w)) CloseCharms(true);
+    if (g_state == State::Open && !g_byMouse && !g_barActive && w && !ui::IsOurs(w)) CharmsLostForeground();
 }
 
 void CloseBar(bool animate) {
@@ -356,6 +360,10 @@ void CloseCharms(bool animate) {
 }
 
 bool CharmsShowing() { return g_state != State::Hidden || PaneOpen(); }
+
+bool CharmsTakeForeground() {
+    return g_state == State::Open && !g_byMouse ? ui::Activate(g_bar->Hwnd()) : PaneTakeForeground();
+}
 
 void WarmCharms() {
     if (g_state != State::Hidden) return;

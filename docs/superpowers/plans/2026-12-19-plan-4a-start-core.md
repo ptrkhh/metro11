@@ -3650,6 +3650,7 @@ The user, 2026-12-23 [U]: opening an app plays Windows 8's flip while the app lo
 
 **The splash window:**
 - A layer of its own, full screen on Start's monitor, at the Start size. It takes the foreground when it opens, before `ShellOpen`, so `AllowSetForegroundWindow` still works and Esc reaches it. Losing the foreground alone doesn't close it.
+- The charms bar and the Settings pane open over it. A press on the splash while they are open closes only them. They stay open when the starting app comes forward underneath, and take the foreground back, so their keys still work; any other program that takes the foreground closes them [U, 2026-12-23].
 - A tap, a click or Esc on it closes it at once. Taps and clicks count only once the flip has finished, so a double-tap on a tile doesn't dismiss the splash; Esc always works [C, after the first build]. `CloseSplash(bool animate)` also runs at once when Start opens, when the mode ends, on a display change, before Lock, Sign out and the Power actions, and when Explorer restarts.
 - It must never outlive its job: the 10 s limit runs on a timer of its own window, and the watchdog's full-screen check covers a freeze.
 - A second launch while one splash is up replaces it. A generation counter keeps an old timer, message or animation from touching a newer splash.

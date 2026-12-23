@@ -16,6 +16,7 @@
 #include "menu.h"
 #include "motion.h"
 #include "power.h"
+#include "splash.h"
 #include "start.h"
 #include "start_palette.h"
 #include "status.h"
@@ -78,7 +79,7 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
         return;
     }
     if (!KeptForWindowsPanel()) {   // WM_ACTIVATE does the light dismiss, unless Windows refused the pane the foreground
-        if (!g_paneActive) CloseCharms(true);
+        if (!g_paneActive) CharmsLostForeground();
         return;
     }
     if (w == g_windowsPanel) return;
@@ -326,7 +327,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     }
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
         g_paneActive = LOWORD(wp) != WA_INACTIVE;
-        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !KeptForWindowsPanel()) CloseCharms(true);
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !KeptForWindowsPanel()) CharmsLostForeground();
         return false;
     }
     return false;
@@ -392,13 +393,14 @@ void ClosePane(bool animate) {
 }
 
 bool PaneOpen() { return g_open; }
+bool PaneTakeForeground() { return g_open && ui::Activate(g_layer->Hwnd()); }
 bool PaneKept() { return g_open && KeptForWindowsPanel(); }
 
 void OpenPowerMenu() {
     if (!g_open) return;
     const HWND window = g_layer->Hwnd();
     const D2D1_RECT_F anchor{PanelX() + g_powerRect.left, g_powerRect.top, PanelX() + g_powerRect.right, g_powerRect.bottom};
-    OpenMenu(g_monitor, ui::UiScale(), anchor, false, PowerMenu(window), window, [] { CloseCharms(true); });
+    OpenMenu(g_monitor, ui::UiScale(), anchor, false, PowerMenu(window), window, CharmsLostForeground);
 }
 
 void KeepPaneForWindowsPanel() {

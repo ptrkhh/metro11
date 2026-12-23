@@ -20,5 +20,6 @@ void CloseBar(bool animate);
 // Everything of ours that opens from the charms. animate false: at once (mode exit, display change).
 void CloseCharms(bool animate);
 bool CharmsShowing();
+bool CharmsTakeForeground();   // the open bar, else the pane, takes the foreground. False: Windows refused, or none is open
 // At mode start: draw once, so the first swipe doesn't wait for fonts and the GPU.
 void WarmCharms();

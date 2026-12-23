@@ -19,6 +19,7 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 constexpr UINT_PTR kLookTimer = 1, kHideTimer = 2;
 constexpr UINT kLookMs = 50;
+constexpr int kTakeBacks = 5;   // for one launch; an app that comes forward more often closes the charms
 constexpr UINT kHideMs = motion::kSplashFadeMs + 100;   // then a fade ends without its animation, which stalls while locked
 
 std::unique_ptr<ui::Layer> g_layer;
@@ -32,6 +33,9 @@ struct Launch {   // the one the splash is up for
     std::vector<HWND> before;      // the windows from before it
     HWND front = nullptr;          // another program's window that kept the foreground as the splash opened, if any
     HWND window = nullptr;         // the app's, at the last look
+    HWND came = nullptr;           // the app's window that had the foreground last
+    bool charmsLost = false;       // CharmsLostForeground: the next look decides
+    int takenBack = 0;             // how often the charms took the foreground back
     ULONGLONG startMs = 0;
     bool flipped = false, failed = false;
     std::optional<UINT32> press;   // the pointer whose release dismisses the splash
@@ -101,11 +105,27 @@ void Covered() {
     if (g_covered) std::exchange(g_covered, nullptr)();
 }
 
+void DecideCharms(const LaunchSight& sight) {
+    Launch& l = g_launch;
+    if (!l.charmsLost) return;
+    const bool ours = ui::IsOurs(GetForegroundWindow());   // back already, or a tap on the splash closed them
+    if (!ours && !sight.inFront && !sight.other) return;   // nobody has it, or a window that isn't on screen yet: the next look
+    l.charmsLost = false;
+    if (ours) return;
+    if (sight.inFront && l.takenBack < kTakeBacks && CharmsTakeForeground()) {
+        ++l.takenBack;
+        Log("splash: the charms took the foreground back from the app");
+    } else {
+        CloseCharms(true);
+    }
+}
+
 void Look() {
     Launch& l = g_launch;
-    const LaunchSight sight = LookForApp(*l.app, *l.apps, l.before);
+    const LaunchSight sight = LookForApp(*l.app, *l.apps, l.before, l.came);
     l.window = sight.window;
-    if (l.window) std::erase(l.before, l.window);   // an old one that came forward still counts once the charms are in front
+    if (sight.inFront) l.came = sight.inFront;
+    DecideCharms(sight);
     const LaunchLook look{.flipped = l.flipped,
                           .failed = l.failed,
                           .other = sight.other && sight.other != l.front,
@@ -211,8 +231,9 @@ void CloseSplash(bool animate) {
     KillTimer(g_layer->Hwnd(), kLookTimer);
     Covered();
     if (!StartOpen()) ui::SetForegroundHome(nullptr);   // open, Start has taken over as the home already
-    if (g_launch.window) ui::SetPreviousForeground(g_launch.window);   // also for the bar or pane, when they close later
+    if (IsWindow(g_launch.window)) ui::SetPreviousForeground(g_launch.window);   // also for the bar or pane, when they close later
     if (GetForegroundWindow() == g_layer->Hwnd()) ui::RestoreForeground();
+    if (g_launch.charmsLost && !ui::IsOurs(GetForegroundWindow())) CloseCharms(animate);   // no look decided: as without a splash
     g_launch = {};
     if (!animate) {
         Hide();
@@ -224,4 +245,9 @@ void CloseSplash(bool animate) {
              [generation = ++g_generation] {
                  if (generation == g_generation) Hide();
              });
+}
+
+void CharmsLostForeground() {
+    if (g_open) g_launch.charmsLost = true;
+    else CloseCharms(true);
 }
