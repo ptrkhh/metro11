@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cwchar>
 #include <vector>
+#include "files.h"
 
 namespace {
 // Four squares in a 2x2 grid, in Windows blue, which shows on light and dark taskbars alike.
@@ -73,7 +74,7 @@ void Tray::Notify(const wchar_t* title, const wchar_t* text) {
     wcsncpy_s(nid.szInfoTitle, title, _TRUNCATE);
     wcsncpy_s(nid.szInfo, text, _TRUNCATE);
     nid.dwInfoFlags = NIIF_WARNING;
-    Shell_NotifyIconW(NIM_MODIFY, &nid);
+    if (!Shell_NotifyIconW(NIM_MODIFY, &nid)) Log("tray: Windows didn't take a notification");
 }
 
 void Tray::Remove() {

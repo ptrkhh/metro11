@@ -1,16 +1,27 @@
 #include "app_order.h"
 #include <windows.h>
+#include <winrt/Windows.Data.Text.h>
 #include <algorithm>
+#include <cwctype>
 #include <numeric>
 
 namespace {
 constexpr int kOtherRank = 27;   // by name: 0 is "#", 1 to 26 are A to Z
 
-// The heading an app's name goes under: its first letter without its accent.
+// What a name can start with that doesn't show: spaces, zero width and direction marks.
+bool Unseen(wchar_t c) { return iswspace(c) || (c >= 0x200B && c <= 0x200F) || c == 0xFEFF; }
+
+// The heading an app's name goes under: its first visible letter without its accent.
 int LetterRank(const std::wstring& name) {
-    if (name.empty()) return 0;
+    size_t i = 0;
+    while (i < name.size() && Unseen(name[i])) ++i;
+    if (i == name.size()) return 0;
+    if (i + 1 < name.size() && IS_SURROGATE_PAIR(name[i], name[i + 1])) {   // outside the basic plane: IsCharAlphaW can't tell
+        const uint32_t point = 0x10000 + ((name[i] - 0xD800u) << 10) + (name[i + 1] - 0xDC00u);
+        return winrt::Windows::Data::Text::UnicodeCharacters::IsAlphabetic(point) ? kOtherRank : 0;
+    }
     wchar_t parts[8] = {};   // the letter, then its accents
-    const wchar_t c = FoldStringW(MAP_COMPOSITE, name.data(), 1, parts, ARRAYSIZE(parts)) > 0 ? parts[0] : name[0];
+    const wchar_t c = FoldStringW(MAP_COMPOSITE, name.data() + i, 1, parts, ARRAYSIZE(parts)) > 0 ? parts[0] : name[i];
     if (c >= L'a' && c <= L'z') return c - L'a' + 1;
     if (c >= L'A' && c <= L'Z') return c - L'A' + 1;
     return IsCharAlphaW(c) ? kOtherRank : 0;

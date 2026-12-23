@@ -276,7 +276,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kLayoutFileMessage) {
-        if (const wchar_t* notice = OnLayoutFile(g_modeApplied)) g_tray.Notify(L"Start layout", notice);
+        if (const wchar_t* notice = OnLayoutFile(g_modeApplied)) NotifyStart(notice);   // Start can be open
         return 0;
     }
     switch (msg) {

@@ -18,3 +18,4 @@ void StopKeys();
 bool HoldKeys();                               // not while Win is down. False: there is no hook, so nothing is held
 bool TakeHeldKeys(std::vector<INPUT>& keys);   // those so far, for SendInput; the holding goes on. False: it had ended by itself
 bool StopHoldingKeys();                        // true: over. False: keys came since the last TakeHeldKeys
+ULONGLONG LastHeldPress();                     // GetTickCount64 of the last press that was held

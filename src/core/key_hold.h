@@ -27,7 +27,7 @@ public:
     }
 
     // Every real key, also while none are held. True: held, so Windows must not get it now.
-    bool OnKey(HeldKey k) {
+    bool OnKey(HeldKey k, uint64_t now) {
         std::lock_guard l(lock_);
         if (k.vk == 0x5B || k.vk == 0x5C) {   // Win itself is never held
             win_ = !k.up;
@@ -41,7 +41,14 @@ public:
             return false;
         }
         if (holding_) held_.push_back(k);
+        if (holding_ && !k.up) lastPress_ = now;
         return holding_;
+    }
+
+    // When the last press that was held came; 0: none ever.
+    uint64_t LastPress() {
+        std::lock_guard l(lock_);
+        return lastPress_;
     }
 
     // What is held so far, in order. The holding goes on. False: it had ended by itself.
@@ -75,7 +82,7 @@ private:
     std::vector<HeldKey> held_;
     bool holding_ = false, win_ = false;
     bool withWin_[256] = {};
-    uint64_t since_ = 0;
+    uint64_t since_ = 0, lastPress_ = 0;
 };
 
 // How long the typed text waits for Windows Search. Look comes every 10 ms or so, with whose window is in front.
@@ -102,15 +109,16 @@ private:
 };
 
 // A word whose beginning was dropped: its rest is ignored, or it would be searched for alone. It ends once no character
-// has come for a second.
+// has come for a second, or with Enter, which is ignored too.
 class RestOfWord {
 public:
-    void Begin(uint64_t now) { until_ = now + 1000; }
+    void Begin(uint64_t lastKey) { until_ = lastKey + 1000; }   // a second or more ago: there is no rest
     void Forget() { until_ = 0; }
     bool Covers(uint64_t now) const { return now < until_; }
-    bool OnChar(uint64_t now) {   // true: ignore it
+    bool OnChar(uint64_t now, wchar_t c) {   // true: ignore it
         if (!Covers(now)) return false;
-        Begin(now);
+        if (c == L'\r' || c == L'\n') Forget();
+        else Begin(now);
         return true;
     }
 

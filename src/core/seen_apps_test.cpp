@@ -20,6 +20,9 @@ int main() {
     CHECK(!SeeApps(s, {{L"new", 5000}}, 6000));                             // installed again: not new
     CHECK(!AppOpened(s, L"undated") && s.known.back() == L"undated");       // opened before its date was known
     CHECK(!SeeApps(s, {{L"Undated", 1600}}, 2000));                         // ... so it doesn't become new
+    SeenApps twice;                                                         // listed twice in one call: taken in once
+    CHECK(SeeApps(twice, {{L"a", 100}, {L"A", 100}}, 1000) && twice.known == std::vector<std::wstring>{L"a"});
+    CHECK(SeeApps(twice, {{L"n", 1500}, {L"N", 1500}}, 2000) && twice.fresh == std::vector<std::wstring>{L"n"} && twice.known.size() == 1);
     SeenApps none;
     CHECK(!AppOpened(none, L"a") && none == SeenApps{});                    // before the first look, which knows everything
     SeenApps ahead{5000, {L"a"}, {}};                                       // the clock was wrong at the first look

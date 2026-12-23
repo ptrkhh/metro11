@@ -46,7 +46,7 @@ LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
     const auto* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {   // injected: MaskWin, our actions, or another tool
         // First: while keys are held, our own Win + S makes Win look down below.
-        if (g_hold.OnKey({WORD(k->vkCode), WORD(k->scanCode), (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_UP) != 0})) return 1;
+        if (g_hold.OnKey({WORD(k->vkCode), WORD(k->scanCode), (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_UP) != 0}, GetTickCount64())) return 1;
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
         // Win is read live, not tracked from its events: a Win release the hook never sees (Win+L, an elevated
         // window in front) would leave a tracked flag stuck. We never take Win events, so the live state is current.
@@ -117,3 +117,5 @@ bool TakeHeldKeys(std::vector<INPUT>& keys) {
 }
 
 bool StopHoldingKeys() { return g_hold.EndIfEmpty(); }
+
+ULONGLONG LastHeldPress() { return g_hold.LastPress(); }

@@ -97,6 +97,9 @@ int main() {
     CHECK(pins.groups.size() == 1 && pins.groups[0].tiles.size() == 2 && !IsPinned(pins, L"c"));
     UnpinApp(pins, L"gone");
     CHECK(pins.groups[0].tiles.size() == 2);
+    StartLayout kept{{{L"Empty", {}}, {L"", {{L"a"}, {L"b", TileSize::Wide, L"{\"n\":1}", true}}}, {L"Gone", {{L"A"}, {L"a"}}}}};
+    UnpinApp(kept, L"a");   // only the group this emptied goes; the tile that stays is untouched
+    CHECK(kept == (StartLayout{{{L"Empty", {}}, {L"", {{L"b", TileSize::Wide, L"{\"n\":1}", true}}}}}));
     StartLayout full{{{L"", std::vector<Tile>(kMaxTiles, Tile{L"x"})}}};
     CHECK(!PinApp(full, L"y") && full.groups[0].tiles.size() == kMaxTiles);
 }

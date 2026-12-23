@@ -1,4 +1,5 @@
 #include "typing.h"
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 #include <utility>
@@ -16,6 +17,7 @@ std::wstring g_text;
 std::vector<WORD> g_again;    // the AltGr of the first letter: let go for Win + S, pressed again after the text
 SearchWait g_wait;
 RestOfWord g_rest;
+ULONGLONG g_typed = 0;        // the last character that came for the text
 UINT_PTR g_timer = 0;
 
 bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -60,7 +62,7 @@ void Finish(const char* why) {
         }
         in.clear();
     } while (!StopHoldingKeys());
-    if (why) g_rest.Begin(GetTickCount64());
+    if (why) g_rest.Begin((std::max)(g_typed, LastHeldPress()));   // from the last key, not from the drop
     if (why) Log("typing: %s (%s)", sent ? "passed on, but the end dropped" : "dropped", why);
     else Log("typing: passed on to Windows Search");
 }
@@ -84,6 +86,7 @@ void TypeToSearch(HWND window, wchar_t first) {
     if (WinDown() || !HoldKeys()) return;   // no hook: keys.cpp has logged it
     g_waiting = true;
     g_text = first;
+    g_typed = GetTickCount64();
     // A key the hook let through just before may still be on its way into Windows' key state: a Shift release we would miss,
     // or a letter that would land between our Win and S.
     Sleep(5);
@@ -117,9 +120,10 @@ bool TypingMessage(UINT msg, WPARAM wp) {
     if (msg != WM_KEYDOWN && msg != WM_CHAR) return false;
     if (!g_waiting) {   // of a word that was dropped, also Enter and Space do nothing here; Esc and the arrows do
         const ULONGLONG now = GetTickCount64();
-        return msg == WM_CHAR ? g_rest.OnChar(now) : (wp == VK_RETURN || wp == VK_SPACE) && g_rest.Covers(now);
+        return msg == WM_CHAR ? g_rest.OnChar(now, wchar_t(wp)) : (wp == VK_RETURN || wp == VK_SPACE) && g_rest.Covers(now);
     }
     if (msg == WM_KEYDOWN) return true;   // its WM_CHAR follows
+    g_typed = GetTickCount64();
     const bool key = (wp == VK_BACK || wp == VK_TAB || wp == VK_RETURN || wp == VK_ESCAPE) && GetKeyState(VK_CONTROL) >= 0;   // not Ctrl + H, I or M
     if (key || (wp >= L' ' && wp != 0x7F)) g_text += wchar_t(wp);
     return true;

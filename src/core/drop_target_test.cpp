@@ -49,6 +49,12 @@ int main() {
     }
 
     using enum TileSize;
+    {   // The second of three mediums held where it would make a new group: it has no place of its own yet. The other two
+        // close up, one column of two by two still 310 wide, so the next group stays at 390.
+        const DragPlaces p = PlacesWith({{Medium, Medium, Medium}, {Medium}}, {0, 390}, {0, 1}, {true, {1, 0}}, 2);
+        CHECK(p.groups == std::vector<float>{0, 390});
+        CHECK(p.tiles == (std::vector<std::pair<float, float>>{{0.f, 0.f}, {0.f, 0.f}, {160.f, 0.f}, {0.f, 0.f}}));
+    }
     // four mediums, two rows: (0,0) (160,0) (0,160) (160,160), each 150 square; held at the centre
     const std::vector<std::vector<TileSize>> four = {{Medium, Medium, Medium, Medium}};
     CHECK(FindDrop(four, {0, 0}, 2, 75, 75, 75) == (Drop{false, {0, 0}}));       // where it is

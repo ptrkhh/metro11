@@ -21,6 +21,16 @@ int main() {
     CHECK(SortApps({}, AppSort::Name, 0).empty());
     CHECK(SortApps({{L""}}, AppSort::Name, 0)[0].title == L"#");
 
+    // the first visible character counts, past spaces and invisible marks
+    for (const wchar_t* lead : {L" ", L"  ", L"\u00A0", L"\u200B", L"\u200C", L"\u200D", L"\u200E", L"\u200F", L"\uFEFF", L" \u200E "}) {
+        CHECK(SortApps({{lead + std::wstring(L"Edge")}}, AppSort::Name, 0)[0].title == L"E");
+        CHECK(SortApps({{lead}}, AppSort::Name, 0)[0].title == L"#");   // nothing visible at all
+    }
+    CHECK(SortApps({{L"\U00020000"}}, AppSort::Name, 0)[0].title == L"Other");      // a letter outside the basic plane (CJK)
+    CHECK(SortApps({{L"\u200E\U00010400"}}, AppSort::Name, 0)[0].title == L"Other");   // ... also behind a mark (Deseret)
+    CHECK(SortApps({{L"\U0001F600 Fun"}}, AppSort::Name, 0)[0].title == L"#");       // an emoji is no letter
+    CHECK(SortApps({{L"\xD840"}}, AppSort::Name, 0)[0].title == L"#");              // half a character
+
     const int today = 20000;
     s = SortApps({{L"a", today}, {L"b", today - 3}, {L"c", today - 20}, {L"d", 19000}, {L"e", 0}, {L"f", today - 1}, {L"g", today - 3}, {L"h", today + 1}},
                  AppSort::Date, today);

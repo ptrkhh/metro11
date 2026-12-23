@@ -74,7 +74,8 @@ bool PinApp(StartLayout& l, std::wstring app) {
 }
 
 void UnpinApp(StartLayout& l, std::wstring_view app) {
-    std::erase_if(l.groups, [&](TileGroup& g) {
-        return std::erase_if(g.tiles, [&](const Tile& t) { return SameText(t.app, app); }) && g.tiles.empty();
-    });
+    for (auto g = l.groups.begin(); g != l.groups.end();) {
+        if (std::erase_if(g->tiles, [&](const Tile& t) { return SameText(t.app, app); }) && g->tiles.empty()) g = l.groups.erase(g);
+        else ++g;
+    }
 }
