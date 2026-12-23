@@ -29,6 +29,7 @@ winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
 HWND g_home = nullptr;   // Start, while it is open
+bool g_returningHome = false;   // RestoreForeground is activating g_home (see Layer::Proc)
 float g_uiScale = 1;   // the charms size (tray menu)
 float g_startScale = 1;   // the Start size (tray menu)
 
@@ -278,12 +279,11 @@ void RememberForeground() {
 }
 
 void RestoreForeground() {
-    const HWND was = GetForegroundWindow();
-    if (!IsOurs(was)) return;
+    if (!IsOurs(GetForegroundWindow())) return;
     if (g_home && IsWindowVisible(g_home)) {   // back to Start under the charms
+        g_returningHome = true;
         SetForegroundWindow(g_home);
-        // That raised Start over the bar or pane that is closing: put it back below, so the slide-out still shows.
-        if (was != g_home) SetWindowPos(g_home, was, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        g_returningHome = false;
     } else if (g_previous && IsWindow(g_previous)) {
         SetForegroundWindow(g_previous);
     }
@@ -320,6 +320,10 @@ LRESULT CALLBACK Layer::Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
     auto* self = reinterpret_cast<Layer*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    // Going back to Start keeps its place in the Z order (activation raises a window, and sends this first): raised, it
+    // would cover the closing bar, clock box, pane or menu for a frame.
+    if (msg == WM_WINDOWPOSCHANGING && g_returningHome && hwnd == g_home)
+        reinterpret_cast<WINDOWPOS*>(lp)->flags |= SWP_NOZORDER;
     LRESULT result = 0;
     if (self && self->handler_ && self->handler_(msg, wp, lp, result)) return result;
     if (msg == WM_SYSCOMMAND && (wp & 0xFFF0) == SC_CLOSE) return 0;   // Alt+F4: our windows never close themselves
