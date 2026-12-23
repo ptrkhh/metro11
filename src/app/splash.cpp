@@ -107,6 +107,7 @@ void Covered() {
 
 void DecideCharms(const LaunchSight& sight) {
     Launch& l = g_launch;
+    if (!CharmsShowing()) l.charmsLost = false;   // closed meanwhile: it isn't about the next bar or pane
     if (!l.charmsLost) return;
     const bool ours = ui::IsOurs(GetForegroundWindow());   // back already, or a tap on the splash closed them
     if (!ours && !sight.inFront && !sight.other) return;   // nobody has it, or a window that isn't on screen yet: the next look
@@ -125,6 +126,7 @@ void Look() {
     const LaunchSight sight = LookForApp(*l.app, *l.apps, l.before, l.came);
     l.window = sight.window;
     if (sight.inFront) l.came = sight.inFront;
+    if (l.window) std::erase(l.before, l.window);   // an old one that came forward still counts once another of the app's does
     DecideCharms(sight);
     const LaunchLook look{.flipped = l.flipped,
                           .failed = l.failed,

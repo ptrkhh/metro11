@@ -242,10 +242,7 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         return true;
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
         g_barActive = LOWORD(wp) != WA_INACTIVE;
-        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) {
-            if (g_byMouse) CloseCharms(true);
-            else CharmsLostForeground();   // over a starting app's splash it may stay
-        }
+        if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CharmsLostForeground();
         return false;
     }
     return false;
@@ -361,8 +358,8 @@ void CloseCharms(bool animate) {
 
 bool CharmsShowing() { return g_state != State::Hidden || PaneOpen(); }
 
-bool CharmsTakeForeground() {
-    return g_state == State::Open && !g_byMouse ? ui::Activate(g_bar->Hwnd()) : PaneTakeForeground();
+bool CharmsTakeForeground() {   // the mouse's bar only had it if it was pressed; over a pane, the pane takes it
+    return g_state == State::Open && (!g_byMouse || !PaneOpen()) ? ui::Activate(g_bar->Hwnd()) : PaneTakeForeground();
 }
 
 void WarmCharms() {

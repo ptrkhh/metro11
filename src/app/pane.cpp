@@ -88,7 +88,7 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
         g_awaitPanelUntil = 0;
         return;
     }
-    CloseCharms(true); CloseStart(true);   // anything else: the user moved on (an app, the desktop, the taskbar)
+    CharmsLostForeground(); CloseStart(true);   // anything else: the user moved on (an app, the desktop, the taskbar)
 }
 
 float PanelX() { return ui::Snap(g_mon.w - look::kPaneWidth, g_mon.scale); }   // whole pixels, so the pane's text stays sharp
