@@ -2,6 +2,7 @@
 #include <winrt/Windows.UI.Composition.Interactions.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "files.h"
 #include "look.h"
 #include "motion.h"
+#include "pan_velocity.h"
 #include "pane.h"
 #include "start_grid.h"
 #include "start_layout.h"
@@ -47,6 +49,21 @@ StartLayout g_layout;
 bool g_firstRun = false, g_layoutUnreadable = false;
 bool g_open = false, g_active = false;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
+
+constexpr float kTapSlop = 8;               // a press that moved less is a tap; more is a pan [C]
+constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
+constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
+
+struct PressState {                         // the one pointer down on Start
+    bool down = false;
+    UINT32 id = 0;
+    POINTER_INPUT_TYPE type = PT_POINTER;
+    D2D1_POINT_2F at{};                     // where it went down, Start DIPs
+    float startPosition = 0;                // the tracker's position then
+    bool panning = false;
+    int tile = -1;                          // the pressed tile, or -1
+} g_press;
+PanVelocity g_velocity;
 
 struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerOwner> {
     void CustomAnimationStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerCustomAnimationStateEnteredArgs&) {}
@@ -198,6 +215,87 @@ void Enter() {   // the opening's motion
     }
 }
 
+int TileAt(D2D1_POINT_2F p) {   // the tile under a point (Start DIPs), with the tiles scrolled by the tracker
+    const float x = p.x + g_position;
+    for (size_t i = 0; i < g_tiles.size(); ++i) {
+        const D2D1_RECT_F& r = g_tiles[i].rect;
+        if (x >= r.left && x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
+    }
+    return -1;
+}
+
+void InvokeTile(int i) {   // Task 9 launches or switches
+    Log("start: tile %d", i);
+}
+
+void Unpress() {
+    if (g_press.tile >= 0 && size_t(g_press.tile) < g_tiles.size()) ui::Press(g_tiles[size_t(g_press.tile)].visual, false);
+    g_press = {};
+}
+
+bool OnPointer(UINT msg, WPARAM wp) {
+    const UINT32 id = GET_POINTERID_WPARAM(wp);
+    POINTER_INFO pi{};
+    const bool info = GetPointerInfo(id, &pi) != FALSE;
+    const D2D1_POINT_2F p = info ? g_layer->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
+    switch (msg) {
+    case WM_POINTERDOWN:
+        if (!info || !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right click is Plan 4b's
+        if (g_press.down) {   // a second finger; or the first one's release never came (the rule edges.cpp has)
+            POINTER_INFO old{};
+            if (id != g_press.id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return true;
+            Unpress();
+        }
+        CloseCharms(true);   // a tap outside the bar or pane closes it (spec 9.4); Start is ours, so they don't see it themselves
+        g_press = {true, id, pi.pointerType, p, g_position, false, TileAt(p)};
+        if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
+            if (GetTickCount64() - g_movedMs < 100) g_press.tile = -1;   // still coasting: this touch only stops the tiles [C]
+            g_tracker.TryUpdatePosition({g_position, 0, 0});   // a finger going down stops the inertia [C]
+            g_velocity.Reset();
+            g_velocity.Add(p.x, pi.dwTime);
+        }
+        if (g_press.tile >= 0) ui::Press(g_tiles[size_t(g_press.tile)].visual, true);
+        return true;
+    case WM_POINTERUPDATE:
+        if (!g_press.down || id != g_press.id || !info) return false;
+        if (g_press.type != PT_TOUCH && g_press.type != PT_PEN) return true;   // the mouse doesn't drag-scroll [C]
+        g_velocity.Add(p.x, pi.dwTime);
+        if (!g_press.panning && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop) {
+            g_press.panning = true;
+            g_press.at = p;   // pan from here, so the tiles don't jump by the slop
+            if (g_press.tile >= 0) ui::Press(g_tiles[size_t(g_press.tile)].visual, false);
+            g_press.tile = -1;
+        }
+        if (g_press.panning) g_tracker.TryUpdatePosition({g_press.startPosition - (p.x - g_press.at.x), 0, 0});
+        return true;
+    case WM_POINTERUP: {
+        if (!g_press.down || id != g_press.id) return false;
+        const PressState press = g_press;
+        Unpress();
+        if (press.panning) {
+            if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
+            g_tracker.TryUpdatePositionWithAdditionalVelocity({-g_velocity.Velocity(), 0, 0});   // the fling
+        } else if (press.tile >= 0 && info && TileAt(p) == press.tile) {
+            InvokeTile(press.tile);
+        }
+        return true;
+    }
+    case WM_POINTERCAPTURECHANGED:
+        if (g_press.down && id == g_press.id) Unpress();
+        return true;
+    }
+    return false;
+}
+
+void OnWheel(UINT msg, WPARAM wp) {   // WM_POINTERWHEEL / HWHEEL (and the WM_MOUSE* ones, in case)
+    const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+    const float sign = (msg == WM_POINTERWHEEL || msg == WM_MOUSEWHEEL) ? -1.0f : 1.0f;   // wheel down, tilt right: right
+    if (delta % WHEEL_DELTA == 0)
+        g_tracker.TryUpdatePositionWithAdditionalVelocity({sign * float(delta / WHEEL_DELTA) * kWheelVelocity, 0, 0});
+    else
+        g_tracker.TryUpdatePositionBy({sign * float(delta) * kTouchpadDip, 0, 0});   // a touchpad's fine steps
+}
+
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (!g_layer || !g_open) return false;
     switch (msg) {
@@ -212,6 +310,17 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         g_active = LOWORD(wp) != WA_INACTIVE;
         if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseStart(true);
         return false;
+    case WM_POINTERDOWN:
+    case WM_POINTERUPDATE:
+    case WM_POINTERUP:
+    case WM_POINTERCAPTURECHANGED:
+        return OnPointer(msg, wp);
+    case WM_POINTERWHEEL:
+    case WM_POINTERHWHEEL:
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL:
+        OnWheel(msg, wp);
+        return true;
     }
     return false;
 }
@@ -287,6 +396,7 @@ void CloseStart(bool animate) {
     if (!g_open) return;
     g_open = false;
     g_active = false;
+    Unpress();
     ui::SetForegroundHome(nullptr);
     const unsigned generation = ++g_generation;
     if (!animate) {
