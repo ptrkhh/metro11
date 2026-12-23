@@ -3591,6 +3591,74 @@ git add docs/checklists/robustness.md
 git commit -m "docs: record the plan 4a device session results"
 ```
 
+### Task 15: A tray toggle: tiles always open a new window
+
+The user, 2026-12-23, after the device session [U]: a tray toggle decides whether tapping a tile whose app already has a window opens a new window or switches to the existing one. It covers all apps. It starts off: Windows 8 and 8.1 switched to the open window, and Shift+click or "Open new window" gave a new one.
+
+**Files:** `src/core/settings.h`, `src/core/settings.cpp`, `src/core/settings_test.cpp`, `src/app/app.cpp`, `src/app/launch.h`, `src/app/launch.cpp`, `src/app/start.cpp`
+
+**Interfaces:**
+- `bool Settings::tilesOpenNewWindow = false;` JSON key `"tilesOpenNewWindow"`, a boolean. Existing rules: a missing key keeps the default; another type means a broken file.
+- `void LaunchOrSwitch(const App& app, const std::vector<App>& apps, bool newWindow);` With `newWindow` it never looks for a window and always goes to `ShellOpen`.
+
+- [ ] **Step 1:** Extend `settings_test.cpp` (default false; round trip of true; a string value is broken). Run the build; it fails on the missing member.
+- [ ] **Step 2:** Add the setting and the parameter. `InvokeTile` passes `CurrentSettings().tilesOpenNewWindow`.
+- [ ] **Step 3:** The tray menu gets a checkable item after "Start size": `Tiles always open a new window`. Its command ID clashes with no existing range. It goes through `ChangeSettings` and logs the new state, as the size items do.
+- [ ] **Step 4:** Build, all tests pass. Commit: `feat: a tray toggle: tiles always open a new window`
+
+### Task 16: The corner tip: as tall as the taskbar, and the logo shines
+
+The user, 2026-12-23 [U]: the 72 DIP tip is too big; it should be as tall as the taskbar. About half a second after it appears, a shine runs over the logo.
+
+**Files:** `src/app/start.h`, `src/app/start.cpp`, `src/app/corners.cpp`, `src/app/look.h`, `src/app/motion.h`, `src/app/ui.h`, `src/app/ui.cpp`
+
+**Size:**
+- The tip is a square whose side is the taskbar's height: `Shell_TrayWnd`'s window rectangle height divided by its DPI scale (measured on the 2-in-1: 60 px at 125%, 48 DIP; the rectangle keeps its height while the taskbar is hidden). Read it with `FindWindowW`, `GetWindowRect` and `GetDpiForWindow` only: never a call that waits on Explorer.
+- No taskbar window, or a value outside 24-96 DIP: 48 DIP. `look::kStartTip` becomes that fallback.
+- `corners.cpp`'s hit area must be exactly the window that is shown, so both use one value: `LONG ShowStartTip(HMONITOR monitor)` returns the side in physical pixels, and `corners.cpp` keeps it for the hit test while the tip shows.
+- The logo keeps its proportion to the square: 28 of 72.
+
+**Shine [C for every value; the user's eye decides]:**
+- The logo rests at 80% white. 500 ms after the tip appears, a soft diagonal band of full white crosses it from left to right once, in 600 ms, clipped to the logo's four panes.
+- Composition only, so it runs without our UI thread: a `CompositionMaskBrush` whose mask is the logo drawn once into a surface and whose source is a `CompositionLinearGradientBrush` (transparent, white, transparent) with an animated offset and a `DelayTime`. If `CompositionMaskBrush` can't take a gradient source on this path, use the smallest alternative that keeps the clip to the logo, and say so.
+- It runs once per appearance. Hiding the tip stops it; showing it again starts it afresh. The values live in `motion.h` and `look.h`.
+
+- [ ] **Step 1:** Build it. All tests pass, no `warning C`.
+- [ ] **Step 2:** Commit: `feat: the corner tip is as tall as the taskbar, and its logo shines`
+
+### Task 17: The launch flip and splash
+
+The user, 2026-12-23 [U]: opening an app plays Windows 8's flip while the app loads behind it, so its window is never seen at its normal size and then maximized. It plays only when an app starts, a new window included. Switching to an open window and the Desktop tile keep today's animation.
+
+**Files:**
+- Create: `src/app/splash.h`, `src/app/splash.cpp`, `src/core/launch_wait.h`, `src/core/launch_wait.cpp`, `src/core/launch_wait_test.cpp`
+- Modify: `src/app/launch.h`, `src/app/launch.cpp`, `src/app/start.h`, `src/app/start.cpp`, `src/app/maximizer.h`, `src/app/maximizer.cpp`, `src/app/app.cpp`, `src/app/look.h`, `src/app/motion.h`, both `CMakeLists.txt`
+
+**What the user sees [C for the values]:**
+- The tapped tile lifts off, turns over around its vertical axis (with a little perspective) and grows until it fills the monitor, 500 ms on the main curve. Its back is the splash: the tile's own colour with the app's icon in the middle, 128 DIP, upright and sharp at rest.
+- Start's other tiles and its header fade at once, as at closing. Start's background stays until the card covers it, so the desktop never shows through. The tile's place in Start is empty while its card flies.
+- The splash stays until the app is ready, then fades out in 200 ms and shows the app, already maximized.
+
+**When it goes** (`LaunchWait`, pure, with tests). Every 50 ms the splash passes in the time since the launch and what it sees; the answer is Wait or Reveal:
+- Never before the flip has finished.
+- The app's window is there: a candidate window that belongs to the app and is new since the launch, or the foreground window if it belongs to the app. Reveal once it has been settled for 250 ms in a row. Settled: forced maximize has nothing left to do for it (`bool WillMaximize(HWND)` in `maximizer.h`: the same facts, rules and exclusions as `MaybeMaximize`). Not settled for 2 s since it was first seen (an elevated window, one the maximizer gave up on): reveal.
+- Another program's window takes the foreground after the launch (a launcher, an updater, a consent prompt, or the user moved on): reveal at once.
+- Nothing for 10 s: reveal.
+- The launch failed: reveal at once, back to the window from before. `ShellOpen` reports a failure with a message to the splash's window.
+
+**The splash window:**
+- A layer of its own, full screen on Start's monitor, at the Start size. It takes the foreground when it opens, before `ShellOpen`, so `AllowSetForegroundWindow` still works and Esc reaches it. Losing the foreground alone doesn't close it.
+- A tap, a click or Esc on it closes it at once. `CloseSplash(bool animate)` also runs at once when Start opens, when the mode ends, on a display change, before Lock, Sign out and the Power actions, and when Explorer restarts.
+- It must never outlive its job: the 10 s limit runs on a timer of its own window, and the watchdog's full-screen check covers a freeze.
+- A second launch while one splash is up replaces it. A generation counter keeps an old timer, message or animation from touching a newer splash.
+
+**Rules that stay:** launching stays unelevated and on a worker thread; the UI thread never sends a message to a foreign window; each 50 ms look costs only windows that are new since the launch, plus the foreground one.
+
+- [ ] **Step 1:** `launch_wait_test.cpp`: each rule above, its order, and the settled time restarting when a window becomes unsettled. The build fails on the missing header.
+- [ ] **Step 2:** `LaunchWait`; the tests pass.
+- [ ] **Step 3:** The splash, `WillMaximize`, and the wiring.
+- [ ] **Step 4:** Build, all tests pass, no `warning C`. Commit: `feat: starting an app flips its tile into a splash until the window is ready`
+
 ---
 
 ## Self-review notes (writer's check against the spec)

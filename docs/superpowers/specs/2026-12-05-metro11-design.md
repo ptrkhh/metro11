@@ -164,7 +164,7 @@ Three parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], whether tiles always open a new window [U, 2026-12-23], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
@@ -196,7 +196,7 @@ Three parts:
 - Top-left: previous app. Slide down the left edge: the switcher list.
 - Bottom-left: Start.
 - Top-right or bottom-right: charms hint; the bar turns solid when the mouse slides along the edge.
-- As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C].
+- As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C]. The bottom-left tip is a square as tall as the taskbar, and a shine runs over its logo about half a second after it appears [U, 2026-12-23].
 - A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19].
 
 **Keyboard** [P]:
@@ -237,7 +237,7 @@ Three parts:
 - **Tiles:** small, medium, wide and large. Static: icon and name [U].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
-- **Tap a tile:** switch to the app's most recent window if one is open; otherwise launch the app. The press-and-hold menu has "Open new window" [C].
+- **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. A tray toggle, off at first, makes tiles always open a new window, for all apps [U, 2026-12-23]. The press-and-hold menu has "Open new window" [C].
 - **Desktop tile:** shows the desktop, like Win+D.
 - **Customize:** press-and-hold or right-click a tile to move, resize or unpin it. Groups can be named. Dragging a tile into a gap between groups makes a new group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom).
@@ -329,6 +329,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - The user has a Windows 8.1 ISO. A Windows 8.1 virtual machine on an x64 PC records motion triggered by mouse or keyboard. The 2-in-1 can't run 8.1, because 8.1 has no ARM64 version.
   - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
   - The user's eye, on the 2-in-1, is the final judge.
+- Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window doesn't flip [U, 2026-12-23].
 - Animations run on the system compositor, so they stay smooth when our UI thread is busy [P].
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.
