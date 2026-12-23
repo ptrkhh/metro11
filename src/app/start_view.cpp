@@ -154,8 +154,11 @@ void AddZoomButton(std::function<void()> zoomOut) {   // bottom right, as Window
 }
 }   // namespace
 
+// No wider than the monitor, and no more letters than fit there: a group of many tiles can be wider than a surface may be
+// (16,384 px), and a name from an imported file can have any length.
 wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
-    return ui::Sprite(w, 28, g_mon.scale, [name, w](ID2D1DeviceContext* dc) {
+    w = std::min(w, g_mon.w);
+    return ui::Sprite(w, 28, g_mon.scale, [name = name.substr(0, 1000), w](ID2D1DeviceContext* dc) {
         ui::Text(dc, name, look::kGroupName, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, 28}, look::kText);
     });
 }

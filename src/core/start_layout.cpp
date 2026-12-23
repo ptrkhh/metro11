@@ -57,7 +57,11 @@ std::optional<StartLayout> LayoutFromJson(const std::string& json) {
     std::string_view text = json;
     if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);   // a UTF-8 BOM would make TryParse fail
     JsonObject o{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(text), o)) return std::nullopt;
+    try {
+        if (!JsonObject::TryParse(winrt::to_hstring(text), o)) return std::nullopt;
+    } catch (const winrt::hresult_error&) {   // it does throw at text nested too deep
+        return std::nullopt;
+    }
     StartLayout layout;
     if (!o.HasKey(L"groups")) return layout;
     const IJsonValue groups = o.GetNamedValue(L"groups");
@@ -90,6 +94,12 @@ std::optional<StartLayout> LayoutFromJson(const std::string& json) {
 
 bool HasTiles(const StartLayout& layout) {
     return std::any_of(layout.groups.begin(), layout.groups.end(), [](const TileGroup& g) { return !g.tiles.empty(); });
+}
+
+bool TooManyTiles(const StartLayout& layout) {
+    size_t count = 0;
+    for (const TileGroup& g : layout.groups) count += g.tiles.size();
+    return count > kMaxTiles;
 }
 
 std::filesystem::path LayoutPath() { return DataDir() / L"start.json"; }

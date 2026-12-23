@@ -18,7 +18,7 @@
 namespace {
 constexpr uintmax_t kMaxBytes = 1024 * 1024;   // no layout is this big: a tile takes about 100 bytes [C]
 
-enum class Outcome { Done, NotSaved, NotRead, NotALayout, Read };   // Done: exported, or cancelled
+enum class Outcome { Done, NotSaved, NotRead, NotALayout, TooManyTiles, Read };   // Done: exported, or cancelled
 struct Result {
     Outcome outcome = Outcome::Done;
     StartLayout layout;   // what was Read
@@ -111,6 +111,7 @@ void ImportLayout(HWND notify) {
         if (!text) return {Outcome::NotRead};
         auto layout = LayoutFromJson(*text);
         if (!layout || !HasTiles(*layout)) return {Outcome::NotALayout};   // any JSON object without groups is an empty layout
+        if (TooManyTiles(*layout)) return {Outcome::TooManyTiles};
         return {Outcome::Read, std::move(*layout)};
     });
 }
@@ -127,6 +128,7 @@ const wchar_t* OnLayoutFile(bool modeOn) {
     case Outcome::NotSaved: return L"metro11 couldn't save the file.";
     case Outcome::NotRead: return L"metro11 couldn't read the file, so nothing changed.";
     case Outcome::NotALayout: return L"That file isn't a Start layout, so nothing changed.";
+    case Outcome::TooManyTiles: return L"That Start layout has more than 2,000 tiles, so nothing changed.";
     case Outcome::Read: break;
     }
     if (!modeOn) return L"Windows 8 mode is off now, so nothing changed.";

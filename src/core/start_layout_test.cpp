@@ -38,6 +38,15 @@ int main() {
     CHECK(HasTiles(two) && !HasTiles({}));
     CHECK(!HasTiles(*LayoutFromJson("{\"groups\":[{\"name\":\"empty\"},{\"tiles\":[]}]}")));
     CHECK(HasTiles(*LayoutFromJson("{\"groups\":[{},{\"tiles\":[{\"app\":\"not installed\"}]}]}")));
+    // more tiles than Start can draw, counted over all groups
+    StartLayout many{{TileGroup{L"", std::vector<Tile>(kMaxTiles - 1)}, TileGroup{L"", std::vector<Tile>(1)}}};
+    CHECK(kMaxTiles == 2000 && !TooManyTiles(many) && !TooManyTiles({}));
+    many.groups[1].tiles.push_back({});
+    CHECK(TooManyTiles(many));
+    // nested deeper than Windows' parser goes, where it throws
+    const std::string deep = std::string(100000, '[') + std::string(100000, ']');
+    CHECK(!LayoutFromJson(deep) && !LayoutFromJson("{\"groups\":" + deep + "}"));
+    CHECK(!LayoutFromJson("{\"groups\":[{\"tiles\":[{\"app\":\"a\",\"live\":" + deep + "}]}]}"));
 
     // the first run pins whichever of Windows' usual apps exist (spec 9.5), by ID, else by name, then Desktop
     const StartLayout first = FirstRunLayout({

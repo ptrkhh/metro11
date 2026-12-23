@@ -41,6 +41,8 @@ std::string LayoutToJson(const StartLayout& layout);
 // "app" string, are skipped; an unknown size is medium; other keys are ignored.
 std::optional<StartLayout> LayoutFromJson(const std::string& json);
 bool HasTiles(const StartLayout& layout);   // at least one, of an installed app or not
+inline constexpr size_t kMaxTiles = 2000;   // each one shown is drawn, and keeps its picture in memory [C]
+bool TooManyTiles(const StartLayout& layout);   // more than that in all its groups, installed or not
 
 std::filesystem::path LayoutPath();   // DataDir()\start.json
 

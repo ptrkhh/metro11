@@ -117,7 +117,7 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
     if (!g_hooks.empty()) return;
     g_exclusions = exclusions;
     const auto hook = [](DWORD first, DWORD last) {
-        g_hooks.push_back(SetWinEventHook(first, last, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT));
+        g_hooks.push_back(SetWinEventHook(first, last, nullptr, OnEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNTHREAD));
     };
     hook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND);
     hook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND);
