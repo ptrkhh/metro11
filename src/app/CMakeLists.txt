@@ -15,3 +15,6 @@ target_compile_definitions(metro11 PRIVATE METRO11_VERSION="${PROJECT_VERSION}")
 
 target_sources(metro11 PRIVATE power.cpp)
 target_link_libraries(metro11 PRIVATE powrprof)
+
+target_sources(metro11 PRIVATE apps.cpp)
+target_link_libraries(metro11 PRIVATE propsys)
