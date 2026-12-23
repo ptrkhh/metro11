@@ -1,5 +1,4 @@
 #include "pane.h"
-#include <shellapi.h>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -12,6 +11,7 @@
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
+#include "launch.h"
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
@@ -183,7 +183,7 @@ void BuildAbout() {
     AddText(L"Windows 8.1's touch UI on Windows 11.", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText,
             {pad, y + 32, right, y + 56});
     AddLink(y + 72, L"Releases on GitHub", look::kPaneSubtitle, [] {
-        ShellExecuteW(nullptr, L"open", kReleases, nullptr, nullptr, SW_SHOWNORMAL);   // the user's browser
+        ShellOpen(kReleases, L"the releases page");   // the user's browser
         CloseCharms(true);
     });
     AddText(L"Motion values from WinJS (MIT licence).", look::kPaneSmall, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText,

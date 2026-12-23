@@ -1,11 +1,11 @@
 #include "actions.h"
-#include <shellapi.h>
 #include <initializer_list>
 #include <iterator>
 #include <vector>
 #include "app.h"
 #include "charms.h"
 #include "files.h"
+#include "launch.h"
 #include "pane.h"
 #include "start.h"
 
@@ -25,11 +25,6 @@ void SendKeys(std::initializer_list<WORD> keys) {
     for (auto it = std::rbegin(keys); it != std::rend(keys); ++it) in.push_back(Key(*it, true));
     if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size())
         Log("actions: Windows didn't take the keys (error %lu)", GetLastError());
-}
-
-void OpenUri(const wchar_t* uri) {
-    if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", uri, nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-        Log("actions: can't open %ls", uri);
 }
 
 constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
@@ -53,7 +48,7 @@ void Do(Action action, HMONITOR monitor) {
         break;
     case Action::WiFi:   // Windows' network list [U/P]; the pane stays underneath [U]
         KeepPaneForWindowsPanel();
-        OpenUri(L"ms-availablenetworks:");
+        ShellOpen(L"ms-availablenetworks:", L"the network list");
         break;
     case Action::Volume:   // Quick Settings [P]
     case Action::Screen:
@@ -61,7 +56,7 @@ void Do(Action action, HMONITOR monitor) {
         SendKeys({VK_LWIN, 'A'});
         break;
     case Action::Notifications:   // Notification Center [P]
-        OpenUri(L"ms-actioncenter:");
+        ShellOpen(L"ms-actioncenter:", L"Notification Center");
         CloseCharms(true);
         break;
     case Action::Power:   // our own menu [P]
@@ -72,7 +67,7 @@ void Do(Action action, HMONITOR monitor) {
         SendKeys({VK_LWIN, VK_SPACE});
         break;
     case Action::PcSettings:   // the Settings app [P]
-        OpenUri(L"ms-settings:");
+        ShellOpen(L"ms-settings:", L"Windows Settings");
         CloseCharms(true);
         break;
     case Action::ExitMode:

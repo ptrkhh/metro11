@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 #include <string>
 #include <thread>
+#include <utility>
 #include "files.h"
 #include "same_text.h"
 #include "ui.h"
@@ -95,10 +96,13 @@ void LaunchOrSwitch(const App& app, const std::vector<App>& apps) {
         // Minimized, and not ours to restore (an elevated app): launching it is what's left.
         Log("launch: Windows refused to restore %ls (error %lu)", app.name.c_str(), GetLastError());
     }
-    AllowSetForegroundWindow(ASFW_ANY);   // let the new app take the foreground from us
-    std::thread([id = app.id, name = app.name] {
+    ShellOpen(L"shell:AppsFolder\\" + app.id, app.name);
+}
+
+void ShellOpen(std::wstring target, std::wstring name) {
+    AllowSetForegroundWindow(ASFW_ANY);   // now, while the user's tap still gives us the right: what opens may come forward
+    std::thread([target = std::move(target), name = std::move(name)] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   // ShellExecuteEx asks for COM, STA
-        const std::wstring target = L"shell:AppsFolder\\" + id;
         SHELLEXECUTEINFOW sei{sizeof sei};
         sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // this thread ends right after; never "runas": apps start unelevated
         sei.lpFile = target.c_str();

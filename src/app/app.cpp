@@ -201,6 +201,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted
         Log("app: Explorer restarted");
+        CloseStart(false);   // the calls below wait on the new Explorer, and with Start open the watchdog allows 2-3 s
         g_tray.Add(hwnd, kTrayMessage);
         const WindowsSettings w = RealWindowsSettings();
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);

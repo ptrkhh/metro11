@@ -7,3 +7,7 @@
 // through shell:AppsFolder\<id> on a worker thread. `apps` is the list the window checks compare against.
 void LaunchOrSwitch(const App& app, const std::vector<App>& apps);
 HWND FindAppWindow(const App& app, const std::vector<App>& apps);   // its most recent top-level window, or null
+// Opens `target` (a shell: path, a URI, a web address) as a double-click would, on a worker thread: the UI thread never
+// waits on the shell, because the watchdog kills an app that doesn't answer for 2-3 s while Start is open. What opens
+// may take the foreground, also if our window has closed by then. `name` is for the log.
+void ShellOpen(std::wstring target, std::wstring name);
