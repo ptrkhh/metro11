@@ -287,13 +287,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 PollEdges(cursor);
                 PollCorners(cursor);
             }
+            // At sign-in: the user opened Start by hand, so that is done, also if they close it before the timer's next tick.
+            if (StartOpen() && g_taskbar && !Apps()->empty()) KillTimer(hwnd, kSigninTimer);
         }
         if (wp == kSigninTimer) {   // the desktop is ready once Explorer's taskbar is up and our app list has arrived
             const auto apps = Apps();
             const bool ready = FindWindowW(L"Shell_TrayWnd", nullptr) && !apps->empty();
             // The bare list comes seconds before the icons: they would redraw every tile under the first touch.
             const bool icons = std::any_of(apps->begin(), apps->end(), [](const App& a) { return a.icon != nullptr; });
-            if ((ready && icons) || ++g_signinTicks >= 120 || !g_modeApplied) {   // after a minute also without icons
+            // Opened by hand meanwhile, Start doesn't wait for them: it would open again later, over the app started from it.
+            // After a minute it opens without icons too.
+            if ((ready && (icons || StartOpen())) || ++g_signinTicks >= 120 || !g_modeApplied) {
                 KillTimer(hwnd, kSigninTimer);
                 if (ready && g_modeApplied) OpenStart(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
                 Log("app: sign-in %s", !g_modeApplied ? "found the mode off, so Start stays closed"
