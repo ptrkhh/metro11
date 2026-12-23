@@ -190,6 +190,15 @@ void BuildAbout() {
             {pad, y + 124, right, y + 148});
 }
 
+// A frame `t` DIPs thick just inside a square of side `size`.
+void Frame(ID2D1DeviceContext* dc, float size, float t, uint32_t argb) {
+    ui::FillRect(dc, {0, 0, size, t}, argb);
+    ui::FillRect(dc, {0, size - t, size, size}, argb);
+    ui::FillRect(dc, {0, 0, t, size}, argb);
+    ui::FillRect(dc, {size - t, 0, size, size}, argb);
+}
+
+// ponytail: no scrolling, so the page doesn't fit a screen shorter than 612 DIPs.
 void BuildPersonalize() {
     const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
     const HMONITOR m = g_monitor;
@@ -215,11 +224,8 @@ void BuildPersonalize() {
                 OpenPane(m, Page::Personalize);   // redraw the page: the frame moves
             }, [c, chosen, cell](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, cell, cell}, c);
-                if (!chosen) return;
-                ui::FillRect(dc, {0, 0, cell, 2}, look::kText);
-                ui::FillRect(dc, {0, cell - 2, cell, cell}, look::kText);
-                ui::FillRect(dc, {0, 0, 2, cell}, look::kText);
-                ui::FillRect(dc, {cell - 2, 0, cell, cell}, look::kText);
+                if (chosen) Frame(dc, cell, 2, look::kText);
+                else if (c == look::kPaneColor) Frame(dc, cell, 1, look::kDimText);   // else it is a hole in the grid
             });
         }
         return y + 4 * cell + 3 * gap;
@@ -328,7 +334,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
 }   // namespace
 
 void OpenPane(HMONITOR m, Page page) {
-    const bool redraw = g_open && page == g_page;   // a swatch or the switch was tapped
+    const bool redraw = g_open && page == g_page && m == g_monitor;   // a swatch or the switch was tapped
     CloseBar(true);   // the bar gives way to the pane
     if (!g_open) ui::RememberForeground();
     if (!g_layer) {
@@ -343,7 +349,8 @@ void OpenPane(HMONITOR m, Page page) {
     g_monitor = m;
     g_mon = ui::MonitorOf(m);
     g_page = page;
-    g_focus = g_hover = g_pressed = -1;
+    if (!redraw) g_focus = -1;   // a redraw has the same items: the keyboard keeps its place
+    g_hover = g_pressed = -1;
     g_panel.Children().RemoveAll();
     g_items.clear();
     g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, look::kPaneColor));
@@ -351,8 +358,8 @@ void OpenPane(HMONITOR m, Page page) {
     else if (page == Page::About) BuildAbout();
     else BuildPersonalize();
     g_highlight = ui::Fill(1, 1, look::kHover);   // laid over the items
-    g_highlight.IsVisible(false);
     g_panel.Children().InsertAtTop(g_highlight);
+    SetHighlight();
     g_layer->Place(m, {PanelX(), 0, g_mon.w, g_mon.h});
     if (!redraw) ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
     const bool keyboard = g_layer->Show(true);

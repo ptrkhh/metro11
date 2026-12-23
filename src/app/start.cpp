@@ -250,6 +250,7 @@ const auto g_noWallpaper = std::make_shared<const Pixels>();
 std::shared_ptr<const Pixels> g_wallpaper = g_noWallpaper;   // decoded at a monitor's pixel size
 std::atomic<unsigned> g_wallpaperLoad{0};   // the newest load: an older one that finishes later is dropped
 int g_wallpaperW = 0, g_wallpaperH = 0;     // the size the newest load was asked for (UI thread)
+std::shared_ptr<const Pixels> g_shown;       // the wallpaper g_background shows; null: the plain colour
 
 std::shared_ptr<const Pixels> Wallpaper() {
     const std::lock_guard lock(g_wallpaperLock);
@@ -279,6 +280,24 @@ void LoadWallpaper(int w, int h) {   // on a worker thread; posts kStartImagesMe
     }).detach();
 }
 
+// The wallpaper, if it is wanted and has arrived at this monitor's size.
+std::shared_ptr<const Pixels> WallpaperToShow() {
+    const auto wallpaper = Wallpaper();
+    const bool fits = wallpaper->w == g_mon.px.right - g_mon.px.left && wallpaper->h == g_mon.px.bottom - g_mon.px.top;
+    return CurrentSettings().startWallpaper && fits ? wallpaper : nullptr;
+}
+
+// What lies under everything else: g_shown under a wash of the background colour, or the colour alone.
+wuc::SpriteVisual Background() {
+    const uint32_t color = CurrentSettings().startBackground;
+    if (!g_shown) return ui::Fill(g_mon.w, g_mon.h, color);
+    const uint32_t wash = look::kWallpaperWash << 24 | (color & 0xFFFFFF);
+    return ui::Sprite(g_mon.w, g_mon.h, g_mon.scale, [wallpaper = g_shown, wash, w = g_mon.w, h = g_mon.h](ID2D1DeviceContext* dc) {
+        ui::Bitmap(dc, *wallpaper, {0, 0, w, h});
+        ui::FillRect(dc, {0, 0, w, h}, wash);
+    });
+}
+
 // Everything Start shows, for monitor m at the current settings. Visuals are made fresh each time.
 void Build(HMONITOR m) {
     if (!g_layer) Create();
@@ -297,17 +316,9 @@ void Build(HMONITOR m) {
     g_press.tile = -1;   // a press caught by a rebuild launches nothing; a pan carries on
 
     const int pxW = g_mon.px.right - g_mon.px.left, pxH = g_mon.px.bottom - g_mon.px.top;
-    if (s.startWallpaper && (g_wallpaperW != pxW || g_wallpaperH != pxH)) LoadWallpaper(pxW, pxH);   // redraws when it arrives
-    const auto wallpaper = Wallpaper();
-    if (s.startWallpaper && wallpaper->w == pxW && wallpaper->h == pxH) {
-        const uint32_t wash = look::kWallpaperWash << 24 | (s.startBackground & 0xFFFFFF);
-        g_background = ui::Sprite(g_mon.w, g_mon.h, scale, [wallpaper, wash, w = g_mon.w, h = g_mon.h](ID2D1DeviceContext* dc) {
-            ui::Bitmap(dc, *wallpaper, {0, 0, w, h});
-            ui::FillRect(dc, {0, 0, w, h}, wash);
-        });
-    } else {
-        g_background = ui::Fill(g_mon.w, g_mon.h, s.startBackground);
-    }
+    if (s.startWallpaper && (g_wallpaperW != pxW || g_wallpaperH != pxH)) LoadWallpaper(pxW, pxH);   // shown when it arrives
+    g_shown = WallpaperToShow();
+    g_background = Background();
     g_page.Children().InsertAtTop(g_background);
     g_header = c.CreateContainerVisual();
     const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, scale, [](ID2D1DeviceContext* dc) {
@@ -578,6 +589,17 @@ void ReloadStartWallpaper() {   // at the size of the monitor Start last opened 
     if (!CurrentSettings().startWallpaper || !g_app) return;
     const ui::Monitor m = ui::MonitorOf(g_monitor ? g_monitor : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), 1);
     LoadWallpaper(m.px.right - m.px.left, m.px.bottom - m.px.top);
+}
+
+void OnStartImages() {   // only the background: an opening's slide, the keyboard's tile and a press carry on
+    if (!g_open) return;
+    auto next = WallpaperToShow();
+    if (next == g_shown) return;
+    g_shown = std::move(next);
+    const wuc::SpriteVisual background = Background();
+    g_page.Children().InsertAtBottom(background);
+    g_page.Children().Remove(g_background);
+    g_background = background;
 }
 
 void RelayoutStart() {

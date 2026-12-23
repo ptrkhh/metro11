@@ -220,7 +220,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kStartImagesMessage) {
-        RedrawStart();
+        OnStartImages();
         return 0;
     }
     if (msg == kAccountMessage) {

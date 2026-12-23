@@ -7,6 +7,7 @@ inline constexpr UINT kStartImagesMessage = WM_APP + 6;   // the wallpaper arriv
 void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last app if open
 void OpenStart(HMONITOR monitor);
 void CloseStart(bool animate);        // animate false: at once (mode exit, size change)
+void OnStartImages();                 // kStartImagesMessage: the wallpaper arrived
 void RedrawStart();                   // in place, if open: what it shows has changed
 void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)
