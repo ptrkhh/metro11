@@ -77,3 +77,43 @@ private:
     bool withWin_[256] = {};
     uint64_t since_ = 0;
 };
+
+// How long the typed text waits for Windows Search. Look comes every 10 ms or so, with whose window is in front.
+class SearchWait {
+public:
+    enum Front { Search, Another, Ours };   // Another: another program's. Ours: also when no window is
+    enum Answer { Wait, Send, TooLate, Elsewhere };
+
+    void Start(uint64_t now) {
+        since_ = now;
+        another_ = 0;
+    }
+
+    Answer Look(Front front, uint64_t now) {
+        if (front == Search) return Send;
+        if (front == Ours) another_ = 0;
+        else if (!another_) another_ = now;
+        if (another_ && now - another_ >= 300) return Elsewhere;   // the user types there: the keys aren't ours to hold
+        return now - since_ >= 2000 ? TooLate : Wait;   // before the holding ends by itself (KeyHold::kLongest)
+    }
+
+private:
+    uint64_t since_ = 0, another_ = 0;   // another_: when another program came in front, or 0
+};
+
+// A word whose beginning was dropped: its rest is ignored, or it would be searched for alone. It ends once no character
+// has come for a second.
+class RestOfWord {
+public:
+    void Begin(uint64_t now) { until_ = now + 1000; }
+    void Forget() { until_ = 0; }
+    bool Covers(uint64_t now) const { return now < until_; }
+    bool OnChar(uint64_t now) {   // true: ignore it
+        if (!Covers(now)) return false;
+        Begin(now);
+        return true;
+    }
+
+private:
+    uint64_t until_ = 0;
+};

@@ -100,6 +100,28 @@ int main() {
         h.OnKey(Up('B'));
         CHECK(h.Expire(UINT64_MAX, out) && Str(out) == "-B");   // at once, as the mode ends
     }
+    {   // the wait for Windows Search
+        SearchWait w;
+        w.Start(1000);
+        CHECK(w.Look(SearchWait::Ours, 1010) == SearchWait::Wait && w.Look(SearchWait::Search, 1020) == SearchWait::Send);
+        CHECK(w.Look(SearchWait::Ours, 2999) == SearchWait::Wait && w.Look(SearchWait::Ours, 3000) == SearchWait::TooLate);
+        w.Start(5000);   // another program in front: only 300 ms, but in one go
+        CHECK(w.Look(SearchWait::Another, 5010) == SearchWait::Wait && w.Look(SearchWait::Another, 5309) == SearchWait::Wait);
+        CHECK(w.Look(SearchWait::Ours, 5320) == SearchWait::Wait && w.Look(SearchWait::Another, 5330) == SearchWait::Wait);
+        CHECK(w.Look(SearchWait::Another, 5629) == SearchWait::Wait && w.Look(SearchWait::Another, 5630) == SearchWait::Elsewhere);
+        w.Start(6000);   // the last wait's doesn't count
+        CHECK(w.Look(SearchWait::Another, 6010) == SearchWait::Wait);
+    }
+    {   // the rest of a dropped word, until a second without a character
+        RestOfWord r;
+        CHECK(!r.Covers(5000) && !r.OnChar(5000) && !r.OnChar(5001));   // none was dropped
+        r.Begin(5000);
+        CHECK(r.OnChar(5900) && r.OnChar(6800) && r.Covers(7799));
+        CHECK(!r.Covers(7800) && !r.OnChar(7800) && !r.OnChar(7801));   // a new word
+        r.Begin(9000);
+        r.Forget();
+        CHECK(!r.Covers(9001) && !r.OnChar(9001));
+    }
     int more = 0;
     CHECK(OutOfOrder(false, more) == 0 && more > 0);
     CHECK(OutOfOrder(true, more) > 0);

@@ -1,36 +1,26 @@
 #include "typing.h"
-#include <cwchar>
 #include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
 #include "actions.h"
 #include "files.h"
+#include "key_hold.h"
 #include "keys.h"
+#include "pane.h"
+#include "ui.h"
 
 namespace {
-constexpr ULONGLONG kSearchLimitMs = 2000;   // less than the holding's own limit (key_hold.h)
-
 bool g_waiting = false;       // for Windows Search
 std::wstring g_text;
 std::vector<WORD> g_again;    // the AltGr of the first letter: let go for Win + S, pressed again after the text
-ULONGLONG g_since = 0;
+SearchWait g_wait;
+RestOfWord g_rest;
 UINT_PTR g_timer = 0;
 
 bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-bool SearchInFront() {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    const HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
-    if (!process) return false;
-    wchar_t path[MAX_PATH] = L"";
-    DWORD size = MAX_PATH;
-    const bool named = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
-    CloseHandle(process);
-    const wchar_t* name = wcsrchr(path, L'\\');
-    return named && name && _wcsicmp(name + 1, L"SearchHost.exe") == 0;
-}
+bool WinDown() { return Down(VK_LWIN) || Down(VK_RWIN); }
 
 INPUT CharInput(wchar_t c, bool up) {
     if (c < L' ') return KeyInput(WORD(c), up);   // Backspace, Tab, Enter, Esc: the same number as their keys
@@ -59,7 +49,8 @@ void Finish(const char* why) {
     do {
         if (!TakeHeldKeys(held) && !why) why = "the holding of the keys had ended";   // later ones may have gone through already
         in.insert(in.end(), held.begin(), held.end());
-        if (!why && !SearchInFront()) why = "Windows Search lost the foreground";   // the last thing before sending
+        if (!why && WinDown()) why = "the Windows key is down";   // the held letters would be its shortcuts
+        if (!why && !IsSearchWindow(GetForegroundWindow())) why = "Windows Search lost the foreground";   // the last thing before sending
         if (!why && !Send(in)) why = "Windows didn't take the keys";
         if (why) {
             std::erase_if(held, [](const INPUT& i) { return !(i.ki.dwFlags & KEYEVENTF_KEYUP); });
@@ -69,6 +60,7 @@ void Finish(const char* why) {
         }
         in.clear();
     } while (!StopHoldingKeys());
+    if (why) g_rest.Begin(GetTickCount64());
     if (why) Log("typing: %s (%s)", sent ? "passed on, but the end dropped" : "dropped", why);
     else Log("typing: passed on to Windows Search");
 }
@@ -77,13 +69,19 @@ void Finish(const char* why) {
 // window is in g_text by now.
 void CALLBACK Tick(HWND, UINT, UINT_PTR, DWORD) {
     if (!g_waiting) return;
-    if (SearchInFront()) Finish(nullptr);
-    else if (GetTickCount64() - g_since >= kSearchLimitMs) Finish("Windows Search didn't come");
+    const HWND front = GetForegroundWindow();
+    switch (g_wait.Look(IsSearchWindow(front) ? SearchWait::Search : front && !ui::IsOurs(front) ? SearchWait::Another : SearchWait::Ours,
+                        GetTickCount64())) {
+    case SearchWait::Send: return Finish(nullptr);
+    case SearchWait::TooLate: return Finish("Windows Search didn't come");
+    case SearchWait::Elsewhere: return Finish("another program came in front");
+    case SearchWait::Wait: return;
+    }
 }
 }   // namespace
 
 void TypeToSearch(HWND window, wchar_t first) {
-    if (Down(VK_LWIN) || Down(VK_RWIN) || !HoldKeys()) return;   // no hook: keys.cpp has logged it
+    if (WinDown() || !HoldKeys()) return;   // no hook: keys.cpp has logged it
     g_waiting = true;
     g_text = first;
     // A key the hook let through just before may still be on its way into Windows' key state: a Shift release we would miss,
@@ -107,14 +105,25 @@ void TypeToSearch(HWND window, wchar_t first) {
     g_timer = SetTimer(nullptr, 0, USER_TIMER_MINIMUM, Tick);
     if (!g_timer) return Finish("no timer");
     if (GetForegroundWindow() != window) return Finish("Start wasn't in front");
-    if (!Send(in)) return Finish("Windows didn't take the keys");
-    g_since = GetTickCount64();
+    if (!Send(in)) {   // or only the first of them: Win doesn't stay down
+        in = {KeyInput('S', true), KeyInput(VK_LWIN, true)};
+        Send(in);
+        return Finish("Windows didn't take Win + S");
+    }
+    g_wait.Start(GetTickCount64());
 }
 
 bool TypingMessage(UINT msg, WPARAM wp) {
-    if (!g_waiting || (msg != WM_KEYDOWN && msg != WM_CHAR)) return false;
+    if (msg != WM_KEYDOWN && msg != WM_CHAR) return false;
+    if (!g_waiting) {   // of a word that was dropped, also Enter and Space do nothing here; Esc and the arrows do
+        const ULONGLONG now = GetTickCount64();
+        return msg == WM_CHAR ? g_rest.OnChar(now) : (wp == VK_RETURN || wp == VK_SPACE) && g_rest.Covers(now);
+    }
     if (msg == WM_KEYDOWN) return true;   // its WM_CHAR follows
     const bool key = (wp == VK_BACK || wp == VK_TAB || wp == VK_RETURN || wp == VK_ESCAPE) && GetKeyState(VK_CONTROL) >= 0;   // not Ctrl + H, I or M
     if (key || (wp >= L' ' && wp != 0x7F)) g_text += wchar_t(wp);
     return true;
 }
+
+void SkipWord() { g_rest.Begin(GetTickCount64()); }
+void ForgetSkippedWord() { g_rest.Forget(); }

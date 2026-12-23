@@ -10,6 +10,7 @@ bool PaneOpen();
 bool PaneTakeForeground();   // false: Windows refused, or it isn't open
 bool PaneKept();   // the pane waits for, or under, one of Windows' own panels: Start under it stays too
 bool IsInputWindow(HWND w);   // Windows' touch keyboard, emoji panel or input switcher: typing in Start's name box, not leaving it
+bool IsSearchWindow(HWND w);   // Windows Search
 
 // The Power menu (Sleep, Shut down, Restart), above the pane's Power button.
 void OpenPowerMenu();

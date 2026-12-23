@@ -429,8 +429,9 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (!StartLayer() || !g_open) return false;
     switch (msg) {
     case WM_CHAR:   // not Space, which starts the framed tile, nor a repeat: maybe a key still held from before Start
-        if (wp > L' ' && wp != 0x7F && !(HIWORD(lp) & KF_REPEAT) && !Dragging() && !NameBoxOpen())
-            TypeToSearch(StartLayer()->Hwnd(), wchar_t(wp));
+        if (wp <= L' ' || wp == 0x7F || (HIWORD(lp) & KF_REPEAT)) return true;
+        if (g_press.down || CharmsShowing() || NameBoxOpen()) SkipWord();   // a pan, pinch or drag is a press too
+        else TypeToSearch(StartLayer()->Hwnd(), wchar_t(wp));
         return true;
     case WM_KEYDOWN: {
         const bool repeat = (HIWORD(lp) & KF_REPEAT) != 0;   // maybe a key still held from the tile's menu: it does nothing more here
@@ -563,6 +564,7 @@ void RelayoutStart() {
 void OpenStart(HMONITOR m) {
     ResetStartCorner();
     if (g_open) return;
+    ForgetSkippedWord();
     const auto start = std::chrono::steady_clock::now();
     ui::SetForegroundHome(nullptr);   // a splash's: an app that came forward under it is the one to remember
     ui::RememberForeground();

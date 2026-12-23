@@ -430,6 +430,7 @@ bool PaneOpen() { return g_open; }
 bool PaneTakeForeground() { return g_open && ui::Activate(g_layer->Hwnd()); }
 bool PaneKept() { return g_open && KeptForWindowsPanel(); }
 bool IsInputWindow(HWND w) { return IsFrom(w, {L"TextInputHost.exe"}); }
+bool IsSearchWindow(HWND w) { return IsFrom(w, {L"SearchHost.exe"}); }
 
 void OpenPowerMenu() {
     if (!g_open) return;
