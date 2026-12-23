@@ -133,6 +133,7 @@ void Build(HMONITOR m) {
     g_scroll.Children().RemoveAll();
     g_groups.clear();
     g_tiles.clear();
+    g_press.tile = -1;   // a press caught by a rebuild launches nothing; a pan carries on
 
     g_background = ui::Fill(g_mon.w, g_mon.h, s.startBackground);
     g_page.Children().InsertAtTop(g_background);
@@ -240,13 +241,13 @@ bool OnPointer(UINT msg, WPARAM wp) {
     const D2D1_POINT_2F p = info ? g_layer->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
     switch (msg) {
     case WM_POINTERDOWN:
+        CloseCharms(true);   // a press outside the bar, pane or menu closes it (spec 9.4); Start is ours, so they don't see it themselves
         if (!info || !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right click is Plan 4b's
         if (g_press.down) {   // a second finger; or the first one's release never came (the rule edges.cpp has)
             POINTER_INFO old{};
             if (id != g_press.id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return true;
             Unpress();
         }
-        CloseCharms(true);   // a tap outside the bar or pane closes it (spec 9.4); Start is ours, so they don't see it themselves
         g_press = {true, id, pi.pointerType, p, g_position, false, TileAt(p)};
         if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
             if (GetTickCount64() - g_movedMs < 100) g_press.tile = -1;   // still coasting: this touch only stops the tiles [C]
@@ -272,10 +273,14 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (!g_press.down || id != g_press.id) return false;
         const PressState press = g_press;
         Unpress();
+        if (IS_POINTER_CANCELED_WPARAM(wp)) return true;   // no tap, no fling
+        // A finger or pen can lift past the slop with no update having reported it.
+        const bool moved = (press.type == PT_TOUCH || press.type == PT_PEN) &&
+                           std::hypot(p.x - press.at.x, p.y - press.at.y) >= kTapSlop;
         if (press.panning) {
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
             g_tracker.TryUpdatePositionWithAdditionalVelocity({-g_velocity.Velocity(), 0, 0});   // the fling
-        } else if (press.tile >= 0 && info && TileAt(p) == press.tile) {
+        } else if (press.tile >= 0 && info && !moved && TileAt(p) == press.tile) {
             InvokeTile(press.tile);
         }
         return true;
