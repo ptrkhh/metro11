@@ -74,8 +74,9 @@ bool PinApp(StartLayout& l, std::wstring app) {
 }
 
 void UnpinApp(StartLayout& l, std::wstring_view app) {
+    const std::wstring id(app);   // `app` may be a tile's own, which the removal overwrites
     for (auto g = l.groups.begin(); g != l.groups.end();) {
-        if (std::erase_if(g->tiles, [&](const Tile& t) { return SameText(t.app, app); }) && g->tiles.empty()) g = l.groups.erase(g);
+        if (std::erase_if(g->tiles, [&](const Tile& t) { return SameText(t.app, id); }) && g->tiles.empty()) g = l.groups.erase(g);
         else ++g;
     }
 }

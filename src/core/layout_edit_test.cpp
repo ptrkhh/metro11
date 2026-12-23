@@ -100,6 +100,9 @@ int main() {
     StartLayout kept{{{L"Empty", {}}, {L"", {{L"a"}, {L"b", TileSize::Wide, L"{\"n\":1}", true}}}, {L"Gone", {{L"A"}, {L"a"}}}}};
     UnpinApp(kept, L"a");   // only the group this emptied goes; the tile that stays is untouched
     CHECK(kept == (StartLayout{{{L"Empty", {}}, {L"", {{L"b", TileSize::Wide, L"{\"n\":1}", true}}}}}));
+    StartLayout own{{{L"", {{L"a"}, {L"b"}, {L"a"}}}}};
+    UnpinApp(own, own.groups[0].tiles[0].app);   // the layout's own string, which the removal overwrites
+    CHECK(Text(own) == L":b");
     StartLayout full{{{L"", std::vector<Tile>(kMaxTiles, Tile{L"x"})}}};
     CHECK(!PinApp(full, L"y") && full.groups[0].tiles.size() == kMaxTiles);
 }

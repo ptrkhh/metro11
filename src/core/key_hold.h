@@ -41,11 +41,11 @@ public:
             return false;
         }
         if (holding_) held_.push_back(k);
-        if (holding_ && !k.up) lastPress_ = now;
+        if (holding_ && !k.up) lastPress_ = k.vk == 0x0D ? 0 : now;   // Enter ends the word
         return holding_;
     }
 
-    // When the last press that was held came; 0: none ever.
+    // When the last press that was held came; 0: none ever, or it was Enter.
     uint64_t LastPress() {
         std::lock_guard l(lock_);
         return lastPress_;

@@ -123,7 +123,7 @@ bool TypingMessage(UINT msg, WPARAM wp) {
         return msg == WM_CHAR ? g_rest.OnChar(now, wchar_t(wp)) : (wp == VK_RETURN || wp == VK_SPACE) && g_rest.Covers(now);
     }
     if (msg == WM_KEYDOWN) return true;   // its WM_CHAR follows
-    g_typed = GetTickCount64();
+    g_typed = wp == L'\r' || wp == L'\n' ? 0 : GetTickCount64();   // Enter ends the word
     const bool key = (wp == VK_BACK || wp == VK_TAB || wp == VK_RETURN || wp == VK_ESCAPE) && GetKeyState(VK_CONTROL) >= 0;   // not Ctrl + H, I or M
     if (key || (wp >= L' ' && wp != 0x7F)) g_text += wchar_t(wp);
     return true;

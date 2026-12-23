@@ -140,6 +140,10 @@ int main() {
         CHECK(h.LastPress() == 300);
         h.Take(out);
         CHECK(h.LastPress() == 300);
+        h.OnKey(Down(0x0D), 500);    // Enter ends the word: a drop after it has no rest to ignore
+        CHECK(h.LastPress() == 0);
+        h.OnKey(Down('B'), 600);
+        CHECK(h.LastPress() == 600);
     }
     int more = 0;
     CHECK(OutOfOrder(false, more) == 0 && more > 0);
