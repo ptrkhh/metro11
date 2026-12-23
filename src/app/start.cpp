@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
+#include "account.h"
 #include "actions.h"
 #include "app.h"
 #include "apps.h"
@@ -14,9 +16,11 @@
 #include "files.h"
 #include "launch.h"
 #include "look.h"
+#include "menu.h"
 #include "motion.h"
 #include "pan_velocity.h"
 #include "pane.h"
+#include "power.h"
 #include "start_grid.h"
 #include "start_layout.h"
 #include "tile_color.h"
@@ -35,7 +39,7 @@ struct TileView {
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_page{nullptr};                 // everything Start shows
 wuc::SpriteVisual g_background{nullptr};
-wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right (Task 10)
+wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right
 wuc::ContainerVisual g_stage{nullptr};                // the tiles' static stage: it shrinks as Start closes
 wuc::ContainerVisual g_scroll{nullptr};               // the tiles; its Offset.X follows the tracker
 std::vector<wuc::ContainerVisual> g_groups;           // inside g_scroll; the opening slides each in
@@ -63,7 +67,7 @@ struct PressState {                         // the one pointer down on Start
     D2D1_POINT_2F at{};                     // where it went down, Start DIPs
     float startPosition = 0;                // the tracker's position then
     bool panning = false;
-    int tile = -1;                          // the pressed tile, or -1
+    int tile = -1;                          // the pressed tile, or -1; -2 - i: the button i (g_buttons)
 } g_press;
 PanVelocity g_velocity;
 int g_focus = -1;                                // the keyboard's tile, or -1
@@ -174,6 +178,69 @@ wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h,
     });
 }
 
+struct Button {   // something at the top right: not scrolled, pressed like a tile
+    D2D1_RECT_F rect;
+    std::function<void()> invoke;
+    wuc::SpriteVisual visual{nullptr};
+};
+std::vector<Button> g_buttons;
+
+int ButtonAt(D2D1_POINT_2F p) {
+    for (size_t i = 0; i < g_buttons.size(); ++i) {
+        const D2D1_RECT_F& r = g_buttons[i].rect;
+        if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
+    }
+    return -1;
+}
+
+void AddButton(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
+    const wuc::SpriteVisual v = ui::Sprite(r.right - r.left, r.bottom - r.top, g_mon.scale, draw);
+    v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
+    g_header.Children().InsertAtTop(v);
+    g_buttons.push_back({r, std::move(invoke), v});
+}
+
+void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out), Power, Search
+    const float top = look::kStartButtonsTop, b = look::kStartButton, gap = look::kStartButtonGap;
+    const float searchLeft = g_mon.w - look::kStartButtonsRight - b, powerLeft = searchLeft - gap - b;
+    const float pictureLeft = powerLeft - look::kAccountGap - b;
+    const HMONITOR m = g_monitor;
+    AddButton({searchLeft, top, searchLeft + b, top + b}, [m] {
+        CloseStart(true);
+        Do(Action::Search, m);
+    }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kSearch, 20, {0, 0, b, b}, look::kText); });
+    const D2D1_RECT_F power{powerLeft, top, powerLeft + b, top + b};
+    AddButton(power, [m, power] {
+        const HWND start = g_layer->Hwnd();
+        OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, [] { CloseStart(true); });
+    }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kPower, 20, {0, 0, b, b}, look::kText); });
+    const auto account = CurrentAccount();
+    // as wide as the name, so its menu opens under the name and not far to its left
+    const float nameW = std::min(std::ceil(ui::TextWidth(account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT)), look::kUserNameWidth);
+    const float nameLeft = pictureLeft - 12 - nameW;
+    const D2D1_RECT_F user{nameLeft, top, pictureLeft + b, top + b};
+    AddButton(user, [m, user] {
+        const HWND start = g_layer->Hwnd();
+        OpenMenu(m, ui::StartScale(), user, true,
+                 {{L"Lock", [] { CloseStart(false); PowerLock(); }}, {L"Sign out", [] { CloseStart(false); PowerSignOut(); }}},
+                 start, [] { CloseStart(true); });
+    }, [account, b, w = user.right - user.left](ID2D1DeviceContext* dc) {
+        ui::Text(dc, account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, w - b - 12, b}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        const D2D1_RECT_F pic{w - b, 0, w, b};
+        winrt::com_ptr<ID2D1EllipseGeometry> circle;   // the picture in a circle (it is a square JPEG)
+        winrt::com_ptr<ID2D1Factory> factory;
+        dc->GetFactory(factory.put());
+        factory->CreateEllipseGeometry(D2D1::Ellipse({w - b / 2, b / 2}, b / 2, b / 2), circle.put());
+        winrt::com_ptr<ID2D1Layer> layer;
+        dc->CreateLayer(layer.put());
+        dc->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.get()), layer.get());
+        if (!account->picture.Empty()) ui::Bitmap(dc, account->picture, pic);
+        else ui::FillRect(dc, pic, look::kDimText);
+        dc->PopLayer();
+    });
+}
+
 // Everything Start shows, for monitor m at the current settings. Visuals are made fresh each time.
 void Build(HMONITOR m) {
     if (!g_layer) Create();
@@ -200,6 +267,8 @@ void Build(HMONITOR m) {
     title.Offset({ui::Snap(look::kStartLeft, scale), ui::Snap(look::kStartTitleTop, scale), 0});
     g_header.Children().InsertAtTop(title);
     g_page.Children().InsertAtTop(g_header);
+    g_buttons.clear();
+    AddTopRight();
     // The stage outlives a build: a close animation still running on it would win over these (as in ui::JumpX).
     for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
     g_stage.Scale({1, 1, 1});
@@ -297,6 +366,7 @@ void InvokeTile(int i) {
 
 void Unpress() {
     if (g_press.tile >= 0 && size_t(g_press.tile) < g_tiles.size()) ui::Press(g_tiles[size_t(g_press.tile)].visual, false);
+    else if (g_press.tile <= -2) ui::Press(g_buttons[size_t(-2 - g_press.tile)].visual, false);
     g_press = {};
 }
 
@@ -314,6 +384,11 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (id != g_press.id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return true;
             Unpress();
         }
+        if (const int b = ButtonAt(p); b >= 0) {
+            g_press = {true, id, pi.pointerType, p, g_position, false, -2 - b};
+            ui::Press(g_buttons[size_t(b)].visual, true);
+            return true;
+        }
         g_press = {true, id, pi.pointerType, p, g_position, false, TileAt(p)};
         if (g_focus >= 0) { g_focus = -1; ShowFocus(); }   // the pointer takes over from the keyboard
         if (pi.pointerType == PT_TOUCH || pi.pointerType == PT_PEN) {
@@ -327,6 +402,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
     case WM_POINTERUPDATE:
         if (!g_press.down || id != g_press.id || !info) return false;
         if (g_press.type != PT_TOUCH && g_press.type != PT_PEN) return true;   // the mouse doesn't drag-scroll [C]
+        if (g_press.tile <= -2) return true;   // nor does a press on a button
         g_velocity.Add(p.x, pi.dwTime);
         if (!g_press.panning && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop) {
             g_press.panning = true;
@@ -347,6 +423,9 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (press.panning) {
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
             g_tracker.TryUpdatePositionWithAdditionalVelocity({-g_velocity.Velocity(), 0, 0});   // the fling
+        } else if (press.tile <= -2 && info && ButtonAt(p) == -2 - press.tile) {
+            const auto invoke = g_buttons[size_t(-2 - press.tile)].invoke;   // a copy: invoking may rebuild g_buttons
+            invoke();
         } else if (press.tile >= 0 && info && !moved && TileAt(p) == press.tile) {
             InvokeTile(press.tile);
         }
@@ -413,6 +492,7 @@ void WarmStart(HWND app) {
     g_firstRun = !l.existed || l.broken;   // a broken file was set aside: start again from the first-run pins
     g_layoutUnreadable = l.unreadable;
     RefreshApps(app, PinnedIds());
+    LoadAccount(app);
 }
 
 void OnAppsChanged() {
@@ -477,6 +557,7 @@ void CloseStart(bool animate) {
     g_open = false;
     g_active = false;
     Unpress();
+    CloseMenu(animate);
     ui::SetForegroundHome(nullptr);
     const unsigned generation = ++g_generation;
     if (!animate) {

@@ -1,6 +1,8 @@
 #include "power.h"
 #include <powrprof.h>
+#include "charms.h"
 #include "files.h"
+#include "start.h"
 
 namespace {
 bool FastStartup() {   // Windows' own Shut down is then a hybrid shutdown
@@ -43,4 +45,23 @@ void PowerOff(bool restart) {
     if (result != ERROR_SUCCESS && (flags & SHUTDOWN_HYBRID))
         result = InitiateShutdownW(nullptr, nullptr, 0, flags & ~DWORD(SHUTDOWN_HYBRID), reason);
     Log("power: %s (flags 0x%lx): %lu", restart ? "restart" : "shut down", flags, result);
+}
+
+std::vector<MenuItem> PowerMenu(HWND window) {
+    const auto first = [] {   // nothing of ours stays on screen
+        CloseCharms(false);
+        CloseStart(false);
+    };
+    return {{L"Sleep", [=] { first(); PowerSleep(window); }},
+            {L"Shut down", [=] { first(); PowerOff(false); }},
+            {L"Restart", [=] { first(); PowerOff(true); }}};
+}
+
+void PowerLock() {
+    if (!LockWorkStation()) Log("power: can't lock (error %lu)", GetLastError());
+}
+
+void PowerSignOut() {
+    if (!ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_MINOR_OTHER | SHTDN_REASON_FLAG_PLANNED))
+        Log("power: can't sign out (error %lu)", GetLastError());
 }

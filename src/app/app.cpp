@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <string>
+#include "account.h"
 #include "actions.h"
 #include "apps.h"
 #include "charms.h"
@@ -216,6 +217,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kAppsMessage) {
         OnAppsChanged();
+        return 0;
+    }
+    if (msg == kAccountMessage) {
+        RedrawStart();
         return 0;
     }
     switch (msg) {
