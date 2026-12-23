@@ -159,13 +159,13 @@ void AddDates(std::vector<App>& apps) {
     }
 }
 
-void Publish(HWND notify, std::vector<App> apps, bool complete) {
+void Publish(HWND notify, std::vector<App> apps, bool dated) {
     auto list = std::make_shared<const std::vector<App>>(std::move(apps));
     {
         const std::lock_guard lock(g_lock);
         g_apps.swap(list);
     }
-    PostMessageW(notify, kAppsMessage, complete, 0);
+    PostMessageW(notify, kAppsMessage, dated, 0);
 }
 }   // namespace
 
@@ -202,17 +202,19 @@ void RefreshApps(HWND notify, std::vector<std::wstring> pinned) {
                 Publish(notify, apps, false);
                 Log("apps: %zu apps, %d new icons, in %.0f ms", apps.size(), loaded, ms());
 
-                SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);   // nobody waits for the rest
                 AddDates(apps);
-                loaded = 0;
-                for (App& a : apps) {
-                    if (a.icon) continue;
-                    LoadIcon(a);
-                    ++loaded;
-                }
-                SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);   // before g_lock: the UI thread takes it too
                 const auto dated = std::count_if(apps.begin(), apps.end(), [](const App& a) { return a.installed != 0; });
-                Log("apps: complete, %d dates, %d more icons, after %.0f ms", int(dated), loaded, ms());
+                Log("apps: %d dates, after %.0f ms", int(dated), ms());
+                if (std::any_of(apps.begin(), apps.end(), [](const App& a) { return !a.icon; })) {
+                    Publish(notify, apps, true);   // what is new and the order by date don't wait for the icons
+                    loaded = 0;
+                    for (App& a : apps) {
+                        if (a.icon) continue;
+                        LoadIcon(a);
+                        ++loaded;
+                    }
+                    Log("apps: %d more icons, after %.0f ms", loaded, ms());
+                }
                 Publish(notify, std::move(apps), true);
             }
         } catch (...) {   // out of memory, say (std::bad_alloc): the last list published stays

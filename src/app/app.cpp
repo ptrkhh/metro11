@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
@@ -288,15 +289,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
         }
         if (wp == kSigninTimer) {   // the desktop is ready once Explorer's taskbar is up and our app list has arrived
-            const bool ready = FindWindowW(L"Shell_TrayWnd", nullptr) && !Apps()->empty();
-            if (ready || ++g_signinTicks >= 120 || !g_modeApplied) {
+            const auto apps = Apps();
+            const bool ready = FindWindowW(L"Shell_TrayWnd", nullptr) && !apps->empty();
+            // The bare list comes seconds before the icons: they would redraw every tile under the first touch.
+            const bool icons = std::any_of(apps->begin(), apps->end(), [](const App& a) { return a.icon != nullptr; });
+            if ((ready && icons) || ++g_signinTicks >= 120 || !g_modeApplied) {   // after a minute also without icons
                 KillTimer(hwnd, kSigninTimer);
                 if (ready && g_modeApplied) OpenStart(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
                 Log("app: sign-in %s", !g_modeApplied ? "found the mode off, so Start stays closed"
                                        : ready        ? "opened Start"
                                                       : "gave up waiting for the desktop");
-            } else if (Apps()->empty()) {
-                RefreshStartApps();   // the first listing can come back empty right after sign-in; a no-op while one runs
+            } else if (!icons) {
+                RefreshStartApps();   // right after sign-in the first listing can come back empty; a no-op while one runs
             }
         }
         return 0;

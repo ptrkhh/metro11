@@ -7,7 +7,7 @@
 #include "pixels.h"
 #include "start_layout.h"
 
-inline constexpr UINT kAppsMessage = WM_APP + 4;   // Apps() has a new list; wParam 1: complete, with every date and icon
+inline constexpr UINT kAppsMessage = WM_APP + 4;   // Apps() has a new list; wParam 1: with every date that can be known
 inline constexpr int kIconPx = 256;                // icons are fetched this big and drawn smaller
 
 // An app from Windows' Apps folder (shell:AppsFolder): the list Windows 11's Start shows (spec 9.5).
@@ -21,11 +21,13 @@ struct App {
     int64_t installed = 0;         // Unix time; 0: unknown (or not looked up yet)
 };
 
-// Lists the Apps folder on a worker thread, in two rounds. Each publishes a list and posts kAppsMessage to `notify`:
-// first with icons and tile colours for the IDs in `pinned` (none: a first run, so for FirstRunPins), then complete:
-// with the dates and all other icons, which takes 5-10 s the first time. When there is no list yet, the bare one comes
-// before both. What the previous list has is taken from it. If a refresh is running, this one is skipped. If the folder
-// lists nothing (the shell isn't ready) or listing it fails, even halfway, the previous list stays and nothing is posted.
+// Lists the Apps folder on a worker thread, and publishes the list step by step, each time posting kAppsMessage to
+// `notify`: bare, if there is no list yet; with icons and tile colours for the IDs in `pinned` (none: a first run, so for
+// FirstRunPins), wParam 0 for both; with the dates, wParam 1; and if icons are still missing, once more with those, also
+// wParam 1. The first time, with 186 apps, the bare list takes 0.4 s, the dates 0.1-0.3 s and all icons 3-6 s, or about
+// 20 s while every core is busy; a later refresh takes 0.7-0.8 s. What the previous list has is taken from it. If a
+// refresh is running, this one is skipped. If the folder lists nothing (the shell isn't ready) or listing it fails, even
+// halfway, the previous list stays and nothing is posted.
 // ponytail: an app update's new icon shows after metro11 restarts; compare packageFullName if that matters.
 void RefreshApps(HWND notify, std::vector<std::wstring> pinned);
 std::shared_ptr<const std::vector<App>> Apps();   // the latest list (empty before the first refresh); any thread

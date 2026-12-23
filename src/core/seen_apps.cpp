@@ -17,10 +17,11 @@ bool Has(const std::vector<std::wstring>& ids, std::wstring_view id) {
 // ponytail: a plain loop over both lists, fine up to a few thousand apps; a case-folded set if that grows
 bool SeeApps(SeenApps& s, const std::vector<InstalledApp>& apps, int64_t now) {
     const bool first = s.since == 0;
-    if (first) s.since = now;
-    bool changed = first;
+    bool changed = first || s.since > now;
+    if (changed) s.since = now;
     for (const InstalledApp& a : apps) {
         if (Has(s.known, a.id) || Has(s.fresh, a.id)) continue;
+        if (!first && !a.installed) continue;
         (!first && a.installed > s.since ? s.fresh : s.known).push_back(a.id);
         changed = true;
     }
@@ -28,9 +29,9 @@ bool SeeApps(SeenApps& s, const std::vector<InstalledApp>& apps, int64_t now) {
 }
 
 bool AppOpened(SeenApps& s, std::wstring_view id) {
-    if (!std::erase_if(s.fresh, [&](const std::wstring& x) { return SameText(x, id); })) return false;
-    s.known.emplace_back(id);
-    return true;
+    const bool wasNew = std::erase_if(s.fresh, [&](const std::wstring& x) { return SameText(x, id); }) != 0;
+    if (s.since && !Has(s.known, id)) s.known.emplace_back(id);
+    return wasNew;
 }
 
 std::string SeenAppsToJson(const SeenApps& s) {

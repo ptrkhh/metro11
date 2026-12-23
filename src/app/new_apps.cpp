@@ -64,5 +64,7 @@ int NewAppCount() {
 }
 
 void NoteAppOpened(const std::wstring& id) {
-    if (AppOpened(Seen(), id)) Save();
+    SeenApps& seen = Seen();   // unreadable: `since` stays 0, so nothing changes and nothing is saved
+    const size_t known = seen.known.size();
+    if (AppOpened(seen, id) || seen.known.size() != known) Save();
 }
