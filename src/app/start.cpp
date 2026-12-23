@@ -55,7 +55,7 @@ struct PressState {                         // the one pointer down on Start
     bool panning = false;
     int tile = -1;                          // the pressed tile, or -1; -2 - i: the button i (Buttons())
     bool right = false;                     // made with the right mouse button (or the pen's): for a menu
-    bool held = false;                      // it opened a menu, lifted its tile or group, or closed the name box: letting go does nothing
+    bool held = false;                      // it opened or closed a menu or the name box, or lifted its tile or group: letting go does nothing
     int group = -1;                         // the pressed group: zoomed out all of it, else by its name's line. Or -1
 } g_press;
 struct PinchState {                         // a second finger down: with g_press's, whose `at` is then where it is now
@@ -298,6 +298,11 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (g_pinch.on) EndPinch();
             Unpress();
         }
+        if (MenuClosedBy(StartLayer()->Hwnd())) {   // nor does one beside a menu of Start's do more than close that
+            g_press.down = g_press.held = true;
+            g_press.id = id;
+            return true;
+        }
         if (const int b = right ? -1 : ButtonAt(p); b >= 0) {
             g_press = {true, id, p, ScrollPosition(), false, -2 - b};
             ui::Press(Buttons()[size_t(b)].visual, true);
@@ -403,6 +408,7 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         return;
     }
     if (ZoomedOut() || g_pinch.on) return;
+    SaveNameBox();   // its group moves away, as in LeaveTiles
     const float sign = upright ? -1.0f : 1.0f;   // wheel down, tilt right: right
     if (delta % WHEEL_DELTA == 0)
         ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
@@ -451,10 +457,12 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         else if (wp == kDragTimer) OnDragTimer();
         else return false;
         return true;
-    case WM_ACTIVATE:   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
+    case WM_ACTIVATE: {   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
         g_active = LOWORD(wp) != WA_INACTIVE;
-        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && !IsInputWindow(GetForegroundWindow())) CloseStart(true);
+        const HWND front = GetForegroundWindow();   // null while the foreground is on its way: StartForeground hears where to
+        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && front && !IsInputWindow(front)) CloseStart(true);
         return false;
+    }
     case WM_POINTERDOWN:
     case WM_POINTERUPDATE:
     case WM_POINTERUP:
@@ -596,6 +604,7 @@ void StartToggle(HMONITOR monitor) {
     }
 }
 
-void StartForeground(HWND w) {   // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE
+// Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
+void StartForeground(HWND w) {
     if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept() && !IsInputWindow(w)) CloseStart(true);
 }

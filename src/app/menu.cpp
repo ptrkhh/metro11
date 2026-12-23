@@ -20,6 +20,8 @@ std::vector<MenuItem> g_items;
 HWND g_owner = nullptr;
 std::function<void()> g_outside;
 bool g_open = false;
+HWND g_closedOwner = nullptr;   // the last closed menu's, until MenuClosedBy has said yes
+DWORD g_closedMs = 0;           // when that was
 ui::Monitor g_mon{};
 D2D1_RECT_F g_rect{};   // monitor DIPs
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
@@ -55,6 +57,12 @@ void Choose(int i) {
     const std::function<void()> invoke = g_items[size_t(i)].invoke;   // a copy: invoking may open another menu
     CloseMenu(false);
     invoke();
+}
+
+void Closed() {
+    g_open = false;
+    g_closedOwner = g_owner;
+    g_closedMs = GetTickCount();
 }
 
 void Hide(bool animate) {
@@ -146,7 +154,7 @@ bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     }
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE) {   // something else has the foreground now: nothing to give back
-            g_open = false;
+            Closed();
             Hide(true);
             const auto outside = g_outside;   // a copy: it may open another menu
             // a tap on the pane or Start: just the menu; outside everything: the rest too [U]
@@ -226,8 +234,17 @@ void CloseMenu(bool animate) {
         if (!animate && g_layer) Hide(false);   // it may still be fading out
         return;
     }
-    g_open = false;   // first, so the WM_ACTIVATE it gets as the owner takes over does nothing
+    Closed();   // first, so the WM_ACTIVATE it gets as the owner takes over does nothing
     // Hidden with the foreground, it would let Windows pick the next window: if that is an app, Start closes.
     if (GetForegroundWindow() == g_layer->Hwnd()) ui::ActivateInPlace(g_owner);
     Hide(animate);
+}
+
+bool MenuClosedBy(HWND owner) {
+    // A message has the time of its input, on GetTickCount's clock, which moves in steps of 16 ms: hence the 30, too short
+    // for another tap. The other bound is far beyond any delay; without one, a menu from 25 days ago would count.
+    const int after = int(DWORD(GetMessageTime()) - g_closedMs);
+    if (!owner || g_closedOwner != owner || after > 30 || after < -10'000) return false;
+    g_closedOwner = nullptr;
+    return true;
 }

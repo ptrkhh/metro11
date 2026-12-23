@@ -16,9 +16,14 @@ struct MenuItem {
 // It is as wide as its longest name needs, and sits against `anchor` (DIPs at that size from the monitor's top-left):
 // below it when `below`, else above, or on the other side when there is no room, and always fully on screen. It takes the
 // keyboard: Up, Down, Enter, Esc; opened by `keyboard`, it starts with its first item highlighted. A tap on another
-// window of ours closes just the menu; a tap anywhere else closes it and runs `outside`. UI thread only.
+// window of ours closes the menu without `outside`, and still reaches that window: Start ignores one that closed a menu of
+// its own (MenuClosedBy). A tap anywhere else closes it and runs `outside`. UI thread only.
 void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std::vector<MenuItem> items, HWND owner,
               std::function<void()> outside, bool keyboard = false);
 // Gives the foreground back to `owner` first, if the menu has it. Choosing an item closes the menu this way, at once,
 // before the item runs; so does Esc.
 void CloseMenu(bool animate);
+// For `owner`, as it handles a press on itself and has closed the menu, if it was still open: whether its menu was open when
+// the press was made. Usually Windows made `owner` active before the press arrived, and so closed the menu. True only once
+// for each menu, so a second tap counts, however soon.
+bool MenuClosedBy(HWND owner);

@@ -43,8 +43,26 @@ LRESULT CALLBACK EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (!(HIWORD(lp) & KF_REPEAT)) Close(wp == VK_RETURN);   // a repeat: Enter still held from the menu that opened it
         return 0;
     }
+    if (msg == WM_CHAR && wp == L' ' && (HIWORD(lp) & KF_REPEAT)) return 0;   // the same for Space, which chooses there too
     if (msg == WM_CHAR && (wp == L'\r' || wp == L'\n' || wp == L'\t' || wp == VK_ESCAPE)) return 0;   // it would beep
     return CallWindowProcW(g_editProc, hwnd, msg, wp, lp);
+}
+
+// Windows shows it by itself only for a tap on a text field. It doesn't come up while there is a hardware keyboard. On a
+// thread of its own: this asks another process, and the UI thread never waits while Start is open.
+void ShowTouchKeyboard() {
+    std::thread([window = g_box] {
+        namespace wuv = winrt::Windows::UI::ViewManagement;
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+        try {
+            const auto interop = winrt::get_activation_factory<wuv::InputPane, IInputPaneInterop>();
+            const bool shown = winrt::capture<wuv::IInputPane2>(interop, &IInputPaneInterop::GetForWindow, window).TryShow();
+            Log("name box: touch keyboard %s", shown ? "asked for" : "refused");
+        } catch (const winrt::hresult_error& e) {
+            Log("name box: no touch keyboard (0x%08lx)", static_cast<unsigned long>(e.code()));
+        }
+        winrt::uninit_apartment();
+    }).detach();
 }
 
 LRESULT CALLBACK BoxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -52,6 +70,18 @@ LRESULT CALLBACK BoxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SETFOCUS:
         SetFocus(g_edit);
         return 0;
+    case WM_POINTERDOWN: {   // around the text field, which is only as high as its text: as on it, at the nearest letter
+        POINTER_INFO pi{};
+        if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return 0;
+        ScreenToClient(g_edit, &pi.ptPixelLocation);
+        RECT r{};
+        GetClientRect(g_edit, &r);
+        const LONG x = std::clamp(pi.ptPixelLocation.x, 0L, std::max(0L, r.right - 1));
+        const int at = LOWORD(SendMessageW(g_edit, EM_CHARFROMPOS, 0, MAKELPARAM(x, r.bottom / 2)));
+        SendMessageW(g_edit, EM_SETSEL, WPARAM(at), at);
+        if (pi.pointerType == PT_TOUCH) ShowTouchKeyboard();
+        return 0;
+    }
     case WM_CTLCOLOREDIT:   // whatever Windows' own colours are
         SetTextColor(HDC(wp), RGB(0, 0, 0));
         SetBkColor(HDC(wp), RGB(255, 255, 255));
@@ -89,23 +119,6 @@ void Create(HWND owner) {
     g_editProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g_edit, GWLP_WNDPROC, LONG_PTR(EditProc)));
     SendMessageW(g_edit, EM_SETLIMITTEXT, 64, 0);
 }
-
-// Windows shows it by itself only for a tap on a text field. It doesn't come up while there is a hardware keyboard. On a
-// thread of its own: this asks another process, and the UI thread never waits while Start is open.
-void ShowTouchKeyboard() {
-    std::thread([window = g_box] {
-        namespace wuv = winrt::Windows::UI::ViewManagement;
-        winrt::init_apartment(winrt::apartment_type::single_threaded);
-        try {
-            const auto interop = winrt::get_activation_factory<wuv::InputPane, IInputPaneInterop>();
-            const bool shown = winrt::capture<wuv::IInputPane2>(interop, &IInputPaneInterop::GetForWindow, window).TryShow();
-            Log("name box: touch keyboard %s", shown ? "asked for" : "refused");
-        } catch (const winrt::hresult_error& e) {
-            Log("name box: no touch keyboard (0x%08lx)", static_cast<unsigned long>(e.code()));
-        }
-        winrt::uninit_apartment();
-    }).detach();
-}
 }   // namespace
 
 void AskName(HMONITOR monitor, float size, D2D1_RECT_F anchor, const std::wstring& current, HWND owner,
@@ -137,6 +150,7 @@ void AskName(HMONITOR monitor, float size, D2D1_RECT_F anchor, const std::wstrin
     SetWindowPos(g_box, HWND_TOPMOST, mon.px.left + px(x), mon.px.top + px(y), w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     RedrawWindow(g_box, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN);
     cloak(FALSE);
+    RaiseEdges();
     g_done = std::move(done);
     g_open = true;
     const bool keyboard = ui::Activate(g_box);
