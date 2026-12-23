@@ -43,7 +43,9 @@ struct Drawing {
     bool used = false;                      // set by Sprite; for its keeper, to drop what a build didn't use
 };
 // A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`. With `kept`, which must be
-// of the same drawing at the same size and scale, it is only drawn if that has none that is still good.
+// of the same drawing at the same size and scale, it is only drawn if that has none that is still good. Each build must
+// draw something without `kept` first: only a real drawing notices a lost graphics device, and until one has, what was
+// drawn on it counts as good.
 wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw, Drawing* kept = nullptr);
 wuc::SpriteVisual Fill(float w, float h, uint32_t argb);   // a plain colour
 // A Sprite, clear but for a soft leaning band of white that soon crosses `box` once, left to right, and shows only on

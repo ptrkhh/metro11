@@ -35,6 +35,41 @@ Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged,
     return {false, {near, best <= dragged.tile ? best : best + 1}};
 }
 
+DragPlaces PlacesWith(const std::vector<std::vector<TileSize>>& groups, const std::vector<float>& lefts, TileRef from,
+                      const Drop& to, int rows) {
+    struct Numbered {
+        size_t number;
+        TileSize size;
+    };
+    std::vector<std::vector<Numbered>> now;
+    size_t count = 0;
+    for (const auto& g : groups) {
+        now.emplace_back();
+        for (const TileSize size : g) now.back().push_back({count++, size});
+    }
+    const Numbered lifted = now[from.group][from.tile];
+    now[from.group].erase(now[from.group].begin() + ptrdiff_t(from.tile));
+    if (!to.newGroup) {
+        const bool past = to.before.group == from.group && to.before.tile > from.tile;   // numbered with the tile still there
+        std::vector<Numbered>& g = now[to.before.group];
+        g.insert(g.begin() + ptrdiff_t(to.before.tile - past), lifted);
+    }
+    // Each group is placed by itself, as FindDrop measures, from the left edge it had: what the pointer is over stays there.
+    DragPlaces places;
+    places.tiles.resize(count);
+    float free = 0;   // from here on there is room for the next group
+    for (size_t g = 0; g < now.size(); ++g) {
+        std::vector<TileSize> sizes;
+        for (const Numbered& t : now[g]) sizes.push_back(t.size);
+        const GroupRects r = PlaceTiles({sizes}, rows)[0];
+        const float left = std::max(lefts[g], free);
+        places.groups.push_back(left);
+        for (size_t t = 0; t < now[g].size(); ++t) places.tiles[now[g][t].number] = {r.tiles[t].x, r.tiles[t].y};
+        if (r.width > 0) free = left + r.width + kGroupGap;
+    }
+    return places;
+}
+
 size_t FindGroupDrop(const std::vector<GroupSpan>& shown, size_t dragged, float x, size_t groups) {
     size_t next = 0;   // the one it goes before
     while (next < shown.size() && (next == dragged || (shown[next].left + shown[next].right) / 2 <= x)) ++next;

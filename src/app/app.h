@@ -13,3 +13,5 @@ void SetMode(bool on);
 // The settings in memory (UI thread). ChangeSettings changes them and saves the file; see app.cpp.
 const Settings& CurrentSettings();
 void ChangeSettings(const std::function<void(Settings&)>& change);
+
+void NotifyStart(const wchar_t* text);   // a Windows notification with the title "Start layout". Never waits

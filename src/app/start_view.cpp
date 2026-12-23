@@ -1,7 +1,5 @@
 #include "start_view.h"
-#include <winrt/Windows.UI.Composition.Interactions.h>
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <compare>
 #include <map>
@@ -14,6 +12,7 @@
 #include "menu.h"
 #include "motion.h"
 #include "power.h"
+#include "scroller.h"
 #include "start.h"
 #include "start_background.h"
 #include "start_grid.h"
@@ -22,20 +21,16 @@
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
-namespace wuci = winrt::Windows::UI::Composition::Interactions;
 
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_page{nullptr};                 // everything Start shows
 wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right
 wuc::ContainerVisual g_stage{nullptr};                // the tiles' static stage: it shrinks as Start closes
 wuc::ContainerVisual g_picture{nullptr};              // inside it: what BuildZoom scales
-wuc::ContainerVisual g_scroll{nullptr};               // the tiles; its Offset.X follows the tracker
+wuc::ContainerVisual g_scroll{nullptr};               // the tiles; Tiles() moves it
 std::vector<GroupView> g_groups;                      // inside g_scroll; the opening slides each in
 std::vector<TileView> g_tiles;
 std::vector<Button> g_buttons;
-wuci::InteractionTracker g_tracker{nullptr};
-float g_position = 0;                                 // the tracker's latest position, kept within its ends
-ULONGLONG g_movedMs = 0;                              // when the tiles last moved
 std::shared_ptr<const std::vector<App>> g_drawn;      // the app list the tiles were drawn from
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
@@ -52,19 +47,10 @@ struct TileLook {   // all that a tile's drawing shows
 };
 std::map<TileLook, ui::Drawing> g_drawings;           // the shown tiles', for the next build. Twins share one
 
-struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerOwner> {
-    void CustomAnimationStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerCustomAnimationStateEnteredArgs&) {}
-    void IdleStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerIdleStateEnteredArgs&) {}
-    void InertiaStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInertiaStateEnteredArgs&) {}
-    void InteractingStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInteractingStateEnteredArgs&) {}
-    void RequestIgnored(const wuci::InteractionTracker&, const wuci::InteractionTrackerRequestIgnoredArgs&) {}
-    void ValuesChanged(const wuci::InteractionTracker& tracker, const wuci::InteractionTrackerValuesChangedArgs& args) {
-        // A flick carries the tracker past an end (74 DIP at 2000 DIP/s) and back; the tiles stop at the end instead.
-        const float x = std::clamp(args.Position().x, 0.0f, tracker.MaxPosition().x);
-        if (std::abs(x - g_position) > 0.2f) g_movedMs = GetTickCount64();   // it settles back at an end by 0.1 DIP
-        g_position = x;
-    }
-};
+Scroller& Tiles() {   // their scrolling
+    static Scroller scroller;
+    return scroller;
+}
 
 void Create(const ui::Layer::Handler& handler) {
     g_layer = std::make_unique<ui::Layer>(0, handler);
@@ -80,17 +66,6 @@ void Create(const ui::Layer::Handler& handler) {
     g_stage.Children().InsertAtTop(g_picture);
     g_scroll = c.CreateContainerVisual();
     g_picture.Children().InsertAtTop(g_scroll);
-    g_tracker = wuci::InteractionTracker::CreateWithOwner(c, winrt::make<TrackerOwner>());
-    g_tracker.MinPosition({0, 0, 0});
-    g_tracker.MaxPosition({0, 0, 0});
-}
-
-// The scroll, sliding to a place in the compositor, so no frame is dropped.
-void Slide(float to, int ms, const wuc::CompositionEasingFunction& curve) {
-    const auto a = ui::Compositor().CreateVector3KeyFrameAnimation();
-    a.InsertKeyFrame(1, {to, 0, 0}, curve);
-    a.Duration(std::chrono::milliseconds(ms));
-    g_tracker.TryUpdatePositionWithAnimation(a);
 }
 
 wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
@@ -187,12 +162,14 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     const Settings& s = CurrentSettings();
     const auto apps = g_drawn = Apps();
     g_monitor = m;
+    const float was = g_mon.scale;
     g_mon = ui::MonitorOf(m, ui::StartScale());
     const float scale = g_mon.scale;
     g_page.Children().RemoveAll();
     g_scroll.Children().RemoveAll();
     g_groups.clear();
     g_tiles.clear();
+    if (scale != was) g_drawings.clear();   // none fits: gone before the new ones are drawn, so there are never two full sets
 
     g_page.Children().InsertAtTop(BuildBackground());
     g_header = c.CreateContainerVisual();
@@ -256,13 +233,8 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     }
     std::erase_if(g_drawings, [](auto& d) { return !std::exchange(d.second.used, false); });   // of tiles that are gone or have changed
     const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
-    g_tracker.MaxPosition({std::max(0.0f, content - g_mon.w), 0, 0});
-    // The tiles follow the tracker, but not past its ends, and in whole pixels, so text is sharp wherever a scroll rests.
-    const auto follow = c.CreateExpressionAnimation(
-        L"-Round(Clamp(tracker.Position.X, tracker.MinPosition.X, tracker.MaxPosition.X) * scale) / scale");
-    follow.SetReferenceParameter(L"tracker", g_tracker);
-    follow.SetScalarParameter(L"scale", scale);
-    g_scroll.StartAnimation(L"Offset.X", follow);
+    Tiles().SetEnd(content - g_mon.w);
+    Tiles().Carry(g_scroll, scale);
     BuildZoom(g_picture);
 }
 
@@ -282,7 +254,7 @@ void EnterView() {
 }
 
 int TileAt(D2D1_POINT_2F p) {
-    const float x = p.x + g_position;
+    const float x = p.x + ScrollPosition();
     for (size_t i = 0; i < g_tiles.size(); ++i) {
         const D2D1_RECT_F& r = g_tiles[i].rect;
         if (x >= r.left && x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
@@ -328,21 +300,12 @@ const std::vector<TileView>& TileViews() { return g_tiles; }
 const std::vector<GroupView>& GroupViews() { return g_groups; }
 const std::vector<Button>& Buttons() { return g_buttons; }
 
-float ScrollPosition() { return g_position; }
-float ScrollEnd() { return g_tracker.MaxPosition().x; }
-ULONGLONG ScrolledAt() { return g_movedMs; }
-
-void ScrollHome() {
-    g_tracker.TryUpdatePosition({0, 0, 0});
-    g_position = 0;
-}
-
-void ScrollTo(float position) { g_tracker.TryUpdatePosition({position, 0, 0}); }
-void ScrollStep(float dip) { g_tracker.TryUpdatePositionBy({dip, 0, 0}); }
-void ScrollSteadily(float velocity) {
-    const float to = velocity < 0 ? 0 : ScrollEnd();
-    const int ms = int(std::abs(to - g_position) / std::abs(velocity) * 1000);
-    if (ms >= 1) Slide(to, ms, ui::Compositor().CreateLinearEasingFunction());   // else there already
-}
-void ScrollGlide(float position) { Slide(position, motion::kZoomMs, ui::MainCurve()); }
-void ScrollBy(float velocity) { g_tracker.TryUpdatePositionWithAdditionalVelocity({velocity, 0, 0}); }
+float ScrollPosition() { return Tiles().Position(); }
+float ScrollEnd() { return Tiles().End(); }
+ULONGLONG ScrolledAt() { return Tiles().MovedMs(); }
+void ScrollHome() { Tiles().ScrollHome(); }
+void ScrollTo(float position) { Tiles().ScrollTo(position); }
+void ScrollStep(float dip) { Tiles().ScrollStep(dip); }
+void ScrollSteadily(float velocity) { Tiles().ScrollSteadily(velocity); }
+void ScrollGlide(float position) { Tiles().ScrollGlide(position, motion::kZoomMs); }
+void ScrollBy(float velocity) { Tiles().ScrollBy(velocity); }

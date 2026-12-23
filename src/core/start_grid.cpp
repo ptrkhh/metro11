@@ -94,3 +94,23 @@ float GridWidth(const std::vector<GroupRects>& groups) {
         if (g.width > 0) right = g.x + g.width;
     return right;
 }
+
+int NextTile(const std::vector<TileRect>& tiles, int from, Way way) {
+    const TileRect& a = tiles[size_t(from)];
+    const bool level = way == Way::Left || way == Way::Right;
+    int best = from;
+    float least = 0;
+    for (size_t i = 0; i < tiles.size(); ++i) {
+        const TileRect& b = tiles[i];
+        const bool past = way == Way::Right  ? b.x >= a.x + a.w
+                          : way == Way::Left ? b.x + b.w <= a.x
+                          : way == Way::Down ? b.y >= a.y + a.h
+                                             : b.y + b.h <= a.y;
+        if (!past) continue;   // wholly that way, so Left never lands on a tile below
+        const float dx = std::abs(b.x + b.w / 2 - a.x - a.w / 2), dy = std::abs(b.y + b.h / 2 - a.y - a.h / 2);   // centre to centre
+        const float distance = level ? dx + 2 * dy : dy + 2 * dx;
+        // Of equally near ones the first: another must be nearer by more than rounding.
+        if (best == from || distance < least - 0.5f) best = int(i), least = distance;
+    }
+    return best;
+}

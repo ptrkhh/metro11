@@ -17,3 +17,8 @@ struct GroupRects {
 int StartRows(float heightDip);   // medium-tile rows for a screen this tall: min(6, floor((h - 215) / 160)), at least 2
 std::vector<GroupRects> PlaceTiles(const std::vector<std::vector<TileSize>>& groups, int rows);
 float GridWidth(const std::vector<GroupRects>& groups);   // the right edge of the last non-empty group
+
+enum class Way { Left, Right, Up, Down };
+// The arrow keys' next tile: the nearest wholly that way, by the distance along it plus twice the distance across.
+// `from` itself if there is none.
+int NextTile(const std::vector<TileRect>& tiles, int from, Way way);

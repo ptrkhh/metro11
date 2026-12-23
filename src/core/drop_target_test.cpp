@@ -1,8 +1,53 @@
 #include "drop_target.h"
+#include <map>
+#include <random>
 #include "layout_edit.h"
+#include "start_grid.h"
 #include "check.h"
 
 int main() {
+    // A group that grows pushes the later ones right.
+    CHECK(PlacesWith({{TileSize::Medium, TileSize::Medium, TileSize::Medium, TileSize::Medium}, {TileSize::Medium}, {TileSize::Medium}},
+                     {0, 390, 620}, {2, 0}, {false, {0, 4}}, 2).groups == std::vector<float>{0, 550, 780});
+    // It lands where it showed: whatever is dropped where, each tile is drawn in its group where the drag had it.
+    std::mt19937 random(1);
+    const auto any = [&](size_t n) { return size_t(random() % n); };
+    for (int i = 0; i < 2000; ++i) {
+        StartLayout l;
+        std::vector<std::vector<TileSize>> sizes;
+        std::map<std::wstring, size_t> number;   // the app's tile, numbered through all groups
+        for (size_t g = 0, groups = 1 + any(4); g < groups; ++g) {
+            l.groups.emplace_back();
+            sizes.emplace_back();
+            for (size_t t = 0, tiles = 1 + any(9); t < tiles; ++t) {
+                const TileSize size = TileSize(any(4));
+                const std::wstring app = std::to_wstring(number.size());
+                number.emplace(app, number.size());
+                l.groups[g].tiles.push_back({app, size});
+                sizes[g].push_back(size);
+            }
+        }
+        const int rows = 2 + int(any(5));
+        const std::vector<GroupRects> placed = PlaceTiles(sizes, rows);
+        std::vector<float> lefts;
+        for (const GroupRects& g : placed) lefts.push_back(g.x);
+        TileRef from{any(sizes.size()), 0};
+        from.tile = any(sizes[from.group].size());
+        const float x = float(any(size_t(GridWidth(placed)) + 120)) - 60, y = float(any(size_t(rows) * 160));
+        const Drop to = FindDrop(sizes, from, rows, x, x, y);
+        if (to.newGroup) continue;
+        const DragPlaces shown = PlacesWith(sizes, lefts, from, to, rows);
+        MoveTile(l, from, to.before);
+        for (const TileGroup& g : l.groups) {
+            std::vector<TileSize> now;
+            for (const Tile& t : g.tiles) now.push_back(t.size);
+            const GroupRects r = PlaceTiles({now}, rows)[0];
+            for (size_t t = 0; t < g.tiles.size(); ++t)
+                CHECK(shown.tiles[number.at(g.tiles[t].app)] == std::pair(r.tiles[t].x, r.tiles[t].y));
+        }
+        for (size_t g = 0; g < lefts.size(); ++g) CHECK(shown.groups[g] >= lefts[g]);   // none moves left under the finger
+    }
+
     using enum TileSize;
     // four mediums, two rows: (0,0) (160,0) (0,160) (160,160), each 150 square; held at the centre
     const std::vector<std::vector<TileSize>> four = {{Medium, Medium, Medium, Medium}};

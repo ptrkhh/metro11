@@ -24,6 +24,7 @@
 #include "splash.h"
 #include "start_background.h"
 #include "start_edit.h"
+#include "start_grid.h"
 #include "start_layout.h"
 #include "start_view.h"
 #include "start_zoom.h"
@@ -47,16 +48,19 @@ constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
+struct Target {                             // what lies under a pointer
+    enum Kind { Nothing, Tile, Group, Button } kind = Nothing;   // a group: zoomed out all of it, else its name's line
+    int index = -1;                         // in TileViews(), GroupViews() or Buttons()
+};
 struct PressState {                         // the one pointer down on Start
     bool down = false;
     UINT32 id = 0;
     D2D1_POINT_2F at{};                     // where it went down, Start DIPs
     float startPosition = 0;                // the tracker's position then
     bool panning = false;
-    int tile = -1;                          // the pressed tile, or -1; -2 - i: the button i (Buttons())
+    Target on;                              // what it pressed; Nothing also once the press can't use it any more
     bool right = false;                     // made with the right mouse button (or the pen's): for a menu
     bool held = false;                      // it opened or closed a menu or the name box, or lifted its tile or group: letting go does nothing
-    int group = -1;                         // the pressed group: zoomed out all of it, else by its name's line. Or -1
 } g_press;
 struct PinchState {                         // a second finger down: with g_press's, whose `at` is then where it is now
     bool on = false;
@@ -95,33 +99,16 @@ void DropFocus() {
     ShowFocus();
 }
 
-void MoveFocus(WPARAM key) {   // to the nearest tile that way: distance along it, plus twice the distance across
+void MoveFocus(Way way) {
     if (TileViews().empty()) return;
     if (g_focus < 0) {
         g_focus = 0;
-        ShowFocus();
-        return;
+    } else {
+        std::vector<TileRect> tiles;
+        for (const TileView& t : TileViews())
+            tiles.push_back({t.rect.left, t.rect.top, t.rect.right - t.rect.left, t.rect.bottom - t.rect.top});
+        g_focus = NextTile(tiles, g_focus, way);
     }
-    const auto centre = [](const D2D1_RECT_F& r) { return D2D1_POINT_2F{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; };
-    const D2D1_RECT_F current = TileViews()[size_t(g_focus)].rect;
-    const D2D1_POINT_2F from = centre(current);
-    int best = -1;
-    float bestScore = 0;
-    for (size_t i = 0; i < TileViews().size(); ++i) {
-        const D2D1_POINT_2F c = centre(TileViews()[i].rect);
-        const D2D1_RECT_F& r = TileViews()[i].rect;
-        const bool past = key == VK_RIGHT  ? r.left >= current.right
-                          : key == VK_LEFT ? r.right <= current.left
-                          : key == VK_DOWN ? r.top >= current.bottom
-                                           : r.bottom <= current.top;
-        if (!past) continue;   // wholly that way, so Left never lands on a tile below
-        const float dx = c.x - from.x, dy = c.y - from.y;
-        const float along = key == VK_RIGHT ? dx : key == VK_LEFT ? -dx : key == VK_DOWN ? dy : -dy;
-        const float across = key == VK_RIGHT || key == VK_LEFT ? std::abs(dy) : std::abs(dx);
-        const float score = along + 2 * across;
-        if (best < 0 || score < bestScore) best = int(i), bestScore = score;
-    }
-    if (best >= 0) g_focus = best;
     ShowFocus();
 }
 
@@ -135,12 +122,16 @@ std::vector<std::wstring> PinnedIds() {
     return ids;
 }
 
+void ShowPressed(const Target& on, bool down) {   // a group doesn't show it
+    if (on.kind == Target::Tile) ui::Press(TileViews()[size_t(on.index)].visual, down);
+    else if (on.kind == Target::Button) ui::Press(Buttons()[size_t(on.index)].visual, down);
+}
+
 void Unpress() {
     EndDrag();   // a tile or group still lifted goes back
     KillTimer(StartLayer()->Hwnd(), kDragTimer);
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
-    if (g_press.tile >= 0 && size_t(g_press.tile) < TileViews().size()) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
-    else if (g_press.tile <= -2) ui::Press(Buttons()[size_t(-2 - g_press.tile)].visual, false);
+    ShowPressed(g_press.on, false);
     g_press = {};
     g_pinch = {};   // the picture stays as the fingers left it: Start closes, or the caller moves it on
 }
@@ -206,37 +197,53 @@ void InvokeTile(int i) {
     else Log("start: %ls isn't installed any more", tile.app.c_str());
 }
 
-bool OnItsPlace(const PressState& press, D2D1_POINT_2F p) {   // the pressed tile or group is still the one at p
-    return press.tile >= 0 ? TileAt(p) == press.tile : press.group >= 0 && GroupAt(p) == press.group;
+Target TargetAt(D2D1_POINT_2F p, bool right) {   // `right`: for a menu, which a button doesn't have
+    if (const int i = right ? -1 : ButtonAt(p); i >= 0) return {Target::Button, i};
+    if (ZoomMoving()) return {};   // the view is still on its way: the second tap of a double tap on a group would start an app
+    if (const int i = ZoomedOut() ? -1 : TileAt(p); i >= 0) return {Target::Tile, i};
+    if (const int i = GroupAt(p); i >= 0) return {Target::Group, i};
+    return {};
 }
 
-void OpenItsMenu(const PressState& press) { press.tile >= 0 ? OpenTileMenu(press.tile, false) : OpenGroupMenu(press.group); }
+bool StillAt(const Target& on, D2D1_POINT_2F p) {   // what was pressed is still what lies at p
+    switch (on.kind) {
+    case Target::Tile: return TileAt(p) == on.index;
+    case Target::Group: return GroupAt(p) == on.index;
+    case Target::Button: return ButtonAt(p) == on.index;
+    case Target::Nothing: break;
+    }
+    return false;
+}
 
-bool CanLift() { return g_press.tile >= 0 || (g_press.group >= 0 && ZoomedOut()); }   // not a group by its name in the normal view
+void OpenItsMenu(const Target& on) { on.kind == Target::Tile ? OpenTileMenu(on.index, false) : OpenGroupMenu(on.index); }
+
+// Not a group by its name in the normal view.
+bool CanLift() { return g_press.on.kind == Target::Tile || (g_press.on.kind == Target::Group && ZoomedOut()); }
 
 void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
-    if (!g_press.down || g_press.held || g_press.panning || (g_press.tile < 0 && g_press.group < 0)) return;
+    if (!g_press.down || g_press.held || g_press.panning) return;
+    if (g_press.on.kind != Target::Tile && g_press.on.kind != Target::Group) return;
     // No menu if the bar or a pane came up over it meanwhile, or the finger isn't on its tile or group any more. The press
     // ends then: this late, lifting never launches.
     POINTER_INFO pi{};
     const bool down = GetPointerInfo(g_press.id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT);
     const D2D1_POINT_2F p = StartLayer()->ToDip(pi.ptPixelLocation);
-    if (CharmsShowing() || !down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || !OnItsPlace(g_press, p)) {
+    if (CharmsShowing() || !down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || !StillAt(g_press.on, p)) {
         Unpress();
         return;
     }
-    if (g_press.tile >= 0) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
+    ShowPressed(g_press.on, false);
     g_press.held = true;
     g_press.at = p;   // a drag counts from here
-    OpenItsMenu(g_press);
+    OpenItsMenu(g_press.on);
 }
 
 void Lift(D2D1_POINT_2F p) {   // the pressed tile or group comes along with the pointer from here on
-    const int tile = std::exchange(g_press.tile, -1), group = std::exchange(g_press.group, -1);
+    const Target on = std::exchange(g_press.on, {});
     g_press.held = true;   // also when the drag ends before the press does (Esc, a rebuild)
-    if (tile >= 0) BeginDrag(tile, g_press.at, p);
-    else BeginGroupDrag(group, g_press.at, p);
+    if (on.kind == Target::Tile) BeginDrag(on.index, g_press.at, p);
+    else BeginGroupDrag(on.index, g_press.at, p);
     SetTimer(StartLayer()->Hwnd(), kDragTimer, kDragTickMs, nullptr);
 }
 
@@ -255,8 +262,8 @@ void OnDragTimer() {
 // A second finger, at `p`, while the one of g_press, now at `first`, is down: a press, a hold or a pan becomes a pinch.
 void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_pinch.on || Dragging()) return;   // a third one; or a tile or group is on its way
-    if (g_press.held && g_press.tile < 0 && g_press.group < 0) return;   // that press is over: it was a pinch or a drag
-    if (g_press.tile <= -2 || ButtonAt(p) >= 0) return;
+    if (g_press.held && g_press.on.kind == Target::Nothing) return;   // that press is over: it was a pinch or a drag
+    if (g_press.on.kind == Target::Button || ButtonAt(p) >= 0) return;
     const UINT32 one = g_press.id;
     LeaveTiles();   // also the menu of a hold
     g_press.down = true;
@@ -303,23 +310,20 @@ bool OnPointer(UINT msg, WPARAM wp) {
             g_press.id = id;
             return true;
         }
-        if (const int b = right ? -1 : ButtonAt(p); b >= 0) {
-            g_press = {true, id, p, ScrollPosition(), false, -2 - b};
-            ui::Press(Buttons()[size_t(b)].visual, true);
+        g_press = {true, id, p, ScrollPosition(), false, TargetAt(p, right), right};
+        if (g_press.on.kind == Target::Button) {
+            ShowPressed(g_press.on, true);
             return true;
         }
-        // Nothing under it while the view is still on its way: the second tap of a double tap on a group would start an app.
-        g_press = {true, id, p, ScrollPosition(), false, ZoomedOut() || ZoomMoving() ? -1 : TileAt(p), right};
-        if (g_press.tile < 0 && !ZoomMoving()) g_press.group = GroupAt(p);
         DropFocus();   // the pointer takes over from the keyboard
         if (finger) {
-            if (GetTickCount64() - ScrolledAt() < 100) g_press.tile = g_press.group = -1;   // still coasting: this touch only stops the tiles [C]
+            if (GetTickCount64() - ScrolledAt() < 100) g_press.on = {};   // still coasting: this touch only stops the tiles [C]
             ScrollTo(ScrollPosition());   // a finger going down stops the inertia [C]
             g_velocity.Reset();
             g_velocity.Add(p.x, pi.dwTime);
         }
-        if (g_press.tile < 0 && g_press.group < 0) return true;
-        if (g_press.tile >= 0) ui::Press(TileViews()[size_t(g_press.tile)].visual, true);
+        if (g_press.on.kind == Target::Nothing) return true;
+        ShowPressed(g_press.on, true);
         if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, kHoldMs, nullptr);
         return true;
     }
@@ -339,7 +343,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (g_press.held) {   // from the menu it opened on to a drag
             if (!CanLift() || moved < kTapSlop) return true;
             if (g_active || CharmsShowing() || NameBoxOpen()) {   // the open menu has the foreground: it has been used, or closed
-                g_press.tile = g_press.group = -1;
+                g_press.on = {};
                 return true;
             }
             CloseMenu(true);
@@ -350,14 +354,14 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (CanLift() && !g_press.right && moved >= kMouseSlop) Lift(p);
             return true;
         }
-        if (g_press.tile <= -2 || g_press.right) return true;   // nor does a press on a button, or for a menu
+        if (g_press.on.kind == Target::Button || g_press.right) return true;   // nor does a press on a button, or for a menu
         g_velocity.Add(p.x, pi.dwTime);
         if (!g_press.panning && moved >= kTapSlop) {
             g_press.panning = true;
             g_press.at = p;   // pan from here, so the tiles don't jump by the slop
             KillTimer(StartLayer()->Hwnd(), kHoldTimer);
-            if (g_press.tile >= 0) ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
-            g_press.tile = g_press.group = -1;
+            ShowPressed(g_press.on, false);
+            g_press.on = {};
         }
         if (g_press.panning && !ZoomedOut()) ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
         return true;
@@ -369,7 +373,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         Unpress();
         if (IS_POINTER_CANCELED_WPARAM(wp) || press.held) return true;   // no tap, no fling; a hold's menu stays open
         if (press.right) {
-            if (info && OnItsPlace(press, p)) OpenItsMenu(press);
+            if (info && StillAt(press.on, p)) OpenItsMenu(press.on);
             return true;
         }
         // A finger or pen can lift past the slop with no update having reported it.
@@ -378,13 +382,15 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (ZoomedOut()) return true;   // it doesn't scroll
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
             ScrollBy(-g_velocity.Velocity());   // the fling
-        } else if (press.tile <= -2 && info && ButtonAt(p) == -2 - press.tile) {
-            const auto invoke = Buttons()[size_t(-2 - press.tile)].invoke;   // a copy: invoking may rebuild Buttons()
+        } else if (!info || !StillAt(press.on, p)) {
+            return true;
+        } else if (press.on.kind == Target::Button) {
+            const auto invoke = Buttons()[size_t(press.on.index)].invoke;   // a copy: invoking may rebuild Buttons()
             invoke();
-        } else if (press.tile >= 0 && info && !moved && TileAt(p) == press.tile) {
-            InvokeTile(press.tile);
-        } else if (press.group >= 0 && ZoomedOut() && info && !moved && GroupAt(p) == press.group) {   // on a name: nothing
-            Zoom(false, press.group);
+        } else if (press.on.kind == Target::Tile && !moved) {
+            InvokeTile(press.on.index);
+        } else if (press.on.kind == Target::Group && ZoomedOut() && !moved) {   // on a name: nothing
+            Zoom(false, press.on.index);
         }
         return true;
     }
@@ -441,7 +447,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
-            if (!zoomed) MoveFocus(wp);
+            if (!zoomed) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
             return true;
         }
         if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {
@@ -484,7 +490,7 @@ void Build(HMONITOR m) {
     if (g_pinch.on) FinishPinch(g_pinch.id);
     g_focus = -1;
     g_frame = nullptr;
-    g_press.tile = g_press.group = -1;   // a press caught by a rebuild launches nothing; a pan carries on
+    g_press.on = {};   // a press caught by a rebuild launches nothing; a pan carries on
     BuildView(m, StartMessage, [] { Zoom(true); });
 }
 }   // namespace

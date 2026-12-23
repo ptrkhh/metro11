@@ -53,4 +53,12 @@ int main() {
     CHECK(g[2].x == 150 + 80);
     CHECK(GridWidth(g) == 150 + 80 + 310);
     CHECK(GridWidth({}) == 0);
+
+    // the arrow keys: a b / c d, then a wide tile e to the right
+    const std::vector<TileRect> tiles = {{0, 0, 150, 150}, {160, 0, 150, 150}, {0, 160, 150, 150}, {160, 160, 150, 150}, {390, 160, 310, 150}};
+    CHECK(NextTile(tiles, 0, Way::Right) == 1 && NextTile(tiles, 0, Way::Down) == 2);
+    CHECK(NextTile(tiles, 3, Way::Left) == 2 && NextTile(tiles, 3, Way::Up) == 1);
+    CHECK(NextTile(tiles, 1, Way::Right) == 4 && NextTile(tiles, 3, Way::Right) == 4);
+    CHECK(NextTile(tiles, 4, Way::Left) == 3);
+    CHECK(NextTile(tiles, 0, Way::Left) == 0 && NextTile(tiles, 4, Way::Right) == 4);   // none that way
 }

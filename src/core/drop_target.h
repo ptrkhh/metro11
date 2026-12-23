@@ -1,5 +1,6 @@
 #pragma once
 #include <optional>
+#include <utility>
 #include <vector>
 #include "start_layout.h"
 
@@ -15,6 +16,14 @@ struct Drop {
 // the tile in each place, from the group's left edge; of equally close places the earliest. Its own place wins a tie and
 // is {false, dragged}.
 Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged, int rows, float pointerX, float x, float y);
+struct DragPlaces {
+    std::vector<float> groups;                      // each group's left edge
+    std::vector<std::pair<float, float>> tiles;     // each tile's place in its group, numbered through all groups as before the drag
+};
+// How it looks while the tile at `from` is held over `to`. `lefts`: the groups' left edges as the drag began. A group
+// keeps its edge unless one before it grew.
+DragPlaces PlacesWith(const std::vector<std::vector<TileSize>>& groups, const std::vector<float>& lefts, TileRef from,
+                      const Drop& to, int rows);
 struct GroupSpan {      // a shown group, as the drag of one began
     size_t group = 0;   // its index in the layout
     float left = 0, right = 0;

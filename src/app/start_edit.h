@@ -6,10 +6,12 @@
 // Start's layout as it changes (spec 9.5, Customize): start.json, the edits, and what makes them: a tile's or group's menu,
 // and dragging one. UI thread only.
 bool LoadStartLayout();   // mode start. False: there is none, or it was broken and set aside, so the first run's pins are due
-void SaveStartLayout();   // as it is; only logs if start.json couldn't be read at the start. ChangeLayout calls it itself
+// As it is. False, and logged: start.json couldn't be read at the start, or can't be saved now. ChangeLayout calls it itself.
+bool SaveStartLayout();
 // Changes the layout, saves it, and redraws Start where it is scrolled, if it is open: the tiles slide from where they
 // are, also in the middle of a slide, to their new places. Nothing happens if `change` changes nothing. The first change
-// ever keeps start.json as start.json.bak; when it can't, the change shows but isn't saved.
+// ever keeps start.json as start.json.bak; when it can't, the change shows but isn't saved. The first change since the mode
+// started that isn't saved, for whatever reason, shows a notice.
 // `change` can run a second time, on a copy, to tell which tile went where. Only the first run's layout counts; if the
 // second one's has another shape (the first moved a whole new layout in, say), the tiles appear without sliding.
 void ChangeLayout(const std::function<void(StartLayout&)>& change);

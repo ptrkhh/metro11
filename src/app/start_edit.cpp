@@ -24,41 +24,28 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
 bool g_unreadable = false;   // start.json couldn't be read, or set aside when broken: never saved over
-
-struct Places {                              // where the shown tiles and groups are, or are sliding to
-    std::vector<D2D1_POINT_2F> tiles;        // each one's place in its group, as in TileViews(); empty while a group is dragged
-    std::vector<float> groups;               // each one's left edge, Start DIPs, as in GroupViews()
-};
+bool g_unsavedTold = false;  // the notice that changes aren't saved: once per start of the mode
 
 struct Drag {                                // the lifted tile or group
     int tile = -1;                           // an index in TileViews(); -1: none
-    int group = -1;                          // an index in GroupViews(); -1: none. The next three are only a tile's
+    int group = -1;                          // an index in GroupViews(); -1: none. `groups` and `refs` are only a tile's
     D2D1_POINT_2F grab{};                    // the point of it that stays under the pointer
     D2D1_POINT_2F pointer{};                 // Start DIPs
-    std::vector<std::vector<int>> groups;    // the tiles as the drag began, by group: indexes in TileViews()
+    std::vector<std::vector<TileSize>> groups;   // the tiles as the drag began, by group, in TileViews()'s order: their sizes
     std::vector<std::vector<TileRef>> refs;  // ... and their places in the layout
-    std::vector<TileSize> sizes;             // each one's, as in TileViews()
     Drop from, to;                           // its own place and the one it has now, numbered as `groups`. A group's: only
                                              // before.group, numbered as the layout's groups, as MoveGroup's `before`
-    Places places;                           // the others'; its own is the gap they leave
+    DragPlaces places;                       // where the others are, or are sliding to, as in GroupViews() (Start DIPs) and
+                                             // TileViews() (none while a group is dragged). Its own is the gap they leave
     ULONGLONG placedMs = 0;                  // when `to` last changed
     int scrolling = 0;                       // Start scrolls to the left (-1) or right (1) under it
     wuc::SpriteVisual bar{nullptr};          // shows a new group
 } g_drag;
 
-std::vector<std::vector<TileSize>> SizesOf(const std::vector<std::vector<int>>& groups) {
-    std::vector<std::vector<TileSize>> sizes;
-    for (const auto& g : groups) {
-        sizes.emplace_back();
-        for (const int i : g) sizes.back().push_back(g_drag.sizes[size_t(i)]);
-    }
-    return sizes;
-}
-
 // The places with the lifted group before the layout's group `before`: as the layout will be drawn then.
-Places GroupPlacesWith(size_t before) {
+DragPlaces GroupPlacesWith(size_t before) {
     const std::vector<GroupView>& groups = GroupViews();
-    Places places;
+    DragPlaces places;
     places.groups.resize(groups.size());
     float left = look::kStartLeft;
     const auto place = [&](size_t g) {
@@ -76,43 +63,26 @@ Places GroupPlacesWith(size_t before) {
     return places;
 }
 
-// The places with the lifted tile at `to`. Each group is placed by itself, as FindDrop measures, from the left edge it
-// had as the drag began: what the pointer is over stays there. Only a group that grew pushes the later ones right.
-Places PlacesWith(const Drop& to) {
+DragPlaces PlacesWith(const Drop& to) {   // the places with the lifted tile or group at `to`
     if (g_drag.group >= 0) return GroupPlacesWith(to.before.group);
-    std::vector<std::vector<int>> groups = g_drag.groups;
-    const TileRef from = g_drag.from.before;
-    groups[from.group].erase(groups[from.group].begin() + ptrdiff_t(from.tile));
-    if (!to.newGroup) {
-        const bool past = to.before.group == from.group && to.before.tile > from.tile;   // numbered with the tile still there
-        std::vector<int>& g = groups[to.before.group];
-        g.insert(g.begin() + ptrdiff_t(to.before.tile - past), g_drag.tile);
-    }
-    const std::vector<std::vector<TileSize>> sizes = SizesOf(groups);
-    Places places;
-    places.tiles.resize(g_drag.sizes.size());
-    float free = 0;   // from here on there is room for the next group
-    for (size_t g = 0; g < groups.size(); ++g) {
-        const GroupRects r = PlaceTiles({sizes[g]}, StartRows(StartMon().h))[0];
-        const float left = std::max(GroupViews()[g].rect.left, free);
-        places.groups.push_back(ui::Snap(left, StartMon().scale));
-        for (size_t t = 0; t < groups[g].size(); ++t) places.tiles[size_t(groups[g][t])] = {r.tiles[t].x, r.tiles[t].y};
-        if (r.width > 0) free = left + r.width + kGroupGap;
-    }
+    std::vector<float> lefts;
+    for (const GroupView& g : GroupViews()) lefts.push_back(g.rect.left);
+    DragPlaces places = ::PlacesWith(g_drag.groups, lefts, g_drag.from.before, to, StartRows(StartMon().h));
+    for (float& left : places.groups) left = ui::Snap(left, StartMon().scale);   // drawn on whole pixels, as in BuildView
     return places;
 }
 
-void SlideOthers(const Places& to) {   // from wherever they are; what stays, or is already on its way there, is left alone
+void SlideOthers(const DragPlaces& to) {   // from wherever they are; what stays, or is already on its way there, is left alone
     const auto slide = [](const wuc::Visual& v, const wchar_t* channel, float was, float now) {
         if (now != was) ui::Move(v, channel, now, motion::kTileSlideMs);
     };
-    const Places& was = g_drag.places;
+    const DragPlaces& was = g_drag.places;
     for (size_t g = 0; g < to.groups.size(); ++g)
         if (int(g) != g_drag.group) slide(GroupViews()[g].visual, L"Offset.X", was.groups[g], to.groups[g]);
     for (size_t t = 0; t < to.tiles.size(); ++t) {
         if (int(t) == g_drag.tile) continue;
-        slide(TileViews()[t].visual, L"Offset.X", was.tiles[t].x, to.tiles[t].x);
-        slide(TileViews()[t].visual, L"Offset.Y", was.tiles[t].y, to.tiles[t].y);
+        slide(TileViews()[t].visual, L"Offset.X", was.tiles[t].first, to.tiles[t].first);
+        slide(TileViews()[t].visual, L"Offset.Y", was.tiles[t].second, to.tiles[t].second);
     }
     g_drag.places = to;
 }
@@ -131,7 +101,7 @@ Drop PlaceNow() {   // the lifted tile's, from the pointer and the tile's centre
     // ponytail: while Start scrolls at an edge, this position is a frame or two (30 DIP) behind the one on the screen
     const float x = g_drag.pointer.x + ScrollPosition() - look::kStartLeft;
     const float y = g_drag.pointer.y - GroupViews()[0].rect.top;
-    const Drop to = FindDrop(SizesOf(g_drag.groups), g_drag.from.before, StartRows(StartMon().h), x,
+    const Drop to = FindDrop(g_drag.groups, g_drag.from.before, StartRows(StartMon().h), x,
                              x - g_drag.grab.x + (tile.rect.right - tile.rect.left) / 2,
                              y - g_drag.grab.y + (tile.rect.bottom - tile.rect.top) / 2);
     return DropInLayout(Layout(), g_drag.refs, g_drag.from.before, to) ? to : g_drag.from;
@@ -216,12 +186,15 @@ bool LoadStartLayout() {
     const LoadedLayout l = LoadLayout(LayoutPath());
     Layout() = l.layout;
     g_unreadable = l.unreadable;
+    g_unsavedTold = false;
     return l.existed && !l.broken;
 }
 
-void SaveStartLayout() {
+bool SaveStartLayout() {
     if (g_unreadable) Log("start: start.json couldn't be read, so the layout isn't saved over it");
-    else if (!SaveLayout(LayoutPath(), Layout())) Log("start: can't save start.json");
+    else if (SaveLayout(LayoutPath(), Layout())) return true;
+    else Log("start: can't save start.json");
+    return false;
 }
 
 void ChangeLayout(const std::function<void(StartLayout&)>& change) {
@@ -239,7 +212,9 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change) {
     }
     if (!same) {
         Layout() = std::move(next);
-        if (g_unreadable || BackUpLayout(LayoutPath(), false)) SaveStartLayout();
+        const bool saved = (g_unreadable || BackUpLayout(LayoutPath(), false)) && SaveStartLayout();
+        if (!saved && !std::exchange(g_unsavedTold, true))
+            NotifyStart(L"metro11 can't save your Start layout, so changes will be lost when it closes.");
     }
     if (!open) return;
     const Drag drag = TakeDrag();   // before the rebuild, which would put its tile back
@@ -356,18 +331,17 @@ void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer) {
     g_drag.tile = tile;
     g_drag.grab = {grabbed.x + ScrollPosition() - lifted.rect.left, grabbed.y - lifted.rect.top};
     for (const GroupView& g : GroupViews()) {
-        std::vector<int> in;
+        std::vector<TileSize> sizes;
         std::vector<TileRef> refs;
         for (size_t i = 0; i < tiles.size(); ++i) {
             if (tiles[i].ref.group != g.group) continue;
-            if (int(i) == tile) g_drag.from.before = {g_drag.groups.size(), in.size()};
-            in.push_back(int(i));
+            if (int(i) == tile) g_drag.from.before = {g_drag.groups.size(), refs.size()};
+            sizes.push_back(Layout().groups[g.group].tiles[tiles[i].ref.tile].size);
             refs.push_back(tiles[i].ref);
         }
-        g_drag.groups.push_back(std::move(in));
+        g_drag.groups.push_back(std::move(sizes));
         g_drag.refs.push_back(std::move(refs));
     }
-    for (const TileView& t : tiles) g_drag.sizes.push_back(Layout().groups[t.ref.group].tiles[t.ref.tile].size);
     g_drag.to = g_drag.from;
     g_drag.places = PlacesWith(g_drag.from);
     const D2D1_RECT_F& area = GroupViews()[0].rect;
@@ -449,5 +423,6 @@ void EndDrag() {
         return;
     }
     const wuc::Visual tile = TileViews()[size_t(drag.tile)].visual;
-    Settle(tile, {tile.Offset().x, tile.Offset().y}, GroupViews()[drag.from.before.group].visual, drag.places.tiles[size_t(drag.tile)]);
+    const auto [x, y] = drag.places.tiles[size_t(drag.tile)];
+    Settle(tile, {tile.Offset().x, tile.Offset().y}, GroupViews()[drag.from.before.group].visual, {x, y});
 }

@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,6 +9,7 @@
 #include "motion.h"
 #include "start_grid.h"
 #include "start_view.h"
+#include "turn.h"
 #include "zoom_layout.h"
 
 namespace {
@@ -17,56 +17,31 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 constexpr float kLeastSpan = 40;   // DIP: two fingers nearer than this count as this far apart [C]
 
-// How far out the picture is, worked out by the compositor in every frame: Out, 0 (normal) to 1, is Share plus what is
-// left of the last turns. Share is where the fingers are, or the view it goes to. A turn moves Share there at once and
-// adds the difference, which then runs out on the main curve. So nothing jumps, whatever is still running.
-wuc::CompositionPropertySet g_motion{nullptr};
-constexpr const wchar_t* kTurns[] = {L"A", L"B", L"C", L"D"};
-size_t g_turn = 0;                 // ponytail: a fifth turn within 300 ms cuts the first one's last bit off
-float g_share = 0;
 bool g_zoomed = false;
-ULONGLONG g_turnedMs = 0;          // when the last turn began
 ZoomView g_view;                   // the zoomed-out view
 std::optional<float> g_before;     // where Start was scrolled, once a spread has scrolled it to a group
 float g_span = kLeastSpan;         // the fingers' distance as the pinch began
 
-const wuc::CompositionPropertySet& Motion() {
-    if (g_motion) return g_motion;
-    const wuc::Compositor c = ui::Compositor();
-    g_motion = c.CreatePropertySet();
-    for (const wchar_t* s : {L"Share", L"A", L"B", L"C", L"D", L"Out"}) g_motion.InsertScalar(s, 0);
-    const auto out = c.CreateExpressionAnimation(L"Clamp(m.Share + m.A + m.B + m.C + m.D, 0, 1)");
-    out.SetReferenceParameter(L"m", g_motion);
-    g_motion.StartAnimation(L"Out", out);
-    return g_motion;
+Turn& Motion() {   // how far out the picture is: 0 is the normal view, 1 the zoomed-out one
+    static Turn turn;
+    return turn;
 }
 
 wuc::ExpressionAnimation WithMotion(const wchar_t* expression) {
     const auto a = ui::Compositor().CreateExpressionAnimation(expression);
-    a.SetReferenceParameter(L"m", Motion());
+    a.SetReferenceParameter(L"m", Motion().Properties());
     return a;
 }
 
-void SetShare(float share) {
-    g_share = share;
-    Motion().InsertScalar(L"Share", share);
-}
-
-void Turn(bool out) {
-    const float rest = g_share - (out ? 1.0f : 0.0f);
-    const wchar_t* turn = kTurns[g_turn++ % std::size(kTurns)];
-    Motion().StopAnimation(turn);
-    Motion().InsertScalar(turn, rest);   // for a frame drawn before the animation starts
-    ui::Animate(Motion(), turn, rest, 0, 0, motion::kZoomMs);
-    SetShare(out ? 1.0f : 0.0f);
+void TurnTo(bool out) {
+    Motion().To(out, motion::kZoomMs);
     g_zoomed = out;
-    g_turnedMs = GetTickCount64();
     if (!out) g_before.reset();
 }
 
 // Where the way in leads. All the way out the scroll doesn't show, so it is there at once; else it slides along.
 void ScrollIn(float to) {
-    if (g_share == 1 && !ZoomMoving()) ScrollTo(to);
+    if (Motion().Share() == 1 && !ZoomMoving()) ScrollTo(to);
     else ScrollGlide(to);
 }
 
@@ -78,17 +53,17 @@ float Span(D2D1_POINT_2F a, D2D1_POINT_2F b) { return std::max(kLeastSpan, std::
 }   // namespace
 
 bool ZoomedOut() { return g_zoomed; }
-bool ZoomMoving() { return GetTickCount64() - g_turnedMs < motion::kZoomMs; }
+bool ZoomMoving() { return Motion().Moving(); }
 
 void ZoomStartOut() {
     ScrollStep(0);   // the wheel's scroll can still coast
-    Turn(true);
+    TurnTo(true);
 }
 
 void ZoomStartIn(int group) {
     if (group >= 0) ScrollIn(PlaceOf(group));
     else if (g_before) ScrollIn(std::min(*g_before, ScrollEnd()));
-    Turn(false);
+    TurnTo(false);
 }
 
 int GroupAt(D2D1_POINT_2F p) {
@@ -120,19 +95,14 @@ void BeginPinch(D2D1_POINT_2F a, D2D1_POINT_2F b) {
 
 void PinchTo(D2D1_POINT_2F a, D2D1_POINT_2F b) {
     const float ratio = Span(a, b) / g_span;
-    SetShare(g_zoomed ? 1 - PinchIn(ratio) : PinchOut(ratio));
+    Motion().Follow(g_zoomed ? 1 - PinchIn(ratio) : PinchOut(ratio));
 }
 
-void EndPinch() { Turn(g_share > 0.5f); }
+void EndPinch() { TurnTo(Motion().Share() > 0.5f); }
 
 void ResetZoom() {
-    for (const wchar_t* turn : kTurns) {
-        Motion().StopAnimation(turn);
-        Motion().InsertScalar(turn, 0);
-    }
-    SetShare(0);
+    Motion().Reset();
     g_zoomed = false;
-    g_turnedMs = 0;
     g_before.reset();
 }
 

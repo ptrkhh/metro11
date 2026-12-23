@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <string>
+#include <thread>
 #include "account.h"
 #include "actions.h"
 #include "apps.h"
@@ -154,6 +155,10 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     SetRightStripWidth(g_settings.rightStripDip);
     ui::SetUiScale(g_settings.charmsScale);
     ui::SetStartScale(g_settings.startScale);
+}
+
+void NotifyStart(const wchar_t* text) {   // on a thread of its own: the call waits on Explorer, and Start is open
+    std::thread([tray = g_tray, text = std::wstring(text)]() mutable { tray.Notify(L"Start layout", text.c_str()); }).detach();
 }
 
 namespace {
