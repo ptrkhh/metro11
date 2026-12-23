@@ -62,7 +62,7 @@ bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
         } else {
             const int pressed = std::exchange(g_pressed, -1);
-            if (pressed >= 0 && pressed == at) {
+            if (pressed >= 0 && pressed == at && !IS_POINTER_CANCELED_WPARAM(wp)) {   // a cancelled touch chooses nothing
                 Choose(pressed);
                 return true;
             }

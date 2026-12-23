@@ -10,5 +10,6 @@ void PowerSleep(HWND window);
 void PowerOff(bool restart);
 // The Power menu's items, Windows 8.1's order: Sleep, Shut down, Restart. Each closes everything of ours first.
 std::vector<MenuItem> PowerMenu(HWND window);
-void PowerLock();      // the account menu's Lock
-void PowerSignOut();   // ... and Sign out (the mode's settings stay, as for any sign-out [U])
+// The account menu's Lock and Sign out; they close everything of ours first too.
+void PowerLock();
+void PowerSignOut();   // the mode's settings stay, as for any sign-out [U]

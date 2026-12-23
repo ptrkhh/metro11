@@ -33,6 +33,8 @@ void LoadAccount(HWND notify) {
             }
         } catch (const winrt::hresult_error& e) {
             Log("account: can't read the user (0x%08lx)", static_cast<unsigned long>(e.code()));
+        } catch (...) {   // out of memory, say: C++/WinRT throws std::bad_alloc for that
+            Log("account: can't read the user");
         }
         if (a.name.empty()) {   // fall back to the account name
             wchar_t name[256] = L"";

@@ -222,8 +222,8 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     AddButton(user, [m, user] {
         const HWND start = g_layer->Hwnd();
         OpenMenu(m, ui::StartScale(), user, true,
-                 {{L"Lock", [] { CloseStart(false); PowerLock(); }}, {L"Sign out", [] { CloseStart(false); PowerSignOut(); }}},
-                 start, [] { CloseStart(true); });
+                 {{L"Lock", PowerLock}, {L"Sign out", PowerSignOut}}, start,
+                 [] { CloseStart(true); });
     }, [account, b, w = user.right - user.left](ID2D1DeviceContext* dc) {
         ui::Text(dc, account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, w - b - 12, b}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);

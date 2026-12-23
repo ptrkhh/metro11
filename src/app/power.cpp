@@ -22,6 +22,11 @@ void EnableShutdownPrivilege() {   // in every user's token, but disabled until 
         AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr);
     CloseHandle(token);
 }
+
+void CloseEverything() {   // nothing of ours stays on screen
+    CloseCharms(false);
+    CloseStart(false);
+}
 }   // namespace
 
 void PowerSleep(HWND window) {
@@ -48,20 +53,18 @@ void PowerOff(bool restart) {
 }
 
 std::vector<MenuItem> PowerMenu(HWND window) {
-    const auto first = [] {   // nothing of ours stays on screen
-        CloseCharms(false);
-        CloseStart(false);
-    };
-    return {{L"Sleep", [=] { first(); PowerSleep(window); }},
-            {L"Shut down", [=] { first(); PowerOff(false); }},
-            {L"Restart", [=] { first(); PowerOff(true); }}};
+    return {{L"Sleep", [window] { CloseEverything(); PowerSleep(window); }},
+            {L"Shut down", [] { CloseEverything(); PowerOff(false); }},
+            {L"Restart", [] { CloseEverything(); PowerOff(true); }}};
 }
 
 void PowerLock() {
+    CloseEverything();
     if (!LockWorkStation()) Log("power: can't lock (error %lu)", GetLastError());
 }
 
 void PowerSignOut() {
+    CloseEverything();
     if (!ExitWindowsEx(EWX_LOGOFF, SHTDN_REASON_MAJOR_OTHER | SHTDN_REASON_MINOR_OTHER | SHTDN_REASON_FLAG_PLANNED))
         Log("power: can't sign out (error %lu)", GetLastError());
 }
