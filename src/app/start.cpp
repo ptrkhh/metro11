@@ -15,6 +15,7 @@
 #include "app.h"
 #include "apps.h"
 #include "charms.h"
+#include "corners.h"
 #include "edges.h"
 #include "files.h"
 #include "images.h"
@@ -543,6 +544,34 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     }
     return false;
 }
+
+std::unique_ptr<ui::Layer> g_tip;   // never takes the foreground; a click on it opens or leaves Start
+HMONITOR g_tipMonitor = nullptr;
+bool g_tipPressed = false;          // the first button went down on the tip
+
+bool TipMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+    switch (msg) {
+    case WM_POINTERACTIVATE:
+        result = PA_NOACTIVATE;
+        return true;
+    case WM_MOUSEACTIVATE:
+        result = MA_NOACTIVATE;
+        return true;
+    case WM_POINTERUP: {   // the click landed on our window, so Windows lets us take the foreground
+        const bool click = g_tipPressed && !IS_POINTER_CANCELED_WPARAM(wp);
+        g_tipPressed = false;
+        if (!click) return true;
+        const HMONITOR m = g_tipMonitor;
+        ResetStartCorner();   // hides the tip; the corner waits for the cursor to leave
+        StartToggle(m);
+        return true;
+    }
+    case WM_POINTERDOWN:
+        g_tipPressed = IS_POINTER_FIRSTBUTTON_WPARAM(wp);   // a right click does nothing
+        return true;
+    }
+    return false;
+}
 }   // namespace
 
 void WarmStart(HWND app) {
@@ -610,6 +639,7 @@ void RelayoutStart() {
 }
 
 void OpenStart(HMONITOR m) {
+    ResetStartCorner();
     if (g_open) return;
     const auto start = std::chrono::steady_clock::now();
     ui::RememberForeground();
@@ -632,6 +662,7 @@ void OpenStart(HMONITOR m) {
 
 void CloseStart(bool animate) {
     if (!g_open) return;
+    ResetStartCorner();
     g_open = false;
     g_active = false;
     Unpress();
@@ -667,4 +698,24 @@ void StartToggle(HMONITOR monitor) {
 
 void StartForeground(HWND w) {   // Start that Windows refused the foreground, or that a pane covers, gets no WM_ACTIVATE
     if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept()) CloseStart(true);
+}
+
+void ShowStartTip(HMONITOR m) {
+    if (!g_tip) g_tip = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, TipMessage);
+    g_tipMonitor = m;
+    const ui::Monitor mon = ui::MonitorOf(m, 1);   // Windows' DIPs, like the corner zones
+    const float s = look::kStartTip;
+    const uint32_t accent = CurrentSettings().startAccent;
+    g_tip->Root().Children().RemoveAll();
+    g_tip->Root().Children().InsertAtTop(ui::Sprite(s, s, mon.scale, [s, accent](ID2D1DeviceContext* dc) {
+        ui::FillRect(dc, {0, 0, s, s}, accent);
+        ui::StartLogo(dc, {0, 0, s, s}, 28, look::kText);
+    }));
+    g_tip->Place(m, {0, mon.h - s, s, mon.h}, 1);
+    g_tip->Show(false);   // above the taskbar, which shows itself when the cursor reaches the bottom edge
+    RaiseEdges();
+}
+
+void HideStartTip() {
+    if (g_tip) g_tip->Hide();
 }
