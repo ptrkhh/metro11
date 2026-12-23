@@ -549,18 +549,16 @@ std::unique_ptr<ui::Layer> g_tip;   // never takes the foreground; a click on it
 HMONITOR g_tipMonitor = nullptr;
 bool g_tipPressed = false;          // the first button went down on the tip
 
-bool TipMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+bool TipMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {
     switch (msg) {
-    case WM_POINTERACTIVATE:
-        result = PA_NOACTIVATE;
-        return true;
-    case WM_MOUSEACTIVATE:
-        result = MA_NOACTIVATE;
-        return true;
     case WM_POINTERUP: {   // the click landed on our window, so Windows lets us take the foreground
         const bool click = g_tipPressed && !IS_POINTER_CANCELED_WPARAM(wp);
         g_tipPressed = false;
-        if (!click) return true;
+        POINTER_INFO info;
+        RECT tip;
+        if (!click || !GetPointerInfo(GET_POINTERID_WPARAM(wp), &info) || !GetWindowRect(g_tip->Hwnd(), &tip) ||
+            !PtInRect(&tip, info.ptPixelLocation))
+            return true;   // released off the tip: nothing, as every other pressed item
         const HMONITOR m = g_tipMonitor;
         ResetStartCorner();   // hides the tip; the corner waits for the cursor to leave
         StartToggle(m);
@@ -713,7 +711,6 @@ void ShowStartTip(HMONITOR m) {
     }));
     g_tip->Place(m, {0, mon.h - s, s, mon.h}, 1);
     g_tip->Show(false);   // above the taskbar, which shows itself when the cursor reaches the bottom edge
-    RaiseEdges();
 }
 
 void HideStartTip() {

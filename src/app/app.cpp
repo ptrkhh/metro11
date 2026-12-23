@@ -243,6 +243,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
         CloseCharms(false);
+        ResetStartCorner();   // the tip's place and size are the old display's
         RelayoutStart();
         RefreshEdges();
         return 0;

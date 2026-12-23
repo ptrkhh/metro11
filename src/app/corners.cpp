@@ -17,7 +17,10 @@ StartCorner g_tip;
 }   // namespace
 
 void PollCorners(POINT c) {
-    if (TouchedLately()) return;   // a touch moved the cursor: corners are for pointing, not touch [C]
+    if (TouchedLately()) {   // a touch moved the cursor: corners are for pointing, not touch [C]
+        ResetStartCorner();  // no tip stays up, and a tap on the corner's pixel shows none later
+        return;
+    }
     const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
     if (held && !g_corner.Active()) {   // dragging a window, scrollbar or file into a corner shows nothing [U]
         g_corner.Reset();               // nor does letting go there: the corner counts again once the cursor has left it
