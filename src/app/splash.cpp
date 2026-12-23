@@ -13,6 +13,7 @@
 #include "look.h"
 #include "motion.h"
 #include "start.h"
+#include "window_picture.h"
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
@@ -37,15 +38,20 @@ struct Launch {   // the one the splash is up for
     bool charmsLost = false;       // CharmsLostForeground: the next look decides
     int takenBack = 0;             // how often the charms took the foreground back
     ULONGLONG startMs = 0;
-    bool flipped = false, failed = false;
+    bool switched = false;         // the app was open already, and its window was brought forward
+    bool flipped = false, failed = false;   // failed: Windows couldn't start the app, or refused to switch to it
+    ui::Monitor mon;
+    wuc::ContainerVisual picture{nullptr};   // where the picture of an open app's window goes, on the card's back
     std::optional<UINT32> press;   // the pointer whose release dismisses the splash
     LaunchWait wait;
 } g_launch;
 
 // The card: the tile's face in front, the splash on its back. It turns half round its vertical axis as it grows from the
 // tile's place to the whole monitor. Only the plain colour changes shape; both faces lie on it, centred, at even scales.
-void Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F tile, const wuc::SpriteVisual& face,
-          const Pixels& icon, uint32_t color) {
+// Returns the place on its back for the picture of an open app's window, over the icon: around (0, 0) too, and the size of
+// the monitor in the end.
+wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F tile,
+                          const wuc::SpriteVisual& face, const Pixels& icon, uint32_t color) {
     const wuc::Compositor c = ui::Compositor();
     const float w = tile.right - tile.left, h = tile.bottom - tile.top;
     const auto curve = c.CreateCubicBezierEasingFunction({motion::kFlipX1, motion::kFlipY1}, {motion::kFlipX2, motion::kFlipY2});
@@ -84,21 +90,43 @@ void Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F 
     animate(front, L"Scale.Y", 1, grown);
     card.Children().InsertAtTop(front);
 
-    const wuc::ContainerVisual back = c.CreateContainerVisual();   // turned round, so it reads the right way in the end
-    back.RotationAxis({0, 1, 0});
-    back.RotationAngleInDegrees(180);
-    back.BackfaceVisibility(wuc::CompositionBackfaceVisibility::Hidden);
+    const auto back = [&](float from) {   // turned round, so it reads the right way in the end
+        const wuc::ContainerVisual v = c.CreateContainerVisual();
+        v.RotationAxis({0, 1, 0});
+        v.RotationAngleInDegrees(180);
+        v.BackfaceVisibility(wuc::CompositionBackfaceVisibility::Hidden);
+        animate(v, L"Scale.X", from, 1);
+        animate(v, L"Scale.Y", from, 1);
+        card.Children().InsertAtTop(v);
+        return v;
+    };
     const float size = ui::Snap(look::kSplashIcon, mon.scale);
-    const float from = std::min(1.0f, std::min(w, h) / 2 / size);   // about the icon's part of the tile
-    animate(back, L"Scale.X", from, 1);
-    animate(back, L"Scale.Y", from, 1);
-    const wuc::SpriteVisual picture = ui::Sprite(size, size, mon.scale, [&](ID2D1DeviceContext* dc) {
+    const wuc::SpriteVisual sprite = ui::Sprite(size, size, mon.scale, [&](ID2D1DeviceContext* dc) {
         ui::Bitmap(dc, icon, {0, 0, size, size});
     });
     // whole pixels on the monitor in the end, so the icon is sharp
-    picture.Offset({ui::Snap((mon.w - size) / 2, mon.scale) - mon.w / 2, ui::Snap((mon.h - size) / 2, mon.scale) - mon.h / 2, 0});
-    back.Children().InsertAtTop(picture);
-    card.Children().InsertAtTop(back);
+    sprite.Offset({ui::Snap((mon.w - size) / 2, mon.scale) - mon.w / 2, ui::Snap((mon.h - size) / 2, mon.scale) - mon.h / 2, 0});
+    back(std::min(1.0f, std::min(w, h) / 2 / size)).Children().InsertAtTop(sprite);   // from about the icon's part of the tile
+    return back(std::min(w / mon.w, h / mon.h));   // never beyond the card
+}
+
+// Lays the picture of the open app's window where the window is on the monitor, pixel for pixel once the flip ends.
+void ShowPicture(const WindowPicture& taken) {
+    const Launch& l = g_launch;
+    if (l.flipped) {
+        Log("splash: the window's picture came after the flip");
+        return;
+    }
+    const float w = float(taken.pixels.w) / l.mon.scale, h = float(taken.pixels.h) / l.mon.scale;
+    const wuc::SpriteVisual sprite = ui::Sprite(w, h, l.mon.scale, [&](ID2D1DeviceContext* dc) {
+        ui::Bitmap(dc, taken.pixels, {0, 0, w, h});
+    });
+    sprite.Offset({float(taken.at.x) / l.mon.scale - l.mon.w / 2, float(taken.at.y) / l.mon.scale - l.mon.h / 2, 0});
+    if (GetTickCount64() - l.startMs >= motion::kFlipEdgeMs) {   // the back shows already
+        sprite.Opacity(0);
+        ui::Fade(sprite, 1, motion::kPictureFadeMs);
+    }
+    l.picture.Children().InsertAtTop(sprite);
 }
 
 void Covered() {
@@ -128,15 +156,18 @@ void Look() {
     if (sight.inFront) l.came = sight.inFront;
     if (l.window) std::erase(l.before, l.window);   // an old one that came forward still counts once another of the app's does
     DecideCharms(sight);
+    // A window switched to only has to be in front, also if the charms took over since. It can have the foreground while
+    // it is still minimized. Until then it doesn't count as settled: a slow app's isn't raised yet.
     const LaunchLook look{.flipped = l.flipped,
                           .failed = l.failed,
                           .other = sight.other && sight.other != l.front,
                           .window = sight.window != nullptr,
-                          .settled = sight.settled};
+                          .settled = sight.settled && !l.switched,
+                          .front = l.switched && l.came && !IsIconic(l.came)};
     const ULONGLONG ms = GetTickCount64() - l.startMs;
     if (l.wait.Look(ms, look) == LaunchAnswer::Wait) return;
-    Log("splash: %ls after %llu ms, window=%d settled=%d other=%d failed=%d", l.app->name.c_str(), ms, look.window,
-        look.settled, look.other, look.failed);
+    Log("splash: %ls after %llu ms, window=%d settled=%d front=%d other=%d failed=%d", l.app->name.c_str(), ms, look.window,
+        look.settled, look.front, look.other, look.failed);
     CloseSplash(true);
 }
 
@@ -157,6 +188,11 @@ bool FadingMessage(UINT msg, WPARAM wp, LRESULT& result) {
 }
 
 bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing the foreground is normal: the app comes forward under it
+    if (msg == kWindowPictureMessage) {
+        const WindowPicture taken = TakenPicture(wp);   // also for a splash that has gone: then the pixels go here
+        if (g_open && wp == g_generation && !taken.pixels.Empty()) ShowPicture(taken);
+        return true;
+    }
     if (g_fading) return FadingMessage(msg, wp, result);
     if (!g_open) return false;
     switch (msg) {
@@ -192,7 +228,7 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing t
 }
 }   // namespace
 
-void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<App>> apps, D2D1_RECT_F tile,
+void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<App>> apps, HWND window, D2D1_RECT_F tile,
                 const wuc::SpriteVisual& face, std::function<void()> covered) {
     CloseSplash(false);   // the last launch's
     if (!g_layer) g_layer = std::make_unique<ui::Layer>(0, SplashMessage);
@@ -201,12 +237,14 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_launch.apps = std::move(apps);   // the rest is as CloseSplash left it: empty
     g_launch.app = &app;
     g_launch.before = WindowsOnScreen();
-    const ui::Monitor mon = ui::MonitorOf(m, ui::StartScale());
+    const ui::Monitor mon = g_launch.mon = ui::MonitorOf(m, ui::StartScale());
     const wuc::ContainerVisual root = g_layer->Root();
     root.Children().RemoveAll();
     ui::JumpOpacity(root, 1);
     g_layer->Place(m, {0, 0, mon.w, mon.h}, ui::StartScale());
-    ui::Then([&] { Flip(root, mon, tile, face, app.icon, app.tileColor ? app.tileColor : CurrentSettings().startAccent); },
+    if (window) TakePicture(window, g_layer->Hwnd(), generation);   // before SwitchTo restores it
+    const uint32_t color = app.tileColor ? app.tileColor : CurrentSettings().startAccent;
+    ui::Then([&] { g_launch.picture = Flip(root, mon, tile, face, app.icon, color); },
              [generation] {
                  if (generation != g_generation) return;
                  g_launch.flipped = true;
@@ -221,7 +259,15 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_open = true;
     g_launch.startMs = GetTickCount64();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
-    ShellOpen(L"shell:AppsFolder\\" + app.id, app.name, g_layer->Hwnd(), generation);
+    const Switched switched = window ? SwitchTo(window, app.name) : Switched::No;
+    if (switched == Switched::No) {
+        ShellOpen(L"shell:AppsFolder\\" + app.id, app.name, g_layer->Hwnd(), generation);
+        return;
+    }
+    std::erase(g_launch.before, window);   // it counts as the app's from the start
+    g_launch.window = window;
+    g_launch.switched = true;
+    g_launch.failed = switched == Switched::Refused;   // the splash goes once the flip has finished
 }
 
 void CloseSplash(bool animate) {

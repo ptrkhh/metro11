@@ -35,6 +35,8 @@ inline constexpr float kDragScroll = 900;
 // over the app's window [C].
 inline constexpr float kFlipX1 = 0.35f, kFlipY1 = 0, kFlipX2 = 0.25f, kFlipY2 = 1;
 inline constexpr int kFlipMs = 500, kSplashFadeMs = 200;
+// The picture of an open app's window on the tile's back: one that arrives once the back shows fades in.
+inline constexpr int kFlipEdgeMs = 175, kPictureFadeMs = 100;
 // The corner tip's logo: how long after it appears the shine starts, and how long that takes to cross it, linear [C].
 inline constexpr int kShineDelayMs = 500, kShineMs = 600;
 }   // namespace motion

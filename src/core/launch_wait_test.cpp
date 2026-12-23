@@ -87,6 +87,23 @@ int main() {
         CHECK(w.Look(3550, settled) == Wait);
         CHECK(w.Look(3800, settled) == Reveal);
     }
+    {   // the app was open already: once the flip has finished and its window is in front, whether it fills the screen or not
+        LaunchWait w;
+        CHECK(w.Look(100, {.window = true, .front = true}) == Wait);
+        CHECK(w.Look(499, {.window = true, .front = true}) == Wait);
+        CHECK(w.Look(500, {.flipped = true, .window = true, .front = true}) == Reveal);
+    }
+    {   // its window comes to the front after the flip
+        LaunchWait w;
+        CHECK(w.Look(500, unsettled) == Wait);
+        CHECK(w.Look(700, {.flipped = true, .window = true, .front = true}) == Reveal);
+    }
+    {   // or never (the app hangs): 2 s
+        LaunchWait w;
+        CHECK(w.Look(50, {.window = true}) == Wait);
+        CHECK(w.Look(2049, unsettled) == Wait);
+        CHECK(w.Look(2050, unsettled) == Reveal);
+    }
     {   // a settled window that went away starts its 250 ms again
         LaunchWait w;
         CHECK(w.Look(1000, settled) == Wait);

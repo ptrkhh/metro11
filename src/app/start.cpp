@@ -147,19 +147,21 @@ void InvokeTile(int i) {
     const HMONITOR m = StartMonitor();
     const auto apps = Apps();
     const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
-    const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
-    if (app && (newWindow || !SwitchTo(*app, *apps))) {   // it starts: its tile becomes its splash
+    if (app) {   // it starts, or its window comes forward: its tile becomes its splash
+        const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
+        const HWND window = newWindow ? nullptr : FindAppWindow(*app, *apps);
         const auto hide = Leave(true);
         ExitTiles();
         tile.visual.IsVisible(false);   // the splash's card takes its place
         const float scrolled = ui::Snap(ScrollPosition(), StartMon().scale);
-        OpenSplash(m, *app, apps, {tile.rect.left - scrolled, tile.rect.top, tile.rect.right - scrolled, tile.rect.bottom},
+        OpenSplash(m, *app, apps, window,
+                   {tile.rect.left - scrolled, tile.rect.top, tile.rect.right - scrolled, tile.rect.bottom},
                    tile.visual, hide);   // Start's background stays until the card covers it
         return;
     }
-    CloseStart(true);   // its 320 ms close plays while the app comes forward
+    CloseStart(true);
     if (tile.app == kDesktopTile) Do(Action::Desktop, m);
-    else if (!app) Log("start: %ls isn't installed any more", tile.app.c_str());
+    else Log("start: %ls isn't installed any more", tile.app.c_str());
 }
 
 void OnHold() {   // a finger or pen has been down for kHoldMs, maybe

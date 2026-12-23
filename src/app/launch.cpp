@@ -90,17 +90,18 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
     return search.found ? search.found : search.topmost;
 }
 
-bool SwitchTo(const App& app, const std::vector<App>& apps) {
-    const HWND w = FindAppWindow(app, apps);
-    if (!w) return false;
+Switched SwitchTo(HWND w, const std::wstring& name) {
     if (IsIconic(w) && !ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
         // Minimized, and not ours to restore (an elevated app): launching it is what's left.
-        Log("launch: Windows refused to restore %ls (error %lu)", app.name.c_str(), GetLastError());
-        return false;
+        Log("launch: Windows refused to restore %ls (error %lu)", name.c_str(), GetLastError());
+        return Switched::No;
     }
-    if (ui::Activate(w)) Log("launch: switched to %ls", app.name.c_str());
-    else Log("launch: Windows refused to switch to %ls (error %lu)", app.name.c_str(), GetLastError());
-    return true;
+    if (ui::Activate(w)) {
+        Log("launch: switched to %ls", name.c_str());
+        return Switched::Yes;
+    }
+    Log("launch: Windows refused to switch to %ls (error %lu)", name.c_str(), GetLastError());
+    return Switched::Refused;
 }
 
 std::vector<HWND> WindowsOnScreen() {
