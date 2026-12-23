@@ -11,6 +11,7 @@ struct Tile {
     std::wstring app;                   // the Apps folder ID (shell:AppsFolder\<app>), or kDesktopTile
     TileSize size = TileSize::Medium;
     std::wstring live;                  // a future live-tile plugin's data, kept as JSON text; empty when none [U seam]
+    bool newWindow = false;             // a tap always opens a new window [U]
     bool operator==(const Tile&) const = default;
 };
 
@@ -33,7 +34,8 @@ struct TileRef {   // a tile's place in a StartLayout
 inline constexpr wchar_t kDesktopTile[] = L"metro11.desktop";   // our own tile: shows the desktop, like Win+D
 
 // start.json: {"version":1,"groups":[{"name":"","tiles":[{"app":"MSEdge","size":"wide"},
-//              {"app":"...","size":"medium","live":{...}}]}]}
+//              {"app":"...","size":"medium","live":{...},"newWindow":true}]}]}
+// "newWindow" is written only when true.
 std::string LayoutToJson(const StartLayout& layout);
 // nullopt if the text isn't a JSON object or "groups" isn't an array. Groups that aren't objects, and tiles without an
 // "app" string, are skipped; an unknown size is medium; other keys are ignored.

@@ -13,6 +13,14 @@ int main() {
     two.groups.push_back({L"Work", {{L"MSEdge", TileSize::Wide}, {kDesktopTile, TileSize::Medium}}});
     two.groups.push_back({L"", {{L"Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", TileSize::Small}, {L"x", TileSize::Large}}});
     CHECK(LayoutFromJson(LayoutToJson(two)) == two);
+    // a tile's new-window switch: written only when on, and only a boolean counts
+    StartLayout own;
+    own.groups.push_back({L"", {{L"a"}}});
+    CHECK(LayoutToJson(own).find("newWindow") == std::string::npos);
+    own.groups[0].tiles[0].newWindow = true;
+    CHECK(LayoutFromJson(LayoutToJson(own)) == own);
+    const auto yes = LayoutFromJson("{\"groups\":[{\"tiles\":[{\"app\":\"a\",\"newWindow\":\"yes\"}]}]}");
+    CHECK(yes && !yes->groups[0].tiles[0].newWindow);
     const auto once = LayoutFromJson(
         "\xEF\xBB\xBF{\"version\":1,\"groups\":[{\"name\":\"\",\"tiles\":[{\"app\":\"a\",\"size\":\"small\"},"
         "{\"app\":\"b\",\"size\":\"huge\",\"live\":{\"kind\":\"weather\",\"city\":\"Bandung\"}},{\"size\":\"wide\"}]},7]}");
