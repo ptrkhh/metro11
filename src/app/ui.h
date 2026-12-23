@@ -36,8 +36,15 @@ inline Monitor MonitorOf(HMONITOR m) { return MonitorOf(m, UiScale()); }
 float Snap(float dip, float scale);   // to the nearest whole pixel, so drawn text stays sharp
 
 using DrawFn = std::function<void(ID2D1DeviceContext*)>;
-// A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`.
-wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw);
+// A Sprite's drawing, kept by whoever builds the same sprite again.
+struct Drawing {
+    wuc::CompositionBrush brush{nullptr};   // null: not drawn yet, or that failed
+    unsigned device = 0;                    // which graphics device it was drawn on: a new one means it is lost
+    bool used = false;                      // set by Sprite; for its keeper, to drop what a build didn't use
+};
+// A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`. With `kept`, which must be
+// of the same drawing at the same size and scale, it is only drawn if that has none that is still good.
+wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw, Drawing* kept = nullptr);
 wuc::SpriteVisual Fill(float w, float h, uint32_t argb);   // a plain colour
 // A Sprite, clear but for a soft leaning band of white that soon crosses `box` once, left to right, and shows only on
 // what `mask` draws (opaque). Lay it over a sprite of the same drawing. look.h and motion.h have its values.

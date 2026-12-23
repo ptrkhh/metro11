@@ -52,7 +52,7 @@ struct Launch {   // the one the splash is up for
 // (0, 0) too, and the size of the monitor in the end. That one changes shape with the colour, so none of it shows around
 // the picture of a window that fills the monitor.
 wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F tile,
-                          const wuc::SpriteVisual& face, const Pixels& icon, uint32_t color) {
+                          const wuc::SpriteVisual& face, const std::shared_ptr<const Pixels>& icon, uint32_t color) {
     const wuc::Compositor c = ui::Compositor();
     const float w = tile.right - tile.left, h = tile.bottom - tile.top;
     const auto curve = c.CreateCubicBezierEasingFunction({motion::kFlipX1, motion::kFlipY1}, {motion::kFlipX2, motion::kFlipY2});
@@ -103,7 +103,7 @@ wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& m
     };
     const float size = ui::Snap(look::kSplashIcon, mon.scale);
     const wuc::SpriteVisual sprite = ui::Sprite(size, size, mon.scale, [&](ID2D1DeviceContext* dc) {
-        ui::Bitmap(dc, icon, {0, 0, size, size});
+        if (icon) ui::Bitmap(dc, *icon, {0, 0, size, size});
     });
     // whole pixels on the monitor in the end, so the icon is sharp
     sprite.Offset({ui::Snap((mon.w - size) / 2, mon.scale) - mon.w / 2, ui::Snap((mon.h - size) / 2, mon.scale) - mon.h / 2, 0});

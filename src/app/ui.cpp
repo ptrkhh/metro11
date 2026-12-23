@@ -24,6 +24,8 @@ namespace dx = winrt::Windows::Graphics::DirectX;
 winrt::Windows::System::DispatcherQueueController g_queue{nullptr};
 wuc::Compositor g_compositor{nullptr};
 wuc::CompositionGraphicsDevice g_graphics{nullptr};
+unsigned g_device = 0;   // goes up when g_graphics gets a new device: every surface drawn before has lost its content
+bool g_whole = true;     // the drawing under way has all its bitmaps so far
 wuc::CompositionEasingFunction g_ease{nullptr}, g_linear{nullptr};
 winrt::com_ptr<ID2D1Factory1> g_d2d;
 winrt::com_ptr<IDWriteFactory> g_dwrite;
@@ -49,8 +51,9 @@ winrt::com_ptr<ID2D1Device> NewDevice() {
     return d2d;
 }
 
-// Draws into `surface`. After a GPU reset or removal (driver update, sleep), moves drawing to a new device first.
-void Draw(const wuc::CompositionDrawingSurface& surface, float scale, const DrawFn& draw) {
+// Draws into `surface`; false if that failed, even in part. After a GPU reset or removal (driver update, sleep), moves
+// drawing to a new device first.
+bool Draw(const wuc::CompositionDrawingSurface& surface, float scale, const DrawFn& draw) {
     const auto interop = surface.as<abi::ICompositionDrawingSurfaceInterop>();
     winrt::com_ptr<ID2D1DeviceContext> dc;
     POINT offset{};
@@ -58,17 +61,21 @@ void Draw(const wuc::CompositionDrawingSurface& surface, float scale, const Draw
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
         Log("ui: the graphics device was lost; making a new one");
         winrt::check_hresult(g_graphics.as<abi::ICompositionGraphicsDeviceInterop>()->SetRenderingDevice(NewDevice().get()));
+        ++g_device;
         hr = interop->BeginDraw(nullptr, __uuidof(ID2D1DeviceContext), dc.put_void(), &offset);
     }
     if (FAILED(hr)) {
         Log("ui: can't draw (0x%08lx)", static_cast<unsigned long>(hr));
-        return;
+        return false;
     }
     dc->SetDpi(96.0f * scale, 96.0f * scale);   // from here on, the drawing code works in DIPs
     dc->SetTransform(D2D1::Matrix3x2F::Translation(float(offset.x) / scale, float(offset.y) / scale));
     dc->Clear(D2D1::ColorF(0, 0.0f));
+    g_whole = true;
     draw(dc.get());
-    if (const HRESULT end = interop->EndDraw(); FAILED(end)) Log("ui: EndDraw failed (0x%08lx)", static_cast<unsigned long>(end));
+    const HRESULT end = interop->EndDraw();
+    if (FAILED(end)) Log("ui: EndDraw failed (0x%08lx)", static_cast<unsigned long>(end));
+    return SUCCEEDED(end) && g_whole;
 }
 
 winrt::com_ptr<IDWriteTextFormat> Format(const wchar_t* font, float size, DWRITE_FONT_WEIGHT weight) {
@@ -145,13 +152,19 @@ float UiScale() { return g_uiScale; }
 void SetStartScale(float scale) { g_startScale = scale; }
 float StartScale() { return g_startScale; }
 
-wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw) {
+wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw, Drawing* kept) {
     const float wPx = std::max(1.0f, std::ceil(w * scale)), hPx = std::max(1.0f, std::ceil(h * scale));
-    const wuc::CompositionDrawingSurface surface = g_graphics.CreateDrawingSurface(
-        {wPx, hPx}, dx::DirectXPixelFormat::B8G8R8A8UIntNormalized, dx::DirectXAlphaMode::Premultiplied);
-    Draw(surface, scale, draw);
+    wuc::CompositionBrush brush = kept && kept->device == g_device ? kept->brush : nullptr;
+    if (!brush) {
+        const wuc::CompositionDrawingSurface surface = g_graphics.CreateDrawingSurface(
+            {wPx, hPx}, dx::DirectXPixelFormat::B8G8R8A8UIntNormalized, dx::DirectXAlphaMode::Premultiplied);
+        const bool drawn = Draw(surface, scale, draw);
+        brush = g_compositor.CreateSurfaceBrush(surface);
+        if (kept) *kept = {drawn ? brush : nullptr, g_device};
+    }
+    if (kept) kept->used = true;
     wuc::SpriteVisual sprite = g_compositor.CreateSpriteVisual();
-    sprite.Brush(g_compositor.CreateSurfaceBrush(surface));
+    sprite.Brush(brush);
     sprite.Size({wPx / scale, hPx / scale});
     return sprite;
 }
@@ -224,8 +237,10 @@ void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box) {
     winrt::com_ptr<ID2D1Bitmap1> bitmap;
     const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
                                                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-    if (FAILED(dc->CreateBitmap({UINT32(image.w), UINT32(image.h)}, image.bgra.data(), UINT32(image.w) * 4, props, bitmap.put())))
+    if (FAILED(dc->CreateBitmap({UINT32(image.w), UINT32(image.h)}, image.bgra.data(), UINT32(image.w) * 4, props, bitmap.put()))) {
+        g_whole = false;
         return;
+    }
     dc->DrawBitmap(bitmap.get(), box, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
 }
 

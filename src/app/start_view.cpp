@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <compare>
+#include <map>
+#include <utility>
 #include "account.h"
 #include "actions.h"
 #include "app.h"
@@ -37,6 +40,17 @@ std::shared_ptr<const std::vector<App>> g_drawn;      // the app list the tiles 
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 StartLayout g_layout;
+
+struct TileLook {   // all that a tile's drawing shows
+    TileSize size;
+    float w, h, scale;
+    uint32_t color;                       // the app's own, or the accent
+    bool desktop;                         // our own tile: a glyph instead of an icon
+    std::wstring name;                    // empty on a small tile
+    std::shared_ptr<const Pixels> icon;   // null until loaded. Held, so another icon never gets its address
+    auto operator<=>(const TileLook&) const = default;
+};
+std::map<TileLook, ui::Drawing> g_drawings;           // the shown tiles', for the next build. Twins share one
 
 struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerOwner> {
     void CustomAnimationStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerCustomAnimationStateEnteredArgs&) {}
@@ -80,21 +94,24 @@ void Slide(float to, int ms, const wuc::CompositionEasingFunction& curve) {
 }
 
 wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
-    const uint32_t color = app && app->tileColor ? app->tileColor : accent;
-    const std::wstring name = app ? app->name : L"Desktop";
     const bool named = tile.size != TileSize::Small;   // small tiles show no name (Windows 8.1)
-    const float icon = tile.size == TileSize::Small ? look::kIconSmall : tile.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
-    return ui::Sprite(w, h, g_mon.scale, [=](ID2D1DeviceContext* dc) {
-        dc->Clear(D2D1::ColorF(color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
-        const float y = (h - icon) / 2 - (named ? 8 : 0);
-        const D2D1_RECT_F box{(w - icon) / 2, y, (w + icon) / 2, y + icon};
-        if (app) ui::Bitmap(dc, app->icon, box);
-        else ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
+    const TileLook look{.size = tile.size, .w = w, .h = h, .scale = g_mon.scale,
+                        .color = app && app->tileColor ? app->tileColor : accent,
+                        .desktop = !app,
+                        .name = !named ? L"" : app ? app->name : L"Desktop",
+                        .icon = app ? app->icon : nullptr};
+    return ui::Sprite(w, h, look.scale, [&look, named](ID2D1DeviceContext* dc) {   // shows nothing that isn't in `look`
+        dc->Clear(D2D1::ColorF(look.color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
+        const float icon = !named ? look::kIconSmall : look.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
+        const float y = (look.h - icon) / 2 - (named ? 8 : 0);
+        const D2D1_RECT_F box{(look.w - icon) / 2, y, (look.w + icon) / 2, y + icon};
+        if (look.icon) ui::Bitmap(dc, *look.icon, box);
+        else if (look.desktop) ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
         if (named)
-            ui::Text(dc, name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
-                     {look::kTilePad, h - look::kTileNameHeight, w - look::kTilePad, h - 4}, TileTextColor(color),
+            ui::Text(dc, look.name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
+                     {look::kTilePad, look.h - look::kTileNameHeight, look.w - look::kTilePad, look.h - 4}, TileTextColor(look.color),
                      DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    });
+    }, &g_drawings[look]);
 }
 
 void AddButton(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
@@ -163,7 +180,7 @@ wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
     });
 }
 
-// Visuals are made fresh each time.
+// Visuals are made fresh each time; a tile's drawing is kept as long as it shows the same.
 void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void()> zoomOut) {
     if (!g_layer) Create(handler);
     const wuc::Compositor c = ui::Compositor();
@@ -179,6 +196,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
 
     g_page.Children().InsertAtTop(BuildBackground());
     g_header = c.CreateContainerVisual();
+    // Drawn at every build, before the tiles: it notices a lost graphics device before a kept drawing is used again.
     const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, scale, [](ID2D1DeviceContext* dc) {
         ui::Text(dc, L"Start", look::kStartTitle, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, 400, look::kStartTitleHeight}, look::kText);
     });
@@ -236,6 +254,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
         const float left = look::kStartLeft + g.x;
         g_groups.push_back({gi, {left, top, left + g.width, top + float(rows) * 160 - kTileGap}, group});
     }
+    std::erase_if(g_drawings, [](auto& d) { return !std::exchange(d.second.used, false); });   // of tiles that are gone or have changed
     const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
     g_tracker.MaxPosition({std::max(0.0f, content - g_mon.w), 0, 0});
     // The tiles follow the tracker, but not past its ends, and in whole pixels, so text is sharp wherever a scroll rests.

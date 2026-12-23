@@ -108,14 +108,17 @@ void RefreshApps(HWND notify, std::vector<std::wstring> withIcons) {
                 bool wanted = false;
                 for (const std::wstring& id : withIcons) wanted = wanted || SameText(id, a.id);
                 if (!wanted) continue;
-                if (const App* old = FindApp(*previous, a.id); old && !old->icon.Empty()) {   // already loaded
+                if (const App* old = FindApp(*previous, a.id); old && old->icon) {   // already loaded
                     a.icon = old->icon;
                     a.tileColor = old->tileColor;
                     continue;
                 }
-                a.icon = Icon(a.id);
-                const auto icon = a.icon.Empty() ? std::nullopt : IconColor(a.icon.bgra.data(), a.icon.w, a.icon.h);
-                a.tileColor = ManifestTileColor(a).value_or(icon.value_or(0));
+                std::optional<uint32_t> color;
+                if (Pixels icon = Icon(a.id); !icon.Empty()) {
+                    color = IconColor(icon.bgra.data(), icon.w, icon.h);
+                    a.icon = std::make_shared<const Pixels>(std::move(icon));
+                }
+                a.tileColor = ManifestTileColor(a).value_or(color.value_or(0));
                 ++loaded;
             }
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

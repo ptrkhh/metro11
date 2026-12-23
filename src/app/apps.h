@@ -16,7 +16,7 @@ struct App {
     std::wstring exe;              // the program it runs (System.Link.TargetParsingPath); empty for packaged apps
     std::wstring packageFullName;  // packaged apps only
     uint32_t tileColor = 0;        // 0xFFRRGGBB; 0: none of its own (or its icon isn't loaded yet), so Start uses the accent
-    Pixels icon;                   // kIconPx square; empty until loaded
+    std::shared_ptr<const Pixels> icon;   // kIconPx square; null until loaded. The next lists share it
 };
 
 // Lists the Apps folder on a worker thread, with icons and tile colours for the IDs in `withIcons`, then posts

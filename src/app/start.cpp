@@ -524,7 +524,7 @@ void OnAppsChanged() {
     const auto same = [&](const std::wstring& id) {
         const App *was = FindApp(*DrawnApps(), id), *now = FindApp(*apps, id);
         if (!was || !now) return was == now;
-        return was->name == now->name && was->tileColor == now->tileColor && was->icon.Empty() == now->icon.Empty();
+        return was->name == now->name && was->tileColor == now->tileColor && was->icon == now->icon;
     };
     const std::vector<std::wstring> ids = PinnedIds();
     if (g_open && !std::all_of(ids.begin(), ids.end(), same)) RedrawStart();
