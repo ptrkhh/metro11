@@ -1,0 +1,278 @@
+#include "start_view.h"
+#include <winrt/Windows.UI.Composition.Interactions.h>
+#include <algorithm>
+#include <cmath>
+#include "account.h"
+#include "actions.h"
+#include "app.h"
+#include "look.h"
+#include "menu.h"
+#include "motion.h"
+#include "power.h"
+#include "start.h"
+#include "start_background.h"
+#include "start_grid.h"
+#include "tile_color.h"
+
+namespace {
+namespace wuc = winrt::Windows::UI::Composition;
+namespace wuci = winrt::Windows::UI::Composition::Interactions;
+
+std::unique_ptr<ui::Layer> g_layer;
+wuc::ContainerVisual g_page{nullptr};                 // everything Start shows
+wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right
+wuc::ContainerVisual g_stage{nullptr};                // the tiles' static stage: it shrinks as Start closes
+wuc::ContainerVisual g_scroll{nullptr};               // the tiles; its Offset.X follows the tracker
+std::vector<GroupView> g_groups;                      // inside g_scroll; the opening slides each in
+std::vector<TileView> g_tiles;
+std::vector<Button> g_buttons;
+wuci::InteractionTracker g_tracker{nullptr};
+float g_position = 0;                                 // the tracker's latest position, kept within its ends
+ULONGLONG g_movedMs = 0;                              // when the tiles last moved
+std::shared_ptr<const std::vector<App>> g_drawn;      // the app list the tiles were drawn from
+HMONITOR g_monitor = nullptr;
+ui::Monitor g_mon{};
+StartLayout g_layout;
+
+struct TrackerOwner : winrt::implements<TrackerOwner, wuci::IInteractionTrackerOwner> {
+    void CustomAnimationStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerCustomAnimationStateEnteredArgs&) {}
+    void IdleStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerIdleStateEnteredArgs&) {}
+    void InertiaStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInertiaStateEnteredArgs&) {}
+    void InteractingStateEntered(const wuci::InteractionTracker&, const wuci::InteractionTrackerInteractingStateEnteredArgs&) {}
+    void RequestIgnored(const wuci::InteractionTracker&, const wuci::InteractionTrackerRequestIgnoredArgs&) {}
+    void ValuesChanged(const wuci::InteractionTracker& tracker, const wuci::InteractionTrackerValuesChangedArgs& args) {
+        // A flick carries the tracker past an end (74 DIP at 2000 DIP/s) and back; the tiles stop at the end instead.
+        const float x = std::clamp(args.Position().x, 0.0f, tracker.MaxPosition().x);
+        if (std::abs(x - g_position) > 0.2f) g_movedMs = GetTickCount64();   // it settles back at an end by 0.1 DIP
+        g_position = x;
+    }
+};
+
+void Create(const ui::Layer::Handler& handler) {
+    g_layer = std::make_unique<ui::Layer>(0, handler);
+    const wuc::Compositor c = ui::Compositor();
+    g_page = c.CreateContainerVisual();
+    g_layer->Root().Children().InsertAtTop(g_page);
+    g_stage = c.CreateContainerVisual();
+    g_scroll = c.CreateContainerVisual();
+    g_stage.Children().InsertAtTop(g_scroll);
+    g_tracker = wuci::InteractionTracker::CreateWithOwner(c, winrt::make<TrackerOwner>());
+    g_tracker.MinPosition({0, 0, 0});
+    g_tracker.MaxPosition({0, 0, 0});
+}
+
+wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
+    const uint32_t color = app && app->tileColor ? app->tileColor : accent;
+    const std::wstring name = app ? app->name : L"Desktop";
+    const bool named = tile.size != TileSize::Small;   // small tiles show no name (Windows 8.1)
+    const float icon = tile.size == TileSize::Small ? look::kIconSmall : tile.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
+    return ui::Sprite(w, h, g_mon.scale, [=](ID2D1DeviceContext* dc) {
+        dc->Clear(D2D1::ColorF(color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
+        const float y = (h - icon) / 2 - (named ? 8 : 0);
+        const D2D1_RECT_F box{(w - icon) / 2, y, (w + icon) / 2, y + icon};
+        if (app) ui::Bitmap(dc, app->icon, box);
+        else ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
+        if (named)
+            ui::Text(dc, name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
+                     {look::kTilePad, h - look::kTileNameHeight, w - look::kTilePad, h - 4}, TileTextColor(color),
+                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    });
+}
+
+void AddButton(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
+    const wuc::SpriteVisual v = ui::Sprite(r.right - r.left, r.bottom - r.top, g_mon.scale, draw);
+    v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
+    g_header.Children().InsertAtTop(v);
+    g_buttons.push_back({r, std::move(invoke), v});
+}
+
+void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out), Power, Search
+    const float top = look::kStartButtonsTop, b = look::kStartButton, gap = look::kStartButtonGap;
+    const float searchLeft = g_mon.w - look::kStartButtonsRight - b, powerLeft = searchLeft - gap - b;
+    const float pictureLeft = powerLeft - look::kAccountGap - b;
+    const HMONITOR m = g_monitor;
+    AddButton({searchLeft, top, searchLeft + b, top + b}, [m] {
+        CloseStart(true);
+        Do(Action::Search, m);
+    }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kSearch, 20, {0, 0, b, b}, look::kText); });
+    const D2D1_RECT_F power{powerLeft, top, powerLeft + b, top + b};
+    AddButton(power, [m, power] {
+        const HWND start = g_layer->Hwnd();
+        OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, [] { CloseStart(true); });
+    }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kPower, 20, {0, 0, b, b}, look::kText); });
+    const auto account = CurrentAccount();
+    // as wide as the name, so its menu opens under the name and not far to its left
+    const float nameW = std::min(std::ceil(ui::TextWidth(account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT)), look::kUserNameWidth);
+    const float nameLeft = pictureLeft - 12 - nameW;
+    const D2D1_RECT_F user{nameLeft, top, pictureLeft + b, top + b};
+    AddButton(user, [m, user] {
+        const HWND start = g_layer->Hwnd();
+        OpenMenu(m, ui::StartScale(), user, true,
+                 {{L"Lock", PowerLock}, {L"Sign out", PowerSignOut}}, start,
+                 [] { CloseStart(true); });
+    }, [account, b, w = user.right - user.left](ID2D1DeviceContext* dc) {
+        ui::Text(dc, account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, w - b - 12, b}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        const D2D1_RECT_F pic{w - b, 0, w, b};
+        winrt::com_ptr<ID2D1EllipseGeometry> circle;   // the picture in a circle (it is a square JPEG)
+        winrt::com_ptr<ID2D1Factory> factory;
+        dc->GetFactory(factory.put());
+        factory->CreateEllipseGeometry(D2D1::Ellipse({w - b / 2, b / 2}, b / 2, b / 2), circle.put());
+        winrt::com_ptr<ID2D1Layer> layer;
+        dc->CreateLayer(layer.put());
+        dc->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.get()), layer.get());
+        if (!account->picture.Empty()) ui::Bitmap(dc, account->picture, pic);
+        else ui::FillRect(dc, pic, look::kDimText);
+        dc->PopLayer();
+    });
+}
+
+}   // namespace
+
+// Visuals are made fresh each time.
+void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
+    if (!g_layer) Create(handler);
+    const wuc::Compositor c = ui::Compositor();
+    const Settings& s = CurrentSettings();
+    const auto apps = g_drawn = Apps();
+    g_monitor = m;
+    g_mon = ui::MonitorOf(m, ui::StartScale());
+    const float scale = g_mon.scale;
+    g_page.Children().RemoveAll();
+    g_scroll.Children().RemoveAll();
+    g_groups.clear();
+    g_tiles.clear();
+
+    g_page.Children().InsertAtTop(BuildBackground());
+    g_header = c.CreateContainerVisual();
+    const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, scale, [](ID2D1DeviceContext* dc) {
+        ui::Text(dc, L"Start", look::kStartTitle, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, 400, look::kStartTitleHeight}, look::kText);
+    });
+    title.Offset({ui::Snap(look::kStartLeft, scale), ui::Snap(look::kStartTitleTop, scale), 0});
+    g_header.Children().InsertAtTop(title);
+    g_page.Children().InsertAtTop(g_header);
+    g_buttons.clear();
+    AddTopRight();
+    // The stage outlives a build: a close animation still running on it would win over these (as in ui::JumpX).
+    for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
+    g_stage.Scale({1, 1, 1});
+    g_stage.Opacity(1);
+    g_page.Children().InsertAtTop(g_stage);
+
+    // The tiles whose apps are installed (an uninstalled app's tile stays in the file, hidden).
+    std::vector<std::vector<TileSize>> sizes;
+    std::vector<std::vector<const Tile*>> shown;
+    for (const TileGroup& g : g_layout.groups) {
+        sizes.emplace_back();
+        shown.emplace_back();
+        for (const Tile& t : g.tiles)
+            if (t.app == kDesktopTile || FindApp(*apps, t.app)) {
+                sizes.back().push_back(t.size);
+                shown.back().push_back(&t);
+            }
+    }
+    const int rows = StartRows(g_mon.h);
+    const float top = ui::Snap(look::kStartTop + std::max(0.0f, g_mon.h - 215 - float(rows) * 160) / 2, scale);
+    const std::vector<GroupRects> placed = PlaceTiles(sizes, rows);
+    for (size_t gi = 0; gi < placed.size(); ++gi) {
+        const GroupRects& g = placed[gi];
+        if (g.tiles.empty()) continue;
+        const wuc::ContainerVisual group = c.CreateContainerVisual();
+        group.Size({g.width, float(rows) * 160 - kTileGap});
+        group.Offset({ui::Snap(look::kStartLeft + g.x, scale), top, 0});   // whole pixels, so its text stays sharp
+        if (const std::wstring& name = g_layout.groups[gi].name; !name.empty()) {
+            const wuc::SpriteVisual label = ui::Sprite(g.width, 28, scale, [name, w = g.width](ID2D1DeviceContext* dc) {
+                ui::Text(dc, name, look::kGroupName, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, 28}, look::kText);
+            });
+            label.Offset({0, ui::Snap(-look::kGroupNameAbove, scale), 0});
+            group.Children().InsertAtTop(label);
+        }
+        for (size_t ti = 0; ti < g.tiles.size(); ++ti) {
+            const TileRect& r = g.tiles[ti];
+            const Tile& tile = *shown[gi][ti];
+            const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
+            const wuc::SpriteVisual sprite = TileSprite(tile, app, r.w, r.h, s.startAccent);
+            sprite.Offset({r.x - g.x, r.y, 0});   // whole DIPs: the grid is in 80 DIP units
+            group.Children().InsertAtTop(sprite);
+            const float x = look::kStartLeft + r.x, y = top + r.y;
+            const size_t at = size_t(&tile - g_layout.groups[gi].tiles.data());
+            g_tiles.push_back({{gi, at}, tile.app, {x, y, x + r.w, y + r.h}, sprite});
+        }
+        g_scroll.Children().InsertAtTop(group);
+        const float left = look::kStartLeft + g.x;
+        g_groups.push_back({gi, {left, top, left + g.width, top + float(rows) * 160 - kTileGap}, group});
+    }
+    const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
+    g_tracker.MaxPosition({std::max(0.0f, content - g_mon.w), 0, 0});
+    // The tiles follow the tracker, but not past its ends, and in whole pixels, so text is sharp wherever a scroll rests.
+    const auto follow = c.CreateExpressionAnimation(
+        L"-Round(Clamp(tracker.Position.X, tracker.MinPosition.X, tracker.MaxPosition.X) * scale) / scale");
+    follow.SetReferenceParameter(L"tracker", g_tracker);
+    follow.SetScalarParameter(L"scale", scale);
+    g_scroll.StartAnimation(L"Offset.X", follow);
+}
+
+void EnterView() {
+    ui::Animate(StartBackground(), L"Opacity", 0, 1, 0, motion::kStartBackgroundMs, true);
+    ui::Animate(g_header, L"Opacity", 0, 1, motion::kStartTitleDelayMs, motion::kStartTitleFadeMs, true);
+    for (size_t i = 0; i < g_groups.size(); ++i) {
+        const wuc::ContainerVisual& g = g_groups[i].visual;
+        const int delay = motion::kStartEnterDelayMs + int(i) * motion::kStartEnterStaggerMs;
+        g.CenterPoint({g.Size().x / 2, g.Size().y / 2, 0});
+        const float x = g.Offset().x;
+        ui::Animate(g, L"Offset.X", x + motion::kStartEnterDip, x, delay, motion::kStartEnterSlideMs);
+        ui::Animate(g, L"Scale.X", motion::kStartEnterScale, 1, delay, motion::kStartEnterScaleMs);
+        ui::Animate(g, L"Scale.Y", motion::kStartEnterScale, 1, delay, motion::kStartEnterScaleMs);
+        ui::Animate(g, L"Opacity", 0, 1, delay, motion::kStartEnterFadeMs, true);
+    }
+}
+
+int TileAt(D2D1_POINT_2F p) {
+    const float x = p.x + g_position;
+    for (size_t i = 0; i < g_tiles.size(); ++i) {
+        const D2D1_RECT_F& r = g_tiles[i].rect;
+        if (x >= r.left && x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
+    }
+    return -1;
+}
+
+int ButtonAt(D2D1_POINT_2F p) {
+    for (size_t i = 0; i < g_buttons.size(); ++i) {
+        const D2D1_RECT_F& r = g_buttons[i].rect;
+        if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
+    }
+    return -1;
+}
+
+void ExitTiles() {
+    g_stage.CenterPoint({g_mon.w / 2, g_mon.h / 2, 0});
+    ui::Animate(g_stage, L"Opacity", 1, 0, 0, motion::kStartExitTilesMs, true);
+    ui::Animate(g_stage, L"Scale.X", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
+    ui::Animate(g_stage, L"Scale.Y", 1, motion::kStartExitScale, 0, motion::kStartExitTilesMs);
+    ui::Animate(g_header, L"Opacity", 1, 0, 0, motion::kStartExitTitleMs, true);
+}
+
+StartLayout& Layout() { return g_layout; }
+ui::Layer* StartLayer() { return g_layer.get(); }
+HMONITOR StartMonitor() { return g_monitor; }
+void SetStartMonitor(HMONITOR monitor) { g_monitor = monitor; }
+const ui::Monitor& StartMon() { return g_mon; }
+const std::shared_ptr<const std::vector<App>>& DrawnApps() { return g_drawn; }
+wuc::ContainerVisual PageVisual() { return g_page; }
+wuc::ContainerVisual TilesVisual() { return g_scroll; }
+const std::vector<TileView>& TileViews() { return g_tiles; }
+const std::vector<GroupView>& GroupViews() { return g_groups; }
+const std::vector<Button>& Buttons() { return g_buttons; }
+
+float ScrollPosition() { return g_position; }
+float ScrollEnd() { return g_tracker.MaxPosition().x; }
+ULONGLONG ScrolledAt() { return g_movedMs; }
+
+void ScrollHome() {
+    g_tracker.TryUpdatePosition({0, 0, 0});
+    g_position = 0;
+}
+
+void ScrollTo(float position) { g_tracker.TryUpdatePosition({position, 0, 0}); }
+void ScrollStep(float dip) { g_tracker.TryUpdatePositionBy({dip, 0, 0}); }
+void ScrollBy(float velocity) { g_tracker.TryUpdatePositionWithAdditionalVelocity({velocity, 0, 0}); }

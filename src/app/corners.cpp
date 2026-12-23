@@ -4,8 +4,8 @@
 #include "edges.h"
 #include "hot_corner.h"
 #include "look.h"
-#include "start.h"
 #include "start_corner.h"
+#include "start_tip.h"
 #include "ui.h"
 
 namespace {

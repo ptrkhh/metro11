@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "splash.h"
 #include "start.h"
+#include "start_background.h"
 #include "tray.h"
 #include "ui.h"
 

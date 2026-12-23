@@ -25,6 +25,11 @@ struct StartLayout {
     bool operator==(const StartLayout&) const = default;
 };
 
+struct TileRef {   // a tile's place in a StartLayout
+    size_t group = 0, tile = 0;
+    bool operator==(const TileRef&) const = default;
+};
+
 inline constexpr wchar_t kDesktopTile[] = L"metro11.desktop";   // our own tile: shows the desktop, like Win+D
 
 // start.json: {"version":1,"groups":[{"name":"","tiles":[{"app":"MSEdge","size":"wide"},

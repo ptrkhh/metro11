@@ -18,6 +18,7 @@
 #include "power.h"
 #include "splash.h"
 #include "start.h"
+#include "start_background.h"
 #include "start_palette.h"
 #include "status.h"
 #include "ui.h"
