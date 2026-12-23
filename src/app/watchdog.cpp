@@ -65,7 +65,9 @@ DWORD Supervise(const PROCESS_INFORMATION& app) {
     for (;;) {
         // While full screen, a missed check is followed at once by the next, so two misses take 2-3 s.
         if (WaitForSingleObject(app.hProcess, fullScreen && unanswered ? 0 : kFullScreenCheckMs) != WAIT_TIMEOUT) break;
-        fullScreen = CoversAMonitor(app.dwProcessId);
+        const bool covers = CoversAMonitor(app.dwProcessId);
+        if (covers != fullScreen) unanswered = 0;   // Start opened or closed: the app was alive since the last miss
+        fullScreen = covers;
         if (!fullScreen && GetTickCount64() - last < kCheckMs) continue;   // the old pace
         const HWND w = FindAppWindow(app.dwProcessId);
         DWORD_PTR ignored = 0;
