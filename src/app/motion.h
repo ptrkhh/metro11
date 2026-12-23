@@ -24,4 +24,6 @@ inline constexpr int kStartTitleDelayMs = 20, kStartTitleFadeMs = 140, kStartBac
 inline constexpr float kStartExitScale = 0.64f;
 inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
 inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
+// The corner tip's logo: how long after it appears the shine starts, and how long that takes to cross it, linear [C].
+inline constexpr int kShineDelayMs = 500, kShineMs = 600;
 }   // namespace motion

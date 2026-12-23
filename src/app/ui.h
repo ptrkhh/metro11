@@ -39,6 +39,9 @@ using DrawFn = std::function<void(ID2D1DeviceContext*)>;
 // A sprite of w x h DIPs (rounded up to whole pixels), drawn once by `draw` in DIPs at `scale`.
 wuc::SpriteVisual Sprite(float w, float h, float scale, const DrawFn& draw);
 wuc::SpriteVisual Fill(float w, float h, uint32_t argb);   // a plain colour
+// A Sprite, clear but for a soft leaning band of white that soon crosses `box` once, left to right, and shows only on
+// what `mask` draws (opaque). Lay it over a sprite of the same drawing. look.h and motion.h have its values.
+wuc::SpriteVisual Shine(float w, float h, float scale, D2D1_RECT_F box, const DrawFn& mask);
 winrt::Windows::UI::Color ColorOf(uint32_t argb);
 
 // For DrawFn bodies.
@@ -59,8 +62,8 @@ void Press(const wuc::Visual& v, bool down);
 void JumpX(const wuc::Visual& v, float x);         // at once, stopping any slide
 void JumpOpacity(const wuc::Visual& v, float o);   // at once, stopping any fade
 // One channel (L"Opacity", L"Offset.X", L"Scale.X" ...) from `from` to `to`, starting after `delayMs` (holding `from`
-// until then), on the main curve, or linear.
-void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false);
+// until then), on the main curve, or linear. `v` is a visual or a brush.
+void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false);
 // Runs `start`, then `done` on the UI thread once every animation `start` began has finished.
 void Then(const std::function<void()>& start, std::function<void()> done);
 

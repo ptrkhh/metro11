@@ -8,7 +8,8 @@ void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last 
 void OpenStart(HMONITOR monitor);
 void CloseStart(bool animate);        // animate false: at once (mode exit, size change)
 bool StartOpen();
-void ShowStartTip(HMONITOR monitor);   // the bottom-left corner's tip (corners.cpp decides when)
+// The bottom-left corner's tip (corners.cpp decides when): a square as tall as the taskbar. Returns its side in pixels.
+LONG ShowStartTip(HMONITOR monitor);
 void HideStartTip();
 void OnStartImages();                 // kStartImagesMessage: the wallpaper arrived
 void RedrawStart();                   // in place, if open: what it shows has changed

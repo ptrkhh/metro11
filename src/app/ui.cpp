@@ -4,6 +4,7 @@
 #include <dxgi.h>
 #include <shellscalingapi.h>
 #include <windows.ui.composition.interop.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.DirectX.h>
 #include <winrt/Windows.System.h>
@@ -166,6 +167,27 @@ wuc::SpriteVisual Fill(float w, float h, uint32_t argb) {
     return v;
 }
 
+wuc::SpriteVisual Shine(float w, float h, float scale, D2D1_RECT_F box, const DrawFn& mask) {
+    const float band = look::kShineBand * (box.right - box.left), lean = look::kShineLean;
+    const float dx = band / (1 + lean * lean);   // the gradient's vector is square to the band: (dx, lean * dx)
+    const auto light = g_compositor.CreateLinearGradientBrush();
+    light.MappingMode(wuc::CompositionMappingMode::Absolute);
+    light.StartPoint({0, box.top});
+    light.EndPoint({dx, box.top + lean * dx});
+    light.ColorStops().Append(g_compositor.CreateColorGradientStop(0, ColorOf(0x00FFFFFF)));
+    light.ColorStops().Append(g_compositor.CreateColorGradientStop(0.5f, ColorOf(0xFFFFFFFF)));
+    light.ColorStops().Append(g_compositor.CreateColorGradientStop(1, ColorOf(0x00FFFFFF)));
+    // From just left of the box's top-left corner to just right of its bottom-right one.
+    Animate(light, L"Offset.X", box.left - band, box.right + lean * (box.bottom - box.top), motion::kShineDelayMs,
+            motion::kShineMs, true);
+    const wuc::SpriteVisual sprite = Sprite(w, h, scale, mask);
+    const auto brush = g_compositor.CreateMaskBrush();
+    brush.Mask(sprite.Brush());
+    brush.Source(light);
+    sprite.Brush(brush);
+    return sprite;
+}
+
 void FillRect(ID2D1DeviceContext* dc, D2D1_RECT_F r, uint32_t argb) { dc->FillRectangle(r, Brush(dc, argb).get()); }
 
 void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, D2D1_RECT_F box,
@@ -243,7 +265,7 @@ void JumpOpacity(const wuc::Visual& v, float o) {
     v.Opacity(o);
 }
 
-void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear) {
+void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear) {
     const auto a = g_compositor.CreateScalarKeyFrameAnimation();
     a.InsertKeyFrame(0.0f, from);
     a.InsertKeyFrame(1.0f, to, linear ? g_linear : g_ease);

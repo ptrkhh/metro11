@@ -1,6 +1,5 @@
 #include "corners.h"
 #include <shellscalingapi.h>
-#include <cmath>
 #include "charms.h"
 #include "edges.h"
 #include "hot_corner.h"
@@ -14,6 +13,7 @@ HotCorner g_corner{CornerParams{8, 24, 8, look::kBarWidth}};
 float g_cornerScale = 1;   // the charms size g_corner was made for: its bar column is the bar's width in Windows' DIPs
 HMONITOR g_monitor = nullptr;
 StartCorner g_tip;
+LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 }   // namespace
 
 void PollCorners(POINT c) {
@@ -49,11 +49,10 @@ void PollCorners(POINT c) {
     const bool leftOuter = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
                            !MonitorFromPoint({c.x, r.bottom}, MONITOR_DEFAULTTONULL);
     const bool inLeftCorner = leftOuter && c.x == r.left && c.y == r.bottom - 1;
-    const LONG tipPx = std::lround(look::kStartTip * scale);
-    const bool onTip = c.x >= r.left && c.x < r.left + tipPx && c.y >= r.bottom - tipPx && c.y < r.bottom;
+    const bool onTip = c.x >= r.left && c.x < r.left + g_tipPx && c.y >= r.bottom - g_tipPx && c.y < r.bottom;
     switch (g_tip.Update(inLeftCorner, onTip)) {
     case TipEvent::Show:
-        ShowStartTip(m);
+        g_tipPx = ShowStartTip(m);
         break;
     case TipEvent::Hide:
         HideStartTip();

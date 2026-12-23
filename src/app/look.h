@@ -43,7 +43,12 @@ inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
-inline constexpr float kStartTip = 72;   // the bottom-left corner's tip, Windows' DIPs [C]
+// The bottom-left corner's tip, in Windows' DIPs: a square as tall as the taskbar [U]. The rest [C].
+inline constexpr float kStartTip = 48;   // its side when the taskbar can't be measured
+inline constexpr float kStartTipLogo = 28.0f / 72;   // the logo's part of the side
+inline constexpr uint32_t kStartTipLogoColor = 0xCCFFFFFF;   // at rest; the shine brings it to full white
+inline constexpr float kShineBand = 1.0f;   // the band's width, soft edges included, in widths of what it crosses
+inline constexpr float kShineLean = 0.5f;   // how far the band leans to the right, per unit of height
 }   // namespace look
 
 // Segoe Fluent Icons code points.
