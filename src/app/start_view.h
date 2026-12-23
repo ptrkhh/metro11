@@ -20,10 +20,11 @@ struct GroupView {
     D2D1_RECT_F rect;               // its tiles' area
     ui::wuc::ContainerVisual visual{nullptr};
 };
-struct Button {   // something at the top right: not scrolled, pressed like a tile
+struct Button {   // something at the top right, or the "-": not scrolled, pressed like a tile
     D2D1_RECT_F rect;
     std::function<void()> invoke;
     ui::wuc::SpriteVisual visual{nullptr};
+    bool normalOnly = false;        // not there in the zoomed-out view
 };
 
 StartLayout& Layout();              // start.json's tiles, hidden ones too
@@ -37,6 +38,7 @@ const ui::Monitor& StartMon();      // its values at that build
 const std::shared_ptr<const std::vector<App>>& DrawnApps();   // the app list the tiles were drawn from
 ui::wuc::ContainerVisual PageVisual();    // everything Start shows
 ui::wuc::ContainerVisual TilesVisual();   // the tiles; it scrolls
+ui::wuc::SpriteVisual NameSprite(const std::wstring& name, float w);   // a group's name; one too long ends in "..."
 
 const std::vector<TileView>& TileViews();
 // Where the tile `from[i]` is in `to`, another build's TileViews(): the same app's, its second for its second. -1: gone,
@@ -44,7 +46,7 @@ const std::vector<TileView>& TileViews();
 int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileView>& to);
 const std::vector<GroupView>& GroupViews();
 const std::vector<Button>& Buttons();
-int TileAt(D2D1_POINT_2F p);        // -1: none; counts the scrolling
+int TileAt(D2D1_POINT_2F p);        // in the normal view, as it is scrolled; -1: none
 int ButtonAt(D2D1_POINT_2F p);      // -1: none
 
 float ScrollPosition();
@@ -54,6 +56,7 @@ void ScrollHome();                  // to the start, and ScrollPosition() says s
 void ScrollTo(float position);      // at once
 void ScrollStep(float dip);         // by that much, at once, within its ends; 0: it stops exactly where it is
 void ScrollSteadily(float velocity);   // DIP/s, to the end that way
+void ScrollGlide(float position);   // along with a zoom
 void ScrollBy(float velocity);      // DIP/s, with inertia
 
 void EnterView();                   // the opening's motion

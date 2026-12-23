@@ -14,6 +14,7 @@
 #include "start.h"
 #include "start_background.h"
 #include "start_grid.h"
+#include "start_zoom.h"
 #include "tile_color.h"
 
 namespace {
@@ -24,6 +25,7 @@ std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_page{nullptr};                 // everything Start shows
 wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right
 wuc::ContainerVisual g_stage{nullptr};                // the tiles' static stage: it shrinks as Start closes
+wuc::ContainerVisual g_picture{nullptr};              // inside it: what BuildZoom scales
 wuc::ContainerVisual g_scroll{nullptr};               // the tiles; its Offset.X follows the tracker
 std::vector<GroupView> g_groups;                      // inside g_scroll; the opening slides each in
 std::vector<TileView> g_tiles;
@@ -60,11 +62,21 @@ void Create(const ui::Layer::Handler& handler) {
     g_page = c.CreateContainerVisual();
     g_layer->Root().Children().InsertAtTop(g_page);
     g_stage = c.CreateContainerVisual();
+    g_picture = c.CreateContainerVisual();
+    g_stage.Children().InsertAtTop(g_picture);
     g_scroll = c.CreateContainerVisual();
-    g_stage.Children().InsertAtTop(g_scroll);
+    g_picture.Children().InsertAtTop(g_scroll);
     g_tracker = wuci::InteractionTracker::CreateWithOwner(c, winrt::make<TrackerOwner>());
     g_tracker.MinPosition({0, 0, 0});
     g_tracker.MaxPosition({0, 0, 0});
+}
+
+// The scroll, sliding to a place in the compositor, so no frame is dropped.
+void Slide(float to, int ms, const wuc::CompositionEasingFunction& curve) {
+    const auto a = ui::Compositor().CreateVector3KeyFrameAnimation();
+    a.InsertKeyFrame(1, {to, 0, 0}, curve);
+    a.Duration(std::chrono::milliseconds(ms));
+    g_tracker.TryUpdatePositionWithAnimation(a);
 }
 
 wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
@@ -133,7 +145,20 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     });
 }
 
+void AddZoomButton() {   // bottom right, as Windows 8.1's
+    const float b = look::kStartButton, right = g_mon.w - look::kZoomButtonEdge, bottom = g_mon.h - look::kZoomButtonEdge;
+    AddButton({right - b, bottom - b, right, bottom}, ZoomStartOut,
+              [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kMinus, 20, {0, 0, b, b}, look::kDimText); });
+    g_buttons.back().normalOnly = true;
+    ShowInNormalView(g_buttons.back().visual);
+}
 }   // namespace
+
+wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
+    return ui::Sprite(w, 28, g_mon.scale, [name, w](ID2D1DeviceContext* dc) {
+        ui::Text(dc, name, look::kGroupName, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, 28}, look::kText);
+    });
+}
 
 // Visuals are made fresh each time.
 void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
@@ -159,6 +184,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
     g_page.Children().InsertAtTop(g_header);
     g_buttons.clear();
     AddTopRight();
+    AddZoomButton();
     // The stage outlives a build: a close animation still running on it would win over these (as in ui::JumpX).
     for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
     g_stage.Scale({1, 1, 1});
@@ -187,10 +213,9 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
         group.Size({g.width, float(rows) * 160 - kTileGap});
         group.Offset({ui::Snap(look::kStartLeft + g.x, scale), top, 0});   // whole pixels, so its text stays sharp
         if (const std::wstring& name = g_layout.groups[gi].name; !name.empty()) {
-            const wuc::SpriteVisual label = ui::Sprite(g.width, 28, scale, [name, w = g.width](ID2D1DeviceContext* dc) {
-                ui::Text(dc, name, look::kGroupName, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, 28}, look::kText);
-            });
+            const wuc::SpriteVisual label = NameSprite(name, g.width);
             label.Offset({0, ui::Snap(-look::kGroupNameAbove, scale), 0});
+            ShowInNormalView(label);
             group.Children().InsertAtTop(label);
         }
         for (size_t ti = 0; ti < g.tiles.size(); ++ti) {
@@ -216,6 +241,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler) {
     follow.SetReferenceParameter(L"tracker", g_tracker);
     follow.SetScalarParameter(L"scale", scale);
     g_scroll.StartAnimation(L"Offset.X", follow);
+    BuildZoom(g_picture);
 }
 
 void EnterView() {
@@ -253,6 +279,7 @@ int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileVie
 
 int ButtonAt(D2D1_POINT_2F p) {
     for (size_t i = 0; i < g_buttons.size(); ++i) {
+        if (g_buttons[i].normalOnly && ZoomedOut()) continue;
         const D2D1_RECT_F& r = g_buttons[i].rect;
         if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
     }
@@ -290,14 +317,10 @@ void ScrollHome() {
 
 void ScrollTo(float position) { g_tracker.TryUpdatePosition({position, 0, 0}); }
 void ScrollStep(float dip) { g_tracker.TryUpdatePositionBy({dip, 0, 0}); }
-void ScrollSteadily(float velocity) {   // in the compositor, so no frame is dropped
+void ScrollSteadily(float velocity) {
     const float to = velocity < 0 ? 0 : ScrollEnd();
     const int ms = int(std::abs(to - g_position) / std::abs(velocity) * 1000);
-    if (ms < 1) return;   // there already
-    const wuc::Compositor c = ui::Compositor();
-    const auto a = c.CreateVector3KeyFrameAnimation();
-    a.InsertKeyFrame(1, {to, 0, 0}, c.CreateLinearEasingFunction());
-    a.Duration(std::chrono::milliseconds(ms));
-    g_tracker.TryUpdatePositionWithAnimation(a);
+    if (ms >= 1) Slide(to, ms, ui::Compositor().CreateLinearEasingFunction());   // else there already
 }
+void ScrollGlide(float position) { Slide(position, motion::kZoomMs, ui::MainCurve()); }
 void ScrollBy(float velocity) { g_tracker.TryUpdatePositionWithAdditionalVelocity({velocity, 0, 0}); }

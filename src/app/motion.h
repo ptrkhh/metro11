@@ -30,6 +30,7 @@ inline constexpr int kTileSlideMs = 200;   // a tile to its new place after a ch
 inline constexpr float kLiftScale = 1.05f;
 inline constexpr int kSettleMs = 150, kPlaceMs = 120;
 inline constexpr float kDragScroll = 900;
+inline constexpr int kZoomMs = 300;   // to the zoomed-out view and back, when no finger leads [C]
 // Starting an app: its tile turns over while it grows to the whole screen, both on cubic-bezier(0.35, 0, 0.25, 1), so the
 // tile's front is seen turning: it is edge-on after 175 ms (on the main curve, after 38). The splash it becomes fades out
 // over the app's window [C].

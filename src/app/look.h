@@ -43,6 +43,8 @@ inline constexpr float kGroupName = 20, kGroupNameAbove = 36;
 inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
+inline constexpr float kZoomButtonEdge = 16;   // the "-" button, from the right and the bottom: clear of the tiles and the corner [C]
+inline constexpr float kZoomNameGap = 8;   // zoomed out, between a long name and the next group [C]
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
 inline constexpr float kDragEdge = 60;   // Start scrolls while a dragged tile's pointer is this near its left or right edge [C]
 inline constexpr float kDropBar = 4;   // the width of the bar that shows where a new group goes [C]
@@ -65,4 +67,5 @@ inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706,
 inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
+inline constexpr wchar_t kMinus = 0xE738;     // Remove
 }   // namespace glyph
