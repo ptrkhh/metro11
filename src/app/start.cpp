@@ -685,6 +685,8 @@ void CloseStart(bool animate) {
         });
 }
 
+bool StartOpen() { return g_open; }
+
 void StartToggle(HMONITOR monitor) {
     if (g_open) {
         CloseStart(true);
