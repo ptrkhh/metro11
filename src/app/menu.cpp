@@ -69,8 +69,16 @@ void Hide(bool animate) {
              });
 }
 
-bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
-    if (!g_layer || !g_open) return false;
+bool FadingMessage(UINT msg, LRESULT& result) {   // a press on it doesn't take the foreground, or Windows would pick a window as it hides
+    if (msg == WM_POINTERACTIVATE) result = PA_NOACTIVATE;
+    else if (msg == WM_MOUSEACTIVATE) result = MA_NOACTIVATE;
+    else return false;
+    return true;
+}
+
+bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
+    if (!g_layer) return false;
+    if (!g_open) return FadingMessage(msg, result);
     switch (msg) {
     case WM_POINTERDOWN:
     case WM_POINTERUPDATE:

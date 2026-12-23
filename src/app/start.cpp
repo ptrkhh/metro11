@@ -159,12 +159,16 @@ void InvokeTile(int i) {
 
 void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
-    POINTER_INFO pi{};
     if (!g_press.down || g_press.held || g_press.panning || g_press.tile < 0) return;
-    if (CharmsShowing()) return;   // the bar or a pane came up over it meanwhile
-    if (!GetPointerInfo(g_press.id, &pi) || !(pi.pointerFlags & POINTER_FLAG_INCONTACT)) return;
+    // No menu if the bar or a pane came up over it meanwhile, or the finger isn't on its tile any more. The press ends
+    // then: this late, lifting never launches.
+    POINTER_INFO pi{};
+    const bool down = GetPointerInfo(g_press.id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT);
     const D2D1_POINT_2F p = StartLayer()->ToDip(pi.ptPixelLocation);
-    if (std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || TileAt(p) != g_press.tile) return;
+    if (CharmsShowing() || !down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || TileAt(p) != g_press.tile) {
+        Unpress();
+        return;
+    }
     ui::Press(TileViews()[size_t(g_press.tile)].visual, false);
     g_press.held = true;
     OpenTileMenu(g_press.tile, false);
@@ -263,8 +267,9 @@ void OnWheel(UINT msg, WPARAM wp) {   // WM_POINTERWHEEL / HWHEEL (and the WM_MO
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (!StartLayer() || !g_open) return false;
     switch (msg) {
-    case WM_KEYDOWN:
-        if (wp == VK_ESCAPE) {   // back to the last app [C]
+    case WM_KEYDOWN: {
+        const bool repeat = (HIWORD(lp) & KF_REPEAT) != 0;   // maybe a key still held from the tile's menu: it does nothing more here
+        if (wp == VK_ESCAPE && !repeat) {   // back to the last app [C]
             CloseStart(true);
             ui::RestoreForeground();
             return true;
@@ -273,12 +278,12 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             MoveFocus(wp);
             return true;
         }
-        // Not a key still held from choosing in the tile's menu.
-        if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !(HIWORD(lp) & KF_REPEAT)) {
+        if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {
             InvokeTile(g_focus);
             return true;
         }
         return false;
+    }
     case WM_CONTEXTMENU:   // the Menu key or Shift+F10 (-1); a right click is handled in OnPointer
         if (lp == -1 && g_focus >= 0) OpenTileMenu(g_focus, true);
         return true;
