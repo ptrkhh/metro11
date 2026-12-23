@@ -86,7 +86,7 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
     const auto text = ReadWholeFile(file);
     if (!text) {
         std::error_code ec;
-        if (!std::filesystem::exists(file, ec)) return {};   // first run
+        if (!std::filesystem::exists(file, ec) && !ec) return {};   // first run
         // It's there but unreadable (locked?). Don't call it a first run: the caller would save defaults over it.
         Log("settings: %ls exists but can't be read; using defaults", file.c_str());
         return {Settings{}, true, true};

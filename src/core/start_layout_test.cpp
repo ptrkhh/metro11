@@ -1,6 +1,7 @@
 #include "start_layout.h"
 #include <windows.h>
 #include "check.h"
+#include "denied.h"
 #include "files.h"
 
 namespace {
@@ -74,6 +75,7 @@ int main() {
     std::filesystem::create_directories(dir);
     const auto file = dir / L"start.json";
     CHECK(!LoadLayout(file).existed);
+    CHECK(!LoadLayout(dir / L"none" / L"start.json").existed);   // nor is there a folder yet
     CHECK(SaveLayout(file, two));
     const LoadedLayout good = LoadLayout(file);
     CHECK(good.existed && !good.broken && good.layout == two);
@@ -102,6 +104,11 @@ int main() {
     const LoadedLayout stuck = loadHeld(FILE_SHARE_READ);   // broken, and can't be set aside: the only copy
     CHECK(stuck.existed && stuck.broken && stuck.unreadable);
     CHECK(ReadWholeFile(file) == "{broken");
+    // not even whether it is there can be told: that is no first run either
+    CHECK(SaveLayout(file, two));
+    const LoadedLayout denied = WhileDenied(file, [&] { return LoadLayout(file); });
+    CHECK(denied.existed && denied.unreadable && !denied.broken);
+    CHECK(LoadLayout(file).layout == two);
 
     // the backup before a save: one that is there already stays, or an import replaces it
     const auto backup = dir / L"start.json.bak";

@@ -392,12 +392,13 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (g_pinch.on) EndPinch();
             Unpress();
         }
-        if (MenuClosedBy(StartLayer()->Hwnd(), pi.ptPixelLocation)) {   // nor does one beside a menu of Start's do more than close that
+        bool secondTap = false;   // of a double tap on a menu's item: it can scroll or turn the page, but has nothing under it
+        if (MenuClosedBy(StartLayer()->Hwnd(), pi.ptPixelLocation, &secondTap) && !secondTap) {   // nor does one beside a menu of Start's do more than close that
             g_press.down = g_press.held = true;
             g_press.id = id;
             return true;
         }
-        g_press = {true, id, p, PageScroller().Position(), false, TargetAt(p, right), right};
+        g_press = {true, id, p, PageScroller().Position(), false, secondTap ? Target{} : TargetAt(p, right), right};
         if (g_press.on.kind == Target::Button) {
             ShowPressed(g_press.on, true);
             return true;
@@ -593,7 +594,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
-            if (!zoomed && !PageMoving() && !LettersMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
+            if (!zoomed && !ZoomMoving() && !PageMoving() && !LettersMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
             return true;
         }
         if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {

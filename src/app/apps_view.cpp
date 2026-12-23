@@ -157,7 +157,7 @@ void PlanApps() {
     const ui::Monitor& mon = StartMon();
     const Settings& s = CurrentSettings();
     const auto apps = Apps();
-    if (mon.scale != g_scale) {   // no drawing fits: gone before the new ones are made, so there are never two full sets
+    if (mon.scale != g_scale) {   // no drawing fits: we let go of all (g_rows, g_letters below) before BuildApps, a timer later, draws anew
         g_pieces.clear();
         Rows().Children().RemoveAll();
         Letters().Children().RemoveAll();

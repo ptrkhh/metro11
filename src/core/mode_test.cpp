@@ -1,4 +1,5 @@
 #include "check.h"
+#include "denied.h"
 #include "files.h"
 #include "mode.h"
 #include <windows.h>
@@ -105,6 +106,15 @@ int main() {
         CHECK(!ExitMode(win.Api(), backup));
         CHECK(win.saved == EdgeSwipes{true, true} && !win.autoHide);
         CHECK(std::filesystem::exists(backup));
+        std::filesystem::remove(backup);
+    }
+    {   // nor is it "no backup" when not even that can be told: it isn't written over, and Windows is left alone
+        FakeWindows win;
+        win.autoHide = true;
+        CHECK(WriteFileAtomic(backup, FormatStock(original)));
+        const bool entered = WhileDenied(backup, [&] { return EnterMode(win.Api(), backup).ok; });
+        CHECK(!entered);
+        CHECK(ParseStock(*ReadWholeFile(backup)) == original);
         std::filesystem::remove(backup);
     }
     {   // exit without a backup changes nothing

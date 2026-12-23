@@ -1,4 +1,5 @@
 #include "check.h"
+#include "denied.h"
 #include "files.h"
 #include "settings.h"
 #include <windows.h>
@@ -80,6 +81,11 @@ int main() {
     CloseHandle(lock);
     CHECK(stuck.existed && stuck.broken && stuck.unreadable && stuck.settings == Settings{});
     CHECK(ReadWholeFile(file) == "{broken");
+    // not even whether it is there can be told: that is no first run either
+    CHECK(SaveSettings(file, custom));
+    const LoadedSettings denied = WhileDenied(file, [&] { return LoadSettings(file); });
+    CHECK(denied.existed && denied.unreadable && !denied.Parsed());
+    CHECK(LoadSettings(file).settings == custom);
     CHECK(SettingsPath() == DataDir() / L"settings.json");
     // Personalize [U] and Start size [U]: colours as "#RRGGBB"; a bad colour gives the default; a wrong type is broken
     CHECK(Settings{}.startBackground == 0xFF180052u);

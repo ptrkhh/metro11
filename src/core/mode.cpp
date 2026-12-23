@@ -5,8 +5,8 @@ std::filesystem::path BackupPath() { return DataDir() / L"stock-backup.txt"; }
 
 EnterResult EnterMode(const WindowsSettings& w, const std::filesystem::path& backup) {
     const auto text = ReadWholeFile(backup);
-    std::error_code ignored;
-    if (!text && std::filesystem::exists(backup, ignored)) {
+    std::error_code ec;
+    if (!text && (std::filesystem::exists(backup, ec) || ec)) {
         // Not a missing backup: after a crash Windows holds the mode's own values, so they are not the originals.
         Log("mode: backup exists but can't be read; leaving Windows alone");
         return {};

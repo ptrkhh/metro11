@@ -176,6 +176,7 @@ void ShowInFolder(std::wstring file, HWND notify, LPARAM request) {
         HRESULT hr = SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr);
         if (SUCCEEDED(hr)) {
             PostMessageW(notify, kFolderMessage, 1, request);
+            AllowSetForegroundWindow(ASFW_ANY);   // again: input during a slow look-up uses the right up, as in RunAsAdmin
             hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
         }
         CoTaskMemFree(item);

@@ -245,13 +245,16 @@ void CloseMenu(bool animate) {
     Hide(animate);
 }
 
-bool MenuClosedBy(HWND owner, POINT at) {
+bool MenuClosedBy(HWND owner, POINT at, bool* secondTap) {
     // A message has the time of its input, on GetTickCount's clock, which moves in steps of 16 ms: hence the 30, too short
     // for another tap. The other bound is far beyond any delay; without one, a menu from 25 days ago would count.
     const int after = int(DWORD(GetMessageTime()) - g_closedMs);
     if (!owner || g_closedOwner != owner || after < -10'000) return false;
     if (g_chosenAt && after <= int(GetDoubleClickTime()) &&
-        std::hypot(float(at.x - g_chosenAt->x), float(at.y - g_chosenAt->y)) <= kDoubleTapDip * g_mon.scale) return true;   // a third one too
+        std::hypot(float(at.x - g_chosenAt->x), float(at.y - g_chosenAt->y)) <= kDoubleTapDip * g_mon.scale) {   // a third one too
+        if (secondTap) *secondTap = true;
+        return true;
+    }
     if (after > 30) return false;
     g_closedOwner = nullptr;
     return true;

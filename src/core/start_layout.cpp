@@ -103,7 +103,7 @@ LoadedLayout LoadLayout(const std::filesystem::path& file) {
     const auto text = ReadWholeFile(file);
     if (!text) {
         std::error_code ec;
-        if (!std::filesystem::exists(file, ec)) return {};   // first run
+        if (!std::filesystem::exists(file, ec) && !ec) return {};   // first run
         Log("start: %ls exists but can't be read; using an empty layout", file.c_str());
         return {StartLayout{}, true, true};
     }

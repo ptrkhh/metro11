@@ -89,7 +89,7 @@ void GiveUp() {
     const bool restored = ExitMode(RealWindowsSettings(), BackupPath());
     LoadedSettings s = LoadSettings(SettingsPath());
     s.settings.mode = false;   // the next start comes back with the mode off
-    SaveSettings(SettingsPath(), s.settings);
+    if (!s.unreadable) SaveSettings(SettingsPath(), s.settings);
     Log("watchdog: crash loop; Windows restored=%d; stopping", restored);
     std::error_code ec;
     const bool incomplete = !restored && std::filesystem::exists(BackupPath(), ec);   // a backup is left to restore
