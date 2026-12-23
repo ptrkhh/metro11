@@ -247,7 +247,7 @@ struct SeenApps {
     bool operator==(const SeenApps&) const = default;
 };
 // Takes in the current list. The first time everything is known. Later an app not seen before is new if it was
-// installed after `since`; one that isn't, or with no date, is known: Windows lists some apps late after signing in.
+// installed after `since`; one that isn't is known: Windows lists some apps late after signing in. One with no date is decided at a later look.
 // Returns whether `s` changed. An app that is gone stays in `s`.
 bool SeeApps(SeenApps& s, const std::vector<InstalledApp>& apps, int64_t now);
 bool AppOpened(SeenApps& s, std::wstring_view id);   // it isn't new any more; returns whether it was
@@ -381,7 +381,8 @@ int main() {
 - `App` gets `int64_t installed` (Unix time, 0: unknown): for a packaged app the creation date of its data folder; for another the creation date of its shortcut, matched by display name, any case, the latest if there are several. A packaged app without the folder, and a desktop app without a shortcut, have none. Never `Package.InstalledDate`.
 - `RefreshApps` works in two rounds. Each publishes a list and posts `kAppsMessage`.
   - **First:** the list and the pinned apps' icons, as today.
-  - **Second,** at a background thread priority: the dates, then all other icons. Its message has wParam 1: this list is complete.
+  - **Second:** the dates, then all other icons, at normal priority: at a background one it stood still on a busy PC. A message with wParam 1 says that every date that can be known is there; it comes once more when icons were still missing.
+  - **Without an earlier list,** just after the start, the bare list goes out before both, so Start isn't empty while the icons load. At sign-in Start still opens only when icons are there.
   - Icons and dates that the previous list has are taken from it. So the Start menu folders are read only when an app has no date yet, not at every opening.
 - The second round takes 5-10 s after the mode starts, and a refresh asked for meanwhile is skipped, as today. So the first round must have every icon Start needs:
   - With no pinned apps given (a first run), it takes the apps `FirstRunLayout` pins. `OnAppsChanged`'s first-run branch then redraws Start if it is open, and asks for no refresh of its own.
@@ -475,7 +476,7 @@ Windows has no documented way to open its search with a text in it (the `ms-sear
 - [ ] **Step 1: Try it first, with the user at the PC.** A throwaway program outside the repo, with a window and a hook of its own, does what Step 2 describes and logs the times, never the text. The user types "Calculator" as fast as they can, with the capital C. Ten runs, on the user's yes. Try sending at once when `SearchHost.exe` has the foreground, then 50, 100 and 200 ms after that. If no wait gives 10 of 10, complete and in order, stop: leave typing out, say so in the spec, and tell the user.
 - [ ] **Step 2:** Build it, with the wait found in Step 1:
   - A printable character on either page, with no menu, name box or drag: it is kept, the hook starts holding, Windows Search opens, and Start stays until that has the foreground. Printable is a `WM_CHAR` from 0x20 on, but not 0x7F: that includes letters made with AltGr, and leaves out what Ctrl and Alt make. What still reaches Start after that is kept too.
-  - `keys.h` gets `void HoldKeys();` and `std::vector<INPUT> TakeHeldKeys();`, which ends the holding. The hook runs on a thread of its own, so the held keys are shared under a lock. It keeps every press and release in order, except injected ones, Win, and what is pressed with Win. It stops by itself after 2.5 s, so a hung app never leaves the keyboard dead.
+  - `keys.h` gets `void HoldKeys();` and `std::vector<INPUT> TakeHeldKeys();`. Taking doesn't end the holding, or the next keys would overtake these: take and send go on until nothing new came meanwhile (`key_hold.h`, from the trial). The hook runs on a thread of its own, so the held keys are shared under a lock. It keeps every press and release in order, except injected ones, Win, and what is pressed with Win. It stops by itself after 2.5 s, so a hung app never leaves the keyboard dead.
   - When `SearchHost.exe` has the foreground, the kept text and then the held keys are sent in one `SendInput`. Just before, the foreground is checked again. So Backspace, Space and Enter typed meanwhile do in Search what they do there.
   - If it isn't Windows Search, or 2 s have passed without it: the text and the held presses are dropped. Only the held releases are sent, so no key stays down.
   - The log says that text was passed on or dropped, never which.
