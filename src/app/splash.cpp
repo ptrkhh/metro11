@@ -179,11 +179,16 @@ void Hide() {
     g_layer->Root().Children().RemoveAll();
 }
 
-bool FadingMessage(UINT msg, WPARAM wp, LRESULT& result) {
-    if (msg == WM_TIMER && wp == kHideTimer) Hide();
-    else if (msg == WM_POINTERACTIVATE) result = PA_NOACTIVATE;   // a tap doesn't take the foreground from the app
+bool RefuseActivation(UINT msg, LRESULT& result) {   // so a tap doesn't take the foreground from the app
+    if (msg == WM_POINTERACTIVATE) result = PA_NOACTIVATE;
     else if (msg == WM_MOUSEACTIVATE) result = MA_NOACTIVATE;
     else return false;
+    return true;
+}
+
+bool FadingMessage(UINT msg, WPARAM wp, LRESULT& result) {
+    if (msg != WM_TIMER || wp != kHideTimer) return RefuseActivation(msg, result);
+    Hide();
     return true;
 }
 
@@ -195,6 +200,9 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing t
     }
     if (g_fading) return FadingMessage(msg, wp, result);
     if (!g_open) return false;
+    // The second tap of a double-tap on an open app's tile. Not if a window of ours has the foreground: a press takes it
+    // from the charms as it closes them.
+    if (g_launch.switched && !g_launch.flipped && !ui::IsOurs(GetForegroundWindow()) && RefuseActivation(msg, result)) return true;
     switch (msg) {
     case WM_TIMER:
         if (wp != kLookTimer) return false;

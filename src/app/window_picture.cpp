@@ -34,14 +34,12 @@ struct Capture {   // closed however it ends
     wgc::Direct3D11CaptureFramePool pool{nullptr};
     wgc::GraphicsCaptureSession session{nullptr};
     ~Capture() {
-        try {
-            if (session) session.Close();
-            if (pool) pool.Close();
-        } catch (const winrt::hresult_error&) {}
+        try { if (session) session.Close(); } catch (...) {}   // each on its own: nothing may leave a destructor
+        try { if (pool) pool.Close(); } catch (...) {}
     }
 };
 
-// Null, or why there is no picture. Throws winrt::hresult_error.
+// Null, or why there is no picture. Throws winrt::hresult_error, or std::bad_alloc.
 const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point until, WindowPicture& picture) {
     DWORD affinity = WDA_NONE;
     if (!GetWindowDisplayAffinity(window, &affinity)) return "Windows doesn't say whether it is protected";
@@ -110,10 +108,12 @@ const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point unt
     D3D11_MAPPED_SUBRESOURCE map{};
     winrt::check_hresult(context->Map(copy.get(), 0, D3D11_MAP_READ, 0, &map));
     p.bgra.resize(size_t(p.w) * p.h * 4);
+    // Opaque, so the card's icon never shows through what the window leaves clear. The cost: a window that isn't maximized
+    // has black corners in its picture, where its rounded ones are clear.
     for (int y = 0; y < p.h; ++y) {
         const auto* from = reinterpret_cast<const uint32_t*>(static_cast<const BYTE*>(map.pData) + size_t(y) * map.RowPitch);
         auto* to = reinterpret_cast<uint32_t*>(p.bgra.data()) + size_t(y) * p.w;
-        for (int x = 0; x < p.w; ++x) to[x] = from[x] | 0xFF000000;   // opaque
+        for (int x = 0; x < p.w; ++x) to[x] = from[x] | 0xFF000000;
     }
     context->Unmap(copy.get(), 0);
     picture.at = {seen.left - monitor.left, seen.top - monitor.top};

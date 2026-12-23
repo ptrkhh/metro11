@@ -6,7 +6,7 @@
 // says what it sees.
 struct LaunchLook {
     bool flipped = false;   // the tile's flip has finished
-    bool failed = false;    // Windows couldn't start the app
+    bool failed = false;    // Windows couldn't start the app, or refused to switch to it
     bool other = false;     // another program's window has the foreground: a launcher, a prompt, or the user moved on
     bool window = false;    // the app's window is there
     bool settled = false;   // and it fills the screen as far as it ever will (maximizer.h's FillsScreen)
