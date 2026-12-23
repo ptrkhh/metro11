@@ -112,6 +112,16 @@ wuc::ContainerVisual AppsVisual() {
     return page;
 }
 
+wuc::ContainerVisual AppRowsVisual() { return Rows(); }
+
+wuc::SpriteVisual AppPlate(const App& app) {
+    constexpr float size = look::kAppPlate, gap = (size - look::kIconSmall) / 2;
+    return ui::Sprite(size, size, StartMon().scale * look::kPlateSharp, [&app](ID2D1DeviceContext* dc) {
+        dc->Clear(D2D1::ColorF((app.tileColor ? app.tileColor : CurrentSettings().startAccent) & 0xFFFFFF));   // all of it, as a tile's
+        if (app.icon) ui::Bitmap(dc, *app.icon, {gap, gap, size - gap, size - gap});
+    });
+}
+
 void PlanApps() {
     const ui::Monitor& mon = StartMon();
     const Settings& s = CurrentSettings();
@@ -143,7 +153,10 @@ void PlanApps() {
         const float x = ui::Snap(look::kStartLeft + float(cell.column) * look::kAppColumn, mon.scale);   // whole pixels: sharp text
         const float y = ui::Snap(look::kStartTop + float(cell.row) * look::kAppRow, mon.scale);
         p.rect = {x, y, x + look::kAppWidth, y + look::kAppRow};
-        if (p.visual) p.visual.Offset({x, y, 0});
+        if (p.visual) {
+            p.visual.Offset({x, y, 0});
+            p.visual.IsVisible(true);   // hidden as its app was opened
+        }
         if (!p.look.heading) {
             const float top = y + (look::kAppRow - look::kAppPlate) / 2;
             g_rows.push_back({key, p.rect, {x, top, x + look::kAppPlate, top + look::kAppPlate}, p.visual});

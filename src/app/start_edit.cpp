@@ -2,18 +2,23 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 #include "app.h"
+#include "apps.h"
+#include "apps_view.h"
 #include "drop_target.h"
 #include "files.h"
+#include "launch.h"
 #include "layout_edit.h"
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
 #include "name_box.h"
+#include "same_text.h"
 #include "start.h"
 #include "start_grid.h"
 #include "start_view.h"
@@ -322,6 +327,40 @@ void OpenGroupMenu(int group) {
                  });
              }}},
              StartLayer()->Hwnd(), [] { CloseStart(true); });
+}
+
+void OpenAppMenu(int row, bool keyboard) {
+    const AppRow& view = AppRowViews()[size_t(row)];
+    const auto apps = Apps();
+    const App* app = FindApp(*apps, view.app);
+    if (!app) return;   // just uninstalled: the new list takes its row away
+    std::vector<MenuItem> items;   // each has its own copy of what it needs: the list can be another one by the time it is chosen
+    if (IsPinned(Layout(), app->id))
+        items.push_back({L"Unpin from Start", [id = app->id] { ChangeLayout([&id](StartLayout& l) { UnpinApp(l, id); }); }});
+    else
+        items.push_back({L"Pin to Start", [id = app->id] {
+            if (!FindApp(*Apps(), id)) return;   // uninstalled meanwhile: its tile wouldn't show
+            ChangeLayout([&id](StartLayout& l) { PinApp(l, id); });
+            if (!IsPinned(Layout(), id)) NotifyStart(L"Start is full. Unpin an app to make room for this one.");
+        }});
+    const size_t bang = app->id.find(L'!');   // a packaged app's ID is <family name>!<app>
+    const std::wstring settings = app->packageFullName.empty() || bang == std::wstring::npos
+                                      ? L"ms-settings:appsfeatures" : L"ms-settings:appsfeatures-app?" + app->id.substr(0, bang);
+    items.push_back({L"Uninstall", [settings, name = app->name] {
+        ShellOpen(settings, L"Settings, to uninstall " + name);
+        CloseStart(true);
+    }});
+    if (const std::wstring type = std::filesystem::path(app->exe).extension(); SameText(type, L".exe") || SameText(type, L".msc")) {
+        items.push_back({L"Open file location", [exe = app->exe] {
+            ShowInFolder(exe);
+            CloseStart(true);
+        }});
+        items.push_back({L"Run as administrator", [id = app->id, name = app->name] { RunAppAsAdmin(id, name); }});
+    }
+    const float scrolled = AppsScroller().Position();
+    OpenMenu(StartMonitor(), ui::StartScale(),
+             {view.rect.left - scrolled, view.rect.top, view.rect.right - scrolled, view.rect.bottom}, true, std::move(items),
+             StartLayer()->Hwnd(), [] { CloseStart(true); }, keyboard);
 }
 
 void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer) {

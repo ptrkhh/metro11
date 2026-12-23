@@ -173,6 +173,29 @@ void AddArrows(const std::function<void(bool toApps)>& turnPage) {   // bottom l
     AddButton(Button::Apps, {left, bottom - b, left + b, bottom}, [turnPage] { turnPage(false); },
               [arrow](ID2D1DeviceContext* dc) { arrow(dc, glyph::kUp); });
 }
+
+void AddSort() {   // beside the title "Apps": the order of its rows, and a menu to change it
+    const bool byDate = CurrentSettings().appsByDate;
+    const wchar_t* text = byDate ? L"by date installed" : L"by name";
+    const float textW = std::ceil(ui::TextWidth(text, look::kAppSort, DWRITE_FONT_WEIGHT_SEMI_LIGHT)), b = look::kStartButton;
+    const float arrow = textW + look::kAppSortArrowGap, w = arrow + look::kAppSortArrow;
+    float left = look::kStartLeft + std::ceil(ui::TextWidth(L"Apps", look::kStartTitle, DWRITE_FONT_WEIGHT_LIGHT)) + look::kAppSortGap;
+    float top = look::kAppSortTop;
+    if (std::any_of(g_buttons.begin(), g_buttons.end(), [&](const Button& x) { return x.where == Button::Always && x.rect.left < left + w; })) {
+        left = look::kStartLeft;   // a narrow screen: the user's name is there already, so under the title
+        top = look::kStartTop - b;
+    }
+    const D2D1_RECT_F r{left, top, left + w, top + b};
+    AddButton(Button::Apps, r, [m = g_monitor, r, byDate] {
+        OpenMenu(m, ui::StartScale(), r, true,
+                 {{L"by name", [] { SortAllApps(false); }, !byDate}, {L"by date installed", [] { SortAllApps(true); }, byDate}},
+                 g_layer->Hwnd(), [] { CloseStart(true); });
+    }, [=](ID2D1DeviceContext* dc) {
+        ui::Text(dc, text, look::kAppSort, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, b}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        ui::Glyph(dc, glyph::kChevron, look::kAppSortArrow, {arrow - 4, 4, w + 4, b}, look::kText);   // a box wider than it, or it could be cut
+    });
+}
 }   // namespace
 
 // No wider than the monitor, and no more letters than fit there: a group of many tiles can be wider than a surface may be
@@ -214,6 +237,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     AddTopRight();
     AddZoomButton(std::move(zoomOut));
     AddArrows(turnPage);
+    AddSort();
     CarryOnPage(g_tilesHeader, false);
     CarryOnPage(g_tilesPage, false);
     CarryOnPage(g_appsHeader, true);

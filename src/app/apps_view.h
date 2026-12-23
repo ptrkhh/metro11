@@ -3,6 +3,7 @@
 #include <d2d1_1.h>
 #include <string>
 #include <vector>
+#include "apps.h"
 #include "scroller.h"
 #include "ui.h"
 
@@ -18,6 +19,9 @@ const std::vector<AppRow>& AppRowViews();
 int AppRowAt(D2D1_POINT_2F p);      // as it is scrolled; -1: none
 Scroller& AppsScroller();
 ui::wuc::ContainerVisual AppsVisual();   // all of it
+ui::wuc::ContainerVisual AppRowsVisual();   // the rows and headings in it; it scrolls
+// The plate of `app`'s row on its own, for OpenSplash: drawn so large that it is sharp until it has turned.
+ui::wuc::SpriteVisual AppPlate(const App& app);
 
 // Sorts the apps and gives the rows their places for StartMon(). A row that was there goes to its new place at once and
 // keeps its picture until BuildApps has the new one. Row numbers change here and nowhere else.

@@ -53,6 +53,9 @@ inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 32
 inline constexpr float kAppRow = 56, kAppColumn = 320, kAppWidth = 300;   // a row's height; from column to column; its width
 inline constexpr float kAppPlate = 40, kAppText = 52, kAppName = 14.67f;   // the icon's square; where the name begins; its size
 inline constexpr float kAppNew = 12, kAppNewTop = 29;   // "NEW" under the name: its size; its top in the row
+inline constexpr float kPlateSharp = 6;   // the plate a starting app flips from is drawn this much larger: it grows 12-fold before it is edge-on
+inline constexpr float kAppSort = 20, kAppSortTop = 68, kAppSortGap = 24;   // "by name" beside "Apps", on its baseline: its size; the button's top; the gap
+inline constexpr float kAppSortArrow = 12, kAppSortArrowGap = 8;   // the arrow behind it
 inline constexpr float kDragEdge = 60;   // Start scrolls while a dragged tile's pointer is this near its left or right edge [C]
 inline constexpr float kDropBar = 4;   // the width of the bar that shows where a new group goes [C]
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
@@ -76,4 +79,5 @@ inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 inline constexpr wchar_t kMinus = 0xE738;     // Remove
 inline constexpr wchar_t kDown = 0xE74B, kUp = 0xE74A, kRing = 0xEA3A;   // Down, Up; CircleRing around them
+inline constexpr wchar_t kChevron = 0xE70D;   // ChevronDown
 }   // namespace glyph

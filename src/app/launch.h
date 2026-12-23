@@ -16,6 +16,16 @@ Switched SwitchTo(HWND window, const std::wstring& name);
 // gets kLaunchFailedMessage with `launch` as its wParam.
 void ShellOpen(std::wstring target, std::wstring name, HWND notify = nullptr, WPARAM launch = 0);
 inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
+// Explorer shows `file` selected in its folder, as ShellOpen on a worker thread. No such file: only the log says so.
+void ShowInFolder(std::wstring file);
+// "Run as administrator", only ever on the user's own tap: the one thing metro11 starts elevated. Windows asks the user first,
+// and the worker thread waits as long as that takes. `owner` must have the foreground, or Windows only asks by a blinking
+// button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam 1 if the app has started, 0 if the
+// user said no or it can't be started.
+void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner);
+inline constexpr UINT kAdminMessage = WM_APP + 10;
+// It is that question: a window on our desktop, on a PC that doesn't dim the screen for it. Takes 25 ms.
+bool IsAdminQuestion(HWND window);
 
 // What a starting app's splash looks at every 50 ms: the foreground window, and windows that weren't on screen before the
 // launch. One that was hidden or cloaked then (an app in the tray, a suspended Store app) counts as new when it shows.

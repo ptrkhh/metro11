@@ -9,6 +9,7 @@
 #include <vector>
 #include "account.h"
 #include "actions.h"
+#include "app.h"
 #include "apps.h"
 #include "apps_page.h"
 #include "apps_view.h"
@@ -74,15 +75,18 @@ struct PinchState {                         // a second finger down: with g_pres
 PanVelocity g_velocity, g_velocityY;
 bool g_appsDue = false;                     // a new app list came while a pointer was down
 int g_newShown = 0;                         // how many new apps Start's page says there are
-int g_focus = -1;                                // the keyboard's tile, or -1
-wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along
+std::wstring g_asked;                       // the app of "Run as administrator" until that is over: Windows may be asking. Empty: none
+int g_focus = -1;                                // the keyboard's tile, or on All Apps its row, or -1
+wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along; or among the rows
+
+Scroller& PageScroller() { return OnAppsPage() ? AppsScroller() : TilesScroller(); }
 
 void ShowFocus(bool scroll = true) {
     if (g_frame) g_frame.Parent().Children().Remove(g_frame);
     g_frame = nullptr;
-    if (g_focus < 0 || size_t(g_focus) >= TileViews().size()) return;
-    const TileView& tile = TileViews()[size_t(g_focus)];
-    const D2D1_RECT_F r = tile.rect;
+    const bool row = OnAppsPage();
+    if (g_focus < 0 || size_t(g_focus) >= (row ? AppRowViews().size() : TileViews().size())) return;
+    const D2D1_RECT_F r = row ? AppRowViews()[size_t(g_focus)].rect : TileViews()[size_t(g_focus)].rect;
     const float w = r.right - r.left + 8, h = r.bottom - r.top + 8;
     g_frame = ui::Sprite(w, h, StartMon().scale, [w, h](ID2D1DeviceContext* dc) {   // 2 DIP, 2 DIP outside the tile
         ui::FillRect(dc, {0, 0, w, 2}, look::kText);
@@ -90,13 +94,15 @@ void ShowFocus(bool scroll = true) {
         ui::FillRect(dc, {0, 0, 2, h}, look::kText);
         ui::FillRect(dc, {w - 2, 0, w, h}, look::kText);
     });
-    g_frame.Offset({ui::Snap(-4, StartMon().scale), ui::Snap(-4, StartMon().scale), 0});
-    tile.visual.Children().InsertAtTop(g_frame);
+    const float x = row ? r.left : 0, y = row ? r.top : 0;   // a row may not be drawn yet, so the frame isn't inside it
+    g_frame.Offset({ui::Snap(x - 4, StartMon().scale), ui::Snap(y - 4, StartMon().scale), 0});
+    (row ? AppRowsVisual() : TileViews()[size_t(g_focus)].visual).Children().InsertAtTop(g_frame);
     if (!scroll) return;
     // scroll it into view, keeping the page margin
-    if (r.left - ScrollPosition() < look::kStartLeft) ScrollTo(r.left - look::kStartLeft);
-    else if (r.right - ScrollPosition() > StartMon().w - look::kStartLeft)
-        ScrollTo(r.right - (StartMon().w - look::kStartLeft));
+    Scroller& page = PageScroller();
+    if (r.left - page.Position() < look::kStartLeft) page.ScrollTo(r.left - look::kStartLeft);
+    else if (r.right - page.Position() > StartMon().w - look::kStartLeft)
+        page.ScrollTo(r.right - (StartMon().w - look::kStartLeft));
 }
 
 void DropFocus() {
@@ -106,17 +112,35 @@ void DropFocus() {
 }
 
 void MoveFocus(Way way) {
-    if (TileViews().empty()) return;
-    if (g_focus < 0) {
-        g_focus = 0;
+    std::vector<TileRect> tiles;
+    const auto add = [&tiles](const D2D1_RECT_F& r, float less) { tiles.push_back({r.left, r.top, r.right - r.left, r.bottom - r.top - less}); };
+    if (OnAppsPage()) {
+        for (const AppRow& r : AppRowViews()) add(r.rect, 1);   // they touch, and in whole pixels they can overlap a little
     } else {
-        std::vector<TileRect> tiles;
-        for (const TileView& t : TileViews())
-            tiles.push_back({t.rect.left, t.rect.top, t.rect.right - t.rect.left, t.rect.bottom - t.rect.top});
-        g_focus = NextTile(tiles, g_focus, way);
+        for (const TileView& t : TileViews()) add(t.rect, 0);
     }
+    if (tiles.empty()) return;
+    const int next = g_focus < 0 ? 0 : NextTile(tiles, g_focus, way);
+    // Headings make the columns of rows uneven: up and down end with the column, not at a row of another that begins higher.
+    if (OnAppsPage() && g_focus >= 0 && (way == Way::Up || way == Way::Down) && tiles[size_t(next)].x != tiles[size_t(g_focus)].x) return;
+    g_focus = next;
     ShowFocus();
 }
+
+void PrepareRows() {   // PrepareAppsPage, which numbers the rows anew: the keyboard stays on its app
+    const std::wstring app = OnAppsPage() && g_focus >= 0 ? AppRowViews()[size_t(g_focus)].app : L"";
+    if (!app.empty()) DropFocus();   // its frame lies among the rows
+    PrepareAppsPage();
+    if (app.empty()) return;
+    const std::vector<AppRow>& rows = AppRowViews();
+    const auto now = std::find_if(rows.begin(), rows.end(), [&app](const AppRow& r) { return r.app == app; });
+    g_focus = now == rows.end() ? -1 : int(now - rows.begin());
+    ShowFocus(false);   // the page stays scrolled where it was
+}
+
+// Windows' own windows that Start stays open under: the touch keyboard and its like, and the question whether an app may run
+// as administrator.
+bool StaysUnder(HWND w) { return IsInputWindow(w) || (!g_asked.empty() && IsAdminQuestion(w)); }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
@@ -127,8 +151,6 @@ std::vector<std::wstring> PinnedIds() {
             if (t.app != kDesktopTile) ids.push_back(t.app);
     return ids;
 }
-
-Scroller& PageScroller() { return OnAppsPage() ? AppsScroller() : TilesScroller(); }
 
 void ShowPressed(const Target& on, bool down) {   // a group doesn't show it
     if (on.kind == Target::Tile) ui::Press(TileViews()[size_t(on.index)].visual, down);
@@ -204,6 +226,26 @@ std::function<void()> Leave(bool animate) {
     };
 }
 
+// `app`, one of `apps`, starts, or its `window` comes forward: what was tapped, or a part of it, turns into its splash.
+// `at` is where that is, with the page scrolled to the start, and `face` its drawing.
+void OpenApp(const App& app, const std::shared_ptr<const std::vector<App>>& apps, HWND window, D2D1_RECT_F at,
+             const wuc::SpriteVisual& tapped, const wuc::SpriteVisual& face) {
+    const auto hide = Leave(true);
+    DropFocus();   // a row's frame would stay without it
+    ExitTiles();
+    if (tapped) tapped.IsVisible(false);   // the splash's card takes its place
+    const float scrolled = ui::Snap(PageScroller().Position(), StartMon().scale);
+    OpenSplash(StartMonitor(), app, apps, window, {at.left - scrolled, at.top, at.right - scrolled, at.bottom}, face,
+               hide);   // Start's background stays until the card covers it
+}
+
+void InvokeRow(int i) {
+    const AppRow row = AppRowViews()[size_t(i)];
+    const auto apps = Apps();
+    if (const App* app = FindApp(*apps, row.app)) OpenApp(*app, apps, FindAppWindow(*app, *apps), row.plate, row.visual, AppPlate(*app));
+    else Log("start: %ls isn't installed any more", row.app.c_str());   // the new list takes its row away
+}
+
 void InvokeTile(int i) {
     if (i < 0 || size_t(i) >= TileViews().size()) return;
     const TileView tile = TileViews()[size_t(i)];
@@ -212,14 +254,7 @@ void InvokeTile(int i) {
     const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
     if (app) {   // it starts, or its window comes forward: its tile becomes its splash
         const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
-        const HWND window = newWindow ? nullptr : FindAppWindow(*app, *apps);
-        const auto hide = Leave(true);
-        ExitTiles();
-        tile.visual.IsVisible(false);   // the splash's card takes its place
-        const float scrolled = ui::Snap(ScrollPosition(), StartMon().scale);
-        OpenSplash(m, *app, apps, window,
-                   {tile.rect.left - scrolled, tile.rect.top, tile.rect.right - scrolled, tile.rect.bottom},
-                   tile.visual, hide);   // Start's background stays until the card covers it
+        OpenApp(*app, apps, newWindow ? nullptr : FindAppWindow(*app, *apps), tile.rect, tile.visual, tile.visual);
         return;
     }
     CloseStart(true);
@@ -251,8 +286,9 @@ bool StillAt(const Target& on, D2D1_POINT_2F p) {   // what was pressed is still
     return false;
 }
 
-void OpenItsMenu(const Target& on) {   // a row has none yet
+void OpenItsMenu(const Target& on) {
     if (on.kind == Target::Tile) OpenTileMenu(on.index, false);
+    else if (on.kind == Target::Row) OpenAppMenu(on.index, false);
     else if (on.kind == Target::Group) OpenGroupMenu(on.index);
 }
 
@@ -262,8 +298,8 @@ bool CanLift() { return g_press.on.kind == Target::Tile || (g_press.on.kind == T
 void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
     if (!g_press.down || g_press.held || g_press.panning) return;
-    if (g_press.on.kind != Target::Tile && g_press.on.kind != Target::Group) return;
-    // No menu if the bar or a pane came up over it meanwhile, or the finger isn't on its tile or group any more. The press
+    if (g_press.on.kind == Target::Nothing) return;
+    // No menu if the bar or a pane came up over it meanwhile, or the finger isn't on its tile, group or row any more. The press
     // ends then: this late, lifting never launches.
     POINTER_INFO pi{};
     const bool down = GetPointerInfo(g_press.id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT);
@@ -303,7 +339,11 @@ void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_pinch.on || Dragging()) return;   // a third one; or a tile or group is on its way
     if (g_press.held && g_press.on.kind == Target::Nothing) return;   // that press is over: it was a pinch or a drag
     if (g_press.on.kind == Target::Button || ButtonAt(p) >= 0) return;
-    if (OnAppsPage() || (g_press.swiping && g_press.panning)) return;   // the page stays the first finger's
+    if (OnAppsPage() || (g_press.swiping && g_press.panning)) {   // the page stays the first finger's
+        ShowPressed(g_press.on, false);
+        g_press.on = {};   // but two are no tap on a row, nor a hold
+        return;
+    }
     const UINT32 one = g_press.id;
     LeaveTiles();   // also the menu of a hold
     TurnPage(false);   // the first finger may have stopped it on its way here
@@ -446,6 +486,8 @@ bool OnPointer(UINT msg, WPARAM wp) {
             invoke();
         } else if (press.on.kind == Target::Tile && !moved) {
             InvokeTile(press.on.index);
+        } else if (press.on.kind == Target::Row && !moved) {
+            InvokeRow(press.on.index);
         } else if (press.on.kind == Target::Group && ZoomedOut() && !moved) {   // on a name: nothing
             Zoom(false, press.on.index);
         }
@@ -480,8 +522,22 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         PageScroller().ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
 }
 
+void OnAdminOver(bool started) {   // Windows has its answer, or didn't ask
+    const std::wstring app = std::exchange(g_asked, {});
+    if (started) {
+        NoteAppOpened(app);
+        CloseStart(true);   // also one that was closed and opened again meanwhile: the "Yes" was the user's last word
+    } else if (g_open && !ui::IsOurs(GetForegroundWindow())) {
+        ui::Activate(StartLayer()->Hwnd());   // Start is as it was, so it has the keyboard, also if the question kept that
+    }
+}
+
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (TypingMessage(msg, wp)) return true;   // also once Start has closed, as Windows Search comes forward
+    if (msg == kAdminMessage) {   // Start can have closed meanwhile
+        OnAdminOver(wp != 0);
+        return true;
+    }
     if (!StartLayer() || !g_open) return false;
     switch (msg) {
     case WM_CHAR:   // not Space, which starts the framed tile, nor a repeat: maybe a key still held from before Start
@@ -518,17 +574,17 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
-            if (!zoomed && !OnAppsPage() && !PageMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
+            if (!zoomed && !PageMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
             return true;
         }
         if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {
-            InvokeTile(g_focus);
+            OnAppsPage() ? InvokeRow(g_focus) : InvokeTile(g_focus);
             return true;
         }
         return false;
     }
     case WM_CONTEXTMENU:   // the Menu key or Shift+F10 (-1); a right click is handled in OnPointer
-        if (lp == -1 && g_focus >= 0 && !Dragging()) OpenTileMenu(g_focus, true);
+        if (lp == -1 && g_focus >= 0 && !Dragging()) OnAppsPage() ? OpenAppMenu(g_focus, true) : OpenTileMenu(g_focus, true);
         return true;
     case WM_TIMER:
         if (wp == kHoldTimer) OnHold();
@@ -538,7 +594,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     case WM_ACTIVATE: {   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
         g_active = LOWORD(wp) != WA_INACTIVE;
         const HWND front = GetForegroundWindow();   // null while the foreground is on its way: StartForeground hears where to
-        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && front && !IsInputWindow(front)) CloseStart(true);
+        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && front && !StaysUnder(front)) CloseStart(true);
         return false;
     }
     case WM_POINTERDOWN:
@@ -559,8 +615,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
 void Build(HMONITOR m) {
     EndDrag();   // its tile's or group's visual goes
     if (g_pinch.on) FinishPinch(g_pinch.id);
-    g_focus = -1;
-    g_frame = nullptr;
+    if (!OnAppsPage()) DropFocus();   // its tile's visual goes; the rows stay, and PrepareRows sees to theirs
     ShowPressed(g_press.on, false);   // a row's visual stays
     g_press.on = {};   // a press caught by a rebuild launches nothing; a pan carries on
     g_newShown = NewAppCount();
@@ -609,7 +664,7 @@ void OnAppsChanged() {
     };
     if (!g_open) return;
     const std::vector<std::wstring> ids = PinnedIds();
-    if (NewAppCount() == g_newShown && std::all_of(ids.begin(), ids.end(), same)) PrepareAppsPage();
+    if (NewAppCount() == g_newShown && std::all_of(ids.begin(), ids.end(), same)) PrepareRows();
     else RedrawStart();
 }
 
@@ -619,9 +674,27 @@ void RedrawStart() {
     const int focus = g_focus;
     Build(StartMonitor());
     ScrollStep(0);   // it stays exactly where it is, within the new end
-    g_focus = SameTile(before, focus, TileViews());
-    ShowFocus(false);   // it stays scrolled where it was
-    PrepareAppsPage();
+    if (!OnAppsPage()) {
+        g_focus = SameTile(before, focus, TileViews());
+        ShowFocus(false);   // it stays scrolled where it was
+    }
+    PrepareRows();
+}
+
+void SortAllApps(bool byDate) {
+    ChangeSettings([byDate](Settings& s) { s.appsByDate = byDate; });
+    DropFocus();
+    AppsScroller().ScrollHome();
+    RedrawStart();   // the button says the order
+}
+
+void RunAppAsAdmin(const std::wstring& id, const std::wstring& name) {
+    if (!g_asked.empty()) {   // on a PC that doesn't dim the screen the user can get here; Windows' question lies over Start
+        Log("start: %ls not started as administrator: an earlier question is still open", name.c_str());
+        return;
+    }
+    g_asked = id;
+    RunAsAdmin(id, name, StartLayer()->Hwnd());
 }
 
 void RelayoutStart() {
@@ -700,5 +773,5 @@ void StartToggle(HMONITOR monitor) {
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
-    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept() && !IsInputWindow(w)) CloseStart(true);
+    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept() && !StaysUnder(w)) CloseStart(true);
 }

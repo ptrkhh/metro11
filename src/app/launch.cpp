@@ -1,9 +1,11 @@
 #include "launch.h"
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <propkey.h>
 #include <dwmapi.h>
 #include <appmodel.h>
+#include <tlhelp32.h>
 #include <winrt/base.h>
 #include <algorithm>
 #include <string>
@@ -153,7 +155,7 @@ void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launc
     std::thread([target = std::move(target), name = std::move(name), notify, launch] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   // ShellExecuteEx asks for COM, STA
         SHELLEXECUTEINFOW sei{sizeof sei};
-        sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // this thread ends right after; never "runas": apps start unelevated
+        sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // this thread ends right after; no "runas" here: apps start unelevated
         sei.lpFile = target.c_str();
         sei.nShow = SW_SHOWNORMAL;
         if (ShellExecuteExW(&sei)) {
@@ -164,4 +166,55 @@ void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launc
         }
         CoUninitialize();
     }).detach();
+}
+
+void ShowInFolder(std::wstring file) {
+    AllowSetForegroundWindow(ASFW_ANY);   // as in ShellOpen
+    std::thread([file = std::move(file)] {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        PIDLIST_ABSOLUTE item = nullptr;
+        HRESULT hr = SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr);
+        if (SUCCEEDED(hr)) hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
+        CoTaskMemFree(item);
+        if (FAILED(hr)) Log("launch: can't show %ls in its folder (0x%08lx)", file.c_str(), static_cast<unsigned long>(hr));
+        CoUninitialize();
+    }).detach();
+}
+
+void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner) {
+    AllowSetForegroundWindow(ASFW_ANY);   // for a PC that doesn't ask
+    std::thread([target = L"shell:AppsFolder\\" + id, name = std::move(name), owner] {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        SHELLEXECUTEINFOW sei{sizeof sei};
+        sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // it returns once the app runs, or won't. Windows' question shows all the same
+        sei.hwnd = owner;
+        sei.lpVerb = L"runas";
+        sei.lpFile = target.c_str();
+        sei.nShow = SW_SHOWNORMAL;
+        const bool started = ShellExecuteExW(&sei) != FALSE;
+        const DWORD error = started ? 0 : GetLastError();
+        if (started) {
+            AllowSetForegroundWindow(ASFW_ANY);   // again: the answer to the question ended the first one
+            Log("launch: started %ls as administrator", name.c_str());
+        } else if (error == ERROR_CANCELLED) {
+            Log("launch: %ls not started as administrator: the user said no", name.c_str());
+        } else {
+            Log("launch: can't start %ls as administrator (error %lu)", name.c_str(), error);
+        }
+        PostMessageW(owner, kAdminMessage, started, 0);
+        CoUninitialize();
+    }).detach();
+}
+
+bool IsAdminQuestion(HWND window) {   // consent.exe runs as SYSTEM, so OpenProcess is refused: its name comes from a list of all processes
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W p{sizeof p};
+    bool found = false;
+    for (BOOL more = Process32FirstW(all, &p); more && !found; more = Process32NextW(all, &p))
+        found = p.th32ProcessID == pid && SameText(p.szExeFile, L"consent.exe");
+    CloseHandle(all);
+    return found;
 }

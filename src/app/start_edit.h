@@ -24,6 +24,10 @@ void OpenTileMenu(int tile, bool keyboard);
 // The menu at a shown group, an index in GroupViews(): "Name group", which opens a box over its name's line (name_box.h).
 void OpenGroupMenu(int group);
 
+// The menu at an app's row, an index in AppRowViews(): Pin to Start or Unpin from Start (all its tiles), Uninstall, and for a
+// program Open file location and Run as administrator. It stays about that app, also when a new app list moves the rows.
+void OpenAppMenu(int row, bool keyboard);
+
 // Dragging a shown tile, an index in TileViews(), or in the zoomed-out view a group, an index in GroupViews(). start.cpp
 // has the pointer; its positions are Start DIPs. `grabbed` is the point that stays under it, on the tile or group as it is
 // on the screen now.
