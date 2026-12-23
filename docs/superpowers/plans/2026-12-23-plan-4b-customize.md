@@ -7,6 +7,7 @@
 - Drag tiles to move them, also into a new group between two others.
 - Pinch to a zoomed-out view of all groups; tap one to jump to it, drag one to move it; groups have names.
 - Export and import the layout from the tray.
+- Tapping the tile of an app that is already open flips it to a picture of the app's window.
 
 **Architecture:** What Start shows moves out of `start.cpp` (760 lines) into a view with a small interface, so the new parts (menu, drag, zoom) sit in files of their own.
 - Every change of the layout is a pure function in `metro11_core` with tests; one function in the app applies it, saves `start.json` and redraws.
@@ -26,6 +27,7 @@ The user, 2026-12-23:
 - **No one-time "Open new window"** item [U].
 - **The design as a whole** [U: "sounds good"]: the menu, moving, the zoomed-out view, group names, export and import, and the small fixes below.
 - **Order** [U]: this plan, then 4c (All Apps). Push to GitHub only after both.
+- **The flip for an open app** [U, added while building]: the tile's back shows the last state of the app's window instead of the logo. It replaces "the flip only when an app starts". Where a picture is difficult, a minimized window say, the logo shows, as when an app starts.
 
 Calls of this plan's own (each a [C] for the user to check on the device):
 - **Hold** is 500 ms within 8 DIP. The menu opens while the finger is still down; moving 8 DIP from there closes it and lifts the tile.
@@ -40,6 +42,7 @@ Calls of this plan's own (each a [C] for the user to check on the device):
 - **A group's name box** is a small white window with Windows' own text field, so the touch keyboard and other languages work. Enter or a tap outside saves; Esc doesn't; an empty name removes it.
 - **`start.json.bak`** is the layout as it was before the first change made with this plan's code, and is replaced by each import.
 - **Export and import** are greyed out while the mode is off: the layout is only loaded with the mode, so an export would write an empty one.
+- **The picture for the flip** is taken at the tap and never stored: kept in memory until the splash is gone. A throwaway test (2026-12-23, 1920x1200, Windows.Graphics.Capture): a covered window's picture takes 71-127 ms, and the card's back shows from 175 ms on; a protected or minimized window gives none; a minimized one gives its current content 80-120 ms after it is restored, sometimes with a blank first frame.
 - **Left out:** selecting several tiles, uninstalling, "Run as administrator" (Start never starts anything elevated), arrow keys in the zoomed-out view.
 
 ## Global Constraints
@@ -77,6 +80,7 @@ src/app/
   start_zoom.h/.cpp               the zoomed-out view, pinch, dragging a group
   name_box.h/.cpp                 the small window that asks for a group's name
   layout_files.h/.cpp             export and import, on a worker thread
+  window_picture.h/.cpp           a picture of an app's window, on a worker thread
   start.cpp                       opening and closing, the keyboard, which pointer means what
 ```
 
@@ -417,7 +421,23 @@ int main() {
 
 - [ ] **Step 1:** Build it. All tests pass. Commit: `feat: export and import the Start layout`
 
-### Task 10: Checklist and device session
+### Task 10: The flip to an open app's picture
+
+**Files:** create `src/app/window_picture.h`, `window_picture.cpp`; modify `src/app/splash.h`, `splash.cpp`, `launch.h`, `launch.cpp`, `start.cpp`, `look.h`, `motion.h`, `src/app/CMakeLists.txt`.
+
+- Tapping a tile whose app has a window to switch to opens the same splash as starting an app: the tile turns over while it grows. Nothing is launched; `SwitchTo` restores the window and brings it forward under the splash. A tile with "Always open a new window", an app without a window, and the Desktop tile stay as they are.
+- `window_picture.h`: `void TakePicture(HWND window, HWND notify, WPARAM id);` and a way to fetch the result, as `images.h` and the wallpaper do it. Everything runs on a worker thread, with Windows.Graphics.Capture (`IGraphicsCaptureItemInterop::CreateForWindow`), without the cursor and the border (`IsCursorCaptureEnabled`, `IsBorderRequired` false). The result is `Pixels`, posted to the splash.
+  - An open window: its first frame.
+  - A minimized one: wait until it is restored, then the newest frame 60 ms after the first one, which can be blank.
+  - No picture: a protected window (`GetWindowDisplayAffinity` isn't `WDA_NONE`), capture not supported, any failure, or nothing within 400 ms of the tap.
+- The card's back starts as today, the colour with the app's icon. The picture covers it when it arrives, in the place the window has on the monitor (its frame without the invisible borders), at the monitor's pixels, so the fade at the end shows no jump. If the back is already showing (175 ms on), it fades in over 100 ms. If it comes after the flip has ended, it is dropped.
+- The splash ends by the same rules (`launch_wait.h`): for an open window that is right after the flip, once the window is in front. The window being switched to counts as the app's window from the start. If Windows refuses to bring it forward, the splash closes after the flip, and the log says why, as today.
+- Closing, Esc, a tap, the charms over the splash and a new tap behave as with a starting app. A picture that arrives for an older splash is dropped. The pixels are freed when the splash has gone.
+
+- [ ] **Step 1:** Build it. All tests pass. The log says how long each picture took, and why one is missing.
+- [ ] **Step 2:** Commit: `feat: an open app's tile flips to a picture of its window`
+
+### Task 11: Checklist and device session
 
 **Files:** `docs/checklists/robustness.md`
 
@@ -439,6 +459,8 @@ int main() {
 | E12 | A tile of an uninstalled app between two others; move its neighbours; reinstall the app | Its tile is back among the same neighbours. |
 | E13 | Suspend the app process in mid-drag | The watchdog clears it in about 3 s; `start.json` is whole. |
 | E14 | Tray > Import, then open Start over the file window, then Alt+Tab to it; exit the mode and open the tray menu | Start closes and the file window is usable. Export and Import are grey with the mode off. |
+| E15 | Tap the tile of an open app: Edge, File Explorer, a Store app; once more after the Desktop tile (all minimized) | The tile flips to the app's window as it is, and nothing jumps when the flip ends. No yellow border. After the Desktop tile: the window, or the logo if the picture came too late. |
+| E16 | Tap the tiles of two open apps in quick succession; Esc and Win+C in mid-flip; an app that isn't running | The last one wins; Esc and the charms work as when an app starts; a starting app still flips to its logo. |
 
 - [ ] **Step 2:** Export the user's layout first, and import it again at the end (nothing can pin a tile before Plan 4c). Run the rows with the user, fill in the results, and commit: `docs: record the plan 4b device session results`
 
@@ -449,6 +471,6 @@ int main() {
 - **9.5 "Customize":** menu Task 4, moving Tasks 5-6, new group Tasks 5-6, group names Task 8.
 - **9.5 "Pinch":** Task 7.
 - **9.5 "Layout file ... exported and imported":** Task 9.
-- **9.5 "Tap a tile" with the tile's own switch:** Tasks 3-4.
+- **9.5 "Tap a tile" with the tile's own switch:** Tasks 3-4; the flip to an open app's picture: Task 10.
 - **Plan 3's parked charms fixes and Plan 4a's leftovers:** Task 2. Not taken: a second tap within 290 ms of launching (the flip covers it now), blank tiles for about 1 s after a failed first listing at sign-in, a hand-edited `startScale`, moving the arrow keys' nearest-tile choice to core, and the Personalize page's 612 DIP height.
 - **Test counts:** 17 today; 18 after Task 3, 19 after Task 5, 20 after Task 7.

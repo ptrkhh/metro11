@@ -329,7 +329,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - The user has a Windows 8.1 ISO. A Windows 8.1 virtual machine on an x64 PC records motion triggered by mouse or keyboard. The 2-in-1 can't run 8.1, because 8.1 has no ARM64 version.
   - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
   - The user's eye, on the 2-in-1, is the final judge.
-- Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window doesn't flip [U, 2026-12-23].
+- Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window flips the same way, to a picture of that window as it is; where a picture is difficult, a minimized or protected window say, to the icon. Pictures stay in memory and go with the splash [U, 2026-12-23].
 - Animations run on the system compositor, so they stay smooth when our UI thread is busy [P].
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.
