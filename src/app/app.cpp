@@ -258,6 +258,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnRawTouch();
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
+        ui::RestoreForeground();   // before a pane or menu that has it hides: Windows could pick an app, and Start would close
         CloseCharms(false);
         ResetStartCorner();   // the tip's place and size are the old display's
         RelayoutStart();

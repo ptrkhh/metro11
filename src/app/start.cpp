@@ -171,7 +171,7 @@ wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h,
     const bool named = tile.size != TileSize::Small;   // small tiles show no name (Windows 8.1)
     const float icon = tile.size == TileSize::Small ? look::kIconSmall : tile.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
     return ui::Sprite(w, h, g_mon.scale, [=](ID2D1DeviceContext* dc) {
-        ui::FillRect(dc, {0, 0, w, h}, color);
+        dc->Clear(D2D1::ColorF(color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
         const float y = (h - icon) / 2 - (named ? 8 : 0);
         const D2D1_RECT_F box{(w - icon) / 2, y, (w + icon) / 2, y + icon};
         if (app) ui::Bitmap(dc, app->icon, box);

@@ -68,7 +68,7 @@ void Then(const std::function<void()>& start, std::function<void()> done);
 // after a no-op mouse input, which makes us that process.
 bool Activate(HWND w);
 bool IsOurs(HWND w);          // a window of this process
-void RememberForeground();    // before we take the foreground: the window to give it back to
+void RememberForeground();    // before we take the foreground: the window to give it back to (kept while Start is open)
 void RestoreForeground();     // give it back, if one of ours still has it
 // While a full-screen window of ours is open (Start), RestoreForeground gives the foreground back to it rather than to
 // the app before it; null when it closes.

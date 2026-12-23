@@ -274,6 +274,7 @@ bool Activate(HWND w) {
 }
 
 void RememberForeground() {
+    if (g_home) return;   // kept from when Start opened: now it could be Quick Settings, over a pane over Start
     const HWND f = GetForegroundWindow();
     if (!IsOurs(f)) g_previous = f;
 }
