@@ -16,15 +16,19 @@ Switched SwitchTo(HWND window, const std::wstring& name);
 // gets kLaunchFailedMessage with `launch` as its wParam.
 void ShellOpen(std::wstring target, std::wstring name, HWND notify = nullptr, WPARAM launch = 0);
 inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
-// Explorer shows `file` selected in its folder, as ShellOpen on a worker thread. No such file: only the log says so.
-void ShowInFolder(std::wstring file);
+// Explorer shows `file` selected in its folder, as ShellOpen on a worker thread. That looks for it first, which takes long on
+// a sleeping disk. `notify` gets kFolderMessage with wParam 1 as soon as it is found, before Explorer opens, and with 0 if it
+// isn't, or Explorer can't show it after all; lParam is `request`.
+void ShowInFolder(std::wstring file, HWND notify, LPARAM request);
+inline constexpr UINT kFolderMessage = WM_APP + 11;
 // "Run as administrator", only ever on the user's own tap: the one thing metro11 starts elevated. Windows asks the user first,
 // and the worker thread waits as long as that takes. `owner` must have the foreground, or Windows only asks by a blinking
-// button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam 1 if the app has started, 0 if the
-// user said no or it can't be started.
+// button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam is an AdminResult.
 void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner);
+enum class AdminResult : WPARAM { SaidNo, Started, Failed };
 inline constexpr UINT kAdminMessage = WM_APP + 10;
-// It is that question: a window on our desktop, on a PC that doesn't dim the screen for it. Takes 25 ms.
+// It is that question: a window on our desktop, on a PC that doesn't dim the screen for it. UI thread only. Takes 25 ms the
+// first time for a window of a process that we may not look into, else next to nothing.
 bool IsAdminQuestion(HWND window);
 
 // What a starting app's splash looks at every 50 ms: the foreground window, and windows that weren't on screen before the

@@ -245,3 +245,5 @@ bool BuildApps(double ms, bool missingOnly) {
     }
     return NextPiece(false) != nullptr;
 }
+
+bool AppsMissing() { return NextPiece(true) != nullptr; }

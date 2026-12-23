@@ -35,3 +35,4 @@ ui::wuc::SpriteVisual AppPlate(const App& app);
 void PlanApps();
 // Draws rows and letters for about `ms`, what the screen shows first; or `missingOnly` what is missing there. False: all are done.
 bool BuildApps(double ms, bool missingOnly);
+bool AppsMissing();                 // whether something is missing on the screen

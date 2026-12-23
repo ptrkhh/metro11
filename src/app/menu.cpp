@@ -13,6 +13,8 @@
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
+constexpr float kDoubleTapDip = 24;   // a finger's second tap lies this near its first. Windows' limit for the mouse is 4 pixels [C]
+
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};
 wuc::SpriteVisual g_highlight{nullptr};
@@ -22,6 +24,7 @@ std::function<void()> g_outside;
 bool g_open = false;
 HWND g_closedOwner = nullptr;   // the last closed menu's, until MenuClosedBy has said yes
 DWORD g_closedMs = 0;           // when that was
+std::optional<POINT> g_chosenAt;   // where the tap was, in screen pixels, that closed it by choosing an item
 ui::Monitor g_mon{};
 D2D1_RECT_F g_rect{};   // monitor DIPs
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
@@ -52,10 +55,11 @@ void Unpress() {
     SetHighlight();
 }
 
-void Choose(int i) {
+void Choose(int i, std::optional<POINT> at = {}) {
     Log("menu: %ls", g_items[size_t(i)].name.c_str());
     const std::function<void()> invoke = g_items[size_t(i)].invoke;   // a copy: invoking may open another menu
     CloseMenu(false);
+    g_chosenAt = at;
     invoke();
 }
 
@@ -63,6 +67,7 @@ void Closed() {
     g_open = false;
     g_closedOwner = g_owner;
     g_closedMs = GetTickCount();
+    g_chosenAt.reset();
 }
 
 void Hide(bool animate) {
@@ -119,7 +124,7 @@ bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             const int pressed = g_pressed;
             Unpress();
             if (pressed >= 0 && pressed == at && !IS_POINTER_CANCELED_WPARAM(wp)) {   // a cancelled touch chooses nothing
-                Choose(pressed);
+                Choose(pressed, pi.ptPixelLocation);
                 return true;
             }
         }
@@ -240,11 +245,14 @@ void CloseMenu(bool animate) {
     Hide(animate);
 }
 
-bool MenuClosedBy(HWND owner) {
+bool MenuClosedBy(HWND owner, POINT at) {
     // A message has the time of its input, on GetTickCount's clock, which moves in steps of 16 ms: hence the 30, too short
     // for another tap. The other bound is far beyond any delay; without one, a menu from 25 days ago would count.
     const int after = int(DWORD(GetMessageTime()) - g_closedMs);
-    if (!owner || g_closedOwner != owner || after > 30 || after < -10'000) return false;
+    if (!owner || g_closedOwner != owner || after < -10'000) return false;
+    if (g_chosenAt && after <= int(GetDoubleClickTime()) &&
+        std::hypot(float(at.x - g_chosenAt->x), float(at.y - g_chosenAt->y)) <= kDoubleTapDip * g_mon.scale) return true;   // a third one too
+    if (after > 30) return false;
     g_closedOwner = nullptr;
     return true;
 }

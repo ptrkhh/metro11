@@ -159,8 +159,10 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     ui::SetStartScale(g_settings.startScale);
 }
 
-void NotifyStart(const wchar_t* text) {   // on a thread of its own: the call waits on Explorer, and Start is open
-    std::thread([tray = g_tray, text = std::wstring(text)]() mutable { tray.Notify(L"Start layout", text.c_str()); }).detach();
+void NotifyStart(const wchar_t* text, const wchar_t* title) {   // on a thread of its own: the call waits on Explorer, and Start is open
+    std::thread([tray = g_tray, text = std::wstring(text), title = std::wstring(title)]() mutable {
+        tray.Notify(title.c_str(), text.c_str());
+    }).detach();
 }
 
 namespace {

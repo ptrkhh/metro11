@@ -121,7 +121,7 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     const D2D1_RECT_F power{powerLeft, top, powerLeft + b, top + b};
     AddButton(Button::Always, power, [m, power] {
         const HWND start = g_layer->Hwnd();
-        OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, [] { CloseStart(true); });
+        OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, StartLostForeground);
     }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kPower, 20, {0, 0, b, b}, look::kText); });
     const auto account = CurrentAccount();
     // as wide as the name, so its menu opens under the name and not far to its left
@@ -132,7 +132,7 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
         const HWND start = g_layer->Hwnd();
         OpenMenu(m, ui::StartScale(), user, true,
                  {{L"Lock", PowerLock}, {L"Sign out", PowerSignOut}}, start,
-                 [] { CloseStart(true); });
+                 StartLostForeground);
     }, [account, b, w = user.right - user.left](ID2D1DeviceContext* dc) {
         ui::Text(dc, account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, w - b - 12, b}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -190,7 +190,7 @@ void AddSort() {   // beside the title "Apps": the order of its rows, and a menu
     AddButton(Button::Apps, r, [m = g_monitor, r, byDate] {
         OpenMenu(m, ui::StartScale(), r, true,
                  {{L"by name", [] { SortAllApps(false); }, !byDate}, {L"by date installed", [] { SortAllApps(true); }, byDate}},
-                 g_layer->Hwnd(), [] { CloseStart(true); });
+                 g_layer->Hwnd(), StartLostForeground);
     }, [=](ID2D1DeviceContext* dc) {
         ui::Text(dc, text, look::kAppSort, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {0, 0, w, b}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -223,7 +223,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     g_scroll.Children().RemoveAll();
     g_groups.clear();
     g_tiles.clear();
-    if (scale != was) g_drawings.clear();   // none fits: gone before the new ones are drawn, so there are never two full sets
+    if (scale != was) g_drawings.clear();   // none fits any more. The old tiles keep theirs: RedrawStart holds them until the new ones are there
 
     g_page.Children().InsertAtTop(BuildBackground());
     g_header = c.CreateContainerVisual();

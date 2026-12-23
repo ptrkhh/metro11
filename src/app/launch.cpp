@@ -168,15 +168,21 @@ void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launc
     }).detach();
 }
 
-void ShowInFolder(std::wstring file) {
+void ShowInFolder(std::wstring file, HWND notify, LPARAM request) {
     AllowSetForegroundWindow(ASFW_ANY);   // as in ShellOpen
-    std::thread([file = std::move(file)] {
+    std::thread([file = std::move(file), notify, request] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         PIDLIST_ABSOLUTE item = nullptr;
         HRESULT hr = SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr);
-        if (SUCCEEDED(hr)) hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
+        if (SUCCEEDED(hr)) {
+            PostMessageW(notify, kFolderMessage, 1, request);
+            hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
+        }
         CoTaskMemFree(item);
-        if (FAILED(hr)) Log("launch: can't show %ls in its folder (0x%08lx)", file.c_str(), static_cast<unsigned long>(hr));
+        if (FAILED(hr)) {
+            Log("launch: can't show %ls in its folder (0x%08lx)", file.c_str(), static_cast<unsigned long>(hr));
+            PostMessageW(notify, kFolderMessage, 0, request);
+        }
         CoUninitialize();
     }).detach();
 }
@@ -201,14 +207,26 @@ void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner) {
         } else {
             Log("launch: can't start %ls as administrator (error %lu)", name.c_str(), error);
         }
-        PostMessageW(owner, kAdminMessage, started, 0);
+        const AdminResult result = started ? AdminResult::Started : error == ERROR_CANCELLED ? AdminResult::SaidNo : AdminResult::Failed;
+        PostMessageW(owner, kAdminMessage, WPARAM(result), 0);
         CoUninitialize();
     }).detach();
 }
 
-bool IsAdminQuestion(HWND window) {   // consent.exe runs as SYSTEM, so OpenProcess is refused: its name comes from a list of all processes
+bool IsAdminQuestion(HWND window) {
     DWORD pid = 0;
-    GetWindowThreadProcessId(window, &pid);
+    const DWORD thread = GetWindowThreadProcessId(window, &pid);
+    // consent.exe runs as SYSTEM, so this is refused, and its name comes from a list of all processes.
+    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        CloseHandle(process);
+        return false;
+    }
+    if (GetLastError() != ERROR_ACCESS_DENIED) return false;   // the window is gone
+    // One change of the foreground asks twice, and Windows uses a closed window's handle again: then the thread is another one.
+    static HWND lastWindow = nullptr;
+    static DWORD lastThread = 0, lastPid = 0;
+    static bool last = false;
+    if (window == lastWindow && thread == lastThread && pid == lastPid) return last;
     const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (all == INVALID_HANDLE_VALUE) return false;
     PROCESSENTRY32W p{sizeof p};
@@ -216,5 +234,8 @@ bool IsAdminQuestion(HWND window) {   // consent.exe runs as SYSTEM, so OpenProc
     for (BOOL more = Process32FirstW(all, &p); more && !found; more = Process32NextW(all, &p))
         found = p.th32ProcessID == pid && SameText(p.szExeFile, L"consent.exe");
     CloseHandle(all);
-    return found;
+    lastWindow = window;
+    lastThread = thread;
+    lastPid = pid;
+    return last = found;
 }

@@ -14,4 +14,4 @@ void SetMode(bool on);
 const Settings& CurrentSettings();
 void ChangeSettings(const std::function<void(Settings&)>& change);
 
-void NotifyStart(const wchar_t* text);   // a Windows notification with the title "Start layout". Never waits
+void NotifyStart(const wchar_t* text, const wchar_t* title = L"Start layout");   // a Windows notification. Never waits

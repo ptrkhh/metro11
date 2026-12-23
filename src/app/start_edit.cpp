@@ -311,7 +311,7 @@ void OpenTileMenu(int tile, bool keyboard) {
     const float scrolled = ScrollPosition();
     OpenMenu(StartMonitor(), ui::StartScale(),
              {view.rect.left - scrolled, view.rect.top, view.rect.right - scrolled, view.rect.bottom}, true, std::move(items),
-             StartLayer()->Hwnd(), [] { CloseStart(true); }, keyboard);
+             StartLayer()->Hwnd(), StartLostForeground, keyboard);
 }
 
 void OpenGroupMenu(int group) {
@@ -326,7 +326,7 @@ void OpenGroupMenu(int group) {
                      if (name != was) ChangeLayout([&](StartLayout& l) { RenameGroup(l, at, name); });   // an imported one can be too long for RenameGroup
                  });
              }}},
-             StartLayer()->Hwnd(), [] { CloseStart(true); });
+             StartLayer()->Hwnd(), StartLostForeground);
 }
 
 void OpenAppMenu(int row, bool keyboard) {
@@ -351,16 +351,13 @@ void OpenAppMenu(int row, bool keyboard) {
         CloseStart(true);
     }});
     if (const std::wstring type = std::filesystem::path(app->exe).extension(); SameText(type, L".exe") || SameText(type, L".msc")) {
-        items.push_back({L"Open file location", [exe = app->exe] {
-            ShowInFolder(exe);
-            CloseStart(true);
-        }});
+        items.push_back({L"Open file location", [exe = app->exe, name = app->name] { ShowAppFolder(exe, name); }});
         items.push_back({L"Run as administrator", [id = app->id, name = app->name] { RunAppAsAdmin(id, name); }});
     }
     const float scrolled = AppsScroller().Position();
     OpenMenu(StartMonitor(), ui::StartScale(),
              {view.rect.left - scrolled, view.rect.top, view.rect.right - scrolled, view.rect.bottom}, true, std::move(items),
-             StartLayer()->Hwnd(), [] { CloseStart(true); }, keyboard);
+             StartLayer()->Hwnd(), StartLostForeground, keyboard);
 }
 
 void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer) {

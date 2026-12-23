@@ -12,6 +12,7 @@
 
 namespace {
 constexpr double kStepMs = 2;   // a step begins no row after this long: most take under 1 ms, a few 3
+constexpr double kMissingMs = 5;   // the same for what is missing on the screen, while no pointer is down
 constexpr float kNear = 8;      // DIP: this near its place, the page takes taps. Its last 8 DIP take it a third of its time [C]
 constexpr float kNearShare = 0.01f;   // the same for the letters and back: the last 100 of 300 ms. A double tap's second one comes before
 constexpr float kPinch = 0.8f, kSpread = 1.25f;   // the fingers' distance over the first one, from where on the view turns
@@ -35,7 +36,8 @@ Turn& Zoom() {   // 0 shows the rows, 1 the letters
 
 void CALLBACK OnStep(HWND, UINT, UINT_PTR, DWORD) {
     // Under a finger only what it would find missing: now and then Windows takes 10 ms for a drawing, to make room.
-    if (!StartOpen() || !BuildApps(kStepMs, StartPressed())) KillTimer(nullptr, std::exchange(g_timer, 0));
+    const bool pressed = StartPressed(), missing = !pressed && AppsMissing();
+    if (!StartOpen() || !BuildApps(missing ? kMissingMs : kStepMs, pressed || missing)) KillTimer(nullptr, std::exchange(g_timer, 0));
 }
 }   // namespace
 

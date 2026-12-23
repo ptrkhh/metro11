@@ -75,7 +75,9 @@ struct PinchState {                         // a second finger down: with g_pres
 PanVelocity g_velocity, g_velocityY;
 bool g_appsDue = false;                     // a new app list came while a pointer was down
 int g_newShown = 0;                         // how many new apps Start's page says there are
-std::wstring g_asked;                       // the app of "Run as administrator" until that is over: Windows may be asking. Empty: none
+struct { std::wstring id, name; } g_asked;  // the app of "Run as administrator" until that is over: Windows may be asking. Empty: none
+struct Located { std::wstring name; unsigned generation; };   // an app of "Open file location"; g_generation then
+std::vector<Located> g_located;             // all of them: ShowInFolder's `request` is an index
 int g_focus = -1;                                // the keyboard's tile, or on All Apps its row, or -1
 wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along; or among the rows
 
@@ -141,7 +143,7 @@ void PrepareRows() {   // PrepareAppsPage, which numbers the rows anew: the keyb
 
 // Windows' own windows that Start stays open under: the touch keyboard and its like, and the question whether an app may run
 // as administrator.
-bool StaysUnder(HWND w) { return IsInputWindow(w) || (!g_asked.empty() && IsAdminQuestion(w)); }
+bool StaysUnder(HWND w) { return IsInputWindow(w) || (!g_asked.id.empty() && IsAdminQuestion(w)); }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
@@ -174,7 +176,7 @@ void Unpress() {
 void CloseOverTiles() {
     CloseMenu(true);   // its tile moves away
     SaveNameBox();   // so does its group (Ctrl + wheel, under the box): as a tap elsewhere
-    DropFocus();   // Enter must not start a tile there
+    DropFocus();   // Enter must not start a tile that has gone from the screen
 }
 
 // What every way out of the normal view ends first: the button, the wheel and the keys (Zoom), a pinch, and the arrows and
@@ -342,12 +344,11 @@ void OnDragTimer() {
     else DragTick();
 }
 
-// A second finger, at `p`, while the one of g_press, now at `first`, is down: a press, a hold or a pan becomes a pinch.
+// A second finger, at `p`, while the one of g_press, now at `first`, is down: a press, a hold or a pan becomes a pinch, also
+// when one of them lies on a button. So two fingers never open or press anything.
 void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_pinch.on || Dragging()) return;   // a third one; or a tile or group is on its way
     if (g_press.held && g_press.on.kind == Target::Nothing) return;   // that press is over: it was a pinch or a drag
-    if (g_press.on.kind == Target::Button) return;
-    if (!OnAppsPage() && ButtonAt(p) >= 0) return;   // on All Apps it is a pinch there too: two fingers never open a row
     if (g_press.swiping && g_press.panning) return;   // the page stays the first finger's
     const UINT32 one = g_press.id;
     TurnPage(OnAppsPage());   // the first finger may have stopped it on its way here
@@ -391,7 +392,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
             if (g_pinch.on) EndPinch();
             Unpress();
         }
-        if (MenuClosedBy(StartLayer()->Hwnd())) {   // nor does one beside a menu of Start's do more than close that
+        if (MenuClosedBy(StartLayer()->Hwnd(), pi.ptPixelLocation)) {   // nor does one beside a menu of Start's do more than close that
             g_press.down = g_press.held = true;
             g_press.id = id;
             return true;
@@ -519,8 +520,7 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         return;
     }
     if (SmallView() || g_pinch.on) return;
-    CloseMenu(true);   // its tile or group moves away, as in LeaveTiles
-    SaveNameBox();
+    CloseOverTiles();
     const float sign = upright ? -1.0f : 1.0f;   // wheel down, tilt right: right
     if (delta % WHEEL_DELTA == 0)
         PageScroller().ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
@@ -528,20 +528,33 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         PageScroller().ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
 }
 
-void OnAdminOver(bool started) {   // Windows has its answer, or didn't ask
-    const std::wstring app = std::exchange(g_asked, {});
-    if (started) {
-        NoteAppOpened(app);
+void OnAdminOver(AdminResult result) {   // Windows has its answer, or didn't ask
+    const auto app = std::exchange(g_asked, {});
+    if (result == AdminResult::Started) {
+        NoteAppOpened(app.id);
         CloseStart(true);   // also one that was closed and opened again meanwhile: the "Yes" was the user's last word
-    } else if (g_open && !ui::IsOurs(GetForegroundWindow())) {
-        ui::Activate(StartLayer()->Hwnd());   // Start is as it was, so it has the keyboard, also if the question kept that
+        return;
     }
+    if (result == AdminResult::Failed) NotifyStart((L"Windows couldn't start " + app.name + L" as administrator.").c_str(), L"Start");
+    if (g_open && !ui::IsOurs(GetForegroundWindow()))
+        ui::Activate(StartLayer()->Hwnd());   // Start is as it was, so it has the keyboard, also if the question kept that
+}
+
+void OnLocated(bool found, size_t request) {
+    if (request >= g_located.size()) return;
+    const Located& app = g_located[request];
+    if (!found) NotifyStart((L"metro11 couldn't show where " + app.name + L" is. Its file may be gone.").c_str(), L"Start");
+    else if (app.generation == g_generation) CloseStart(true);   // else it has closed since; one opened again stays
 }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (TypingMessage(msg, wp)) return true;   // also once Start has closed, as Windows Search comes forward
     if (msg == kAdminMessage) {   // Start can have closed meanwhile
-        OnAdminOver(wp != 0);
+        OnAdminOver(AdminResult(wp));
+        return true;
+    }
+    if (msg == kFolderMessage) {
+        OnLocated(wp != 0, size_t(lp));
         return true;
     }
     if (!StartLayer() || !g_open) return false;
@@ -580,7 +593,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
-            if (!zoomed && !PageMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
+            if (!zoomed && !PageMoving() && !LettersMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
             return true;
         }
         if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {
@@ -694,12 +707,18 @@ void SortAllApps(bool byDate) {
     RedrawStart();   // the button says the order
 }
 
+void ShowAppFolder(const std::wstring& file, const std::wstring& name) {
+    g_located.push_back({name, g_generation});
+    ShowInFolder(file, StartLayer()->Hwnd(), LPARAM(g_located.size() - 1));
+}
+
 void RunAppAsAdmin(const std::wstring& id, const std::wstring& name) {
-    if (!g_asked.empty()) {   // on a PC that doesn't dim the screen the user can get here; Windows' question lies over Start
+    if (!g_asked.id.empty()) {   // on a PC that doesn't dim the screen the user can get here; Windows' question lies over Start
         Log("start: %ls not started as administrator: an earlier question is still open", name.c_str());
+        NotifyStart((L"Windows is still asking about " + g_asked.name + L". Answer that first, then try " + name + L" again.").c_str(), L"Start");
         return;
     }
-    g_asked = id;
+    g_asked = {id, name};
     RunAsAdmin(id, name, StartLayer()->Hwnd());
 }
 
@@ -776,6 +795,8 @@ void StartToggle(HMONITOR monitor) {
         OpenStart(monitor);
     }
 }
+
+void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null while it is on its way: the hook says where to
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
