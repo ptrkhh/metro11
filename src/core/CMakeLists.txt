@@ -62,3 +62,6 @@ metro11_test(start_corner_test)
 
 target_sources(metro11_core PRIVATE launch_wait.cpp)
 metro11_test(launch_wait_test)
+
+target_sources(metro11_core PRIVATE drop_target.cpp)
+metro11_test(drop_target_test)
