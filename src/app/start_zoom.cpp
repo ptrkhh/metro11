@@ -92,14 +92,22 @@ void ZoomStartIn(int group) {
 }
 
 int GroupAt(D2D1_POINT_2F p) {
-    const std::vector<GroupView>& groups = GroupViews();
-    const float x = look::kStartLeft + (p.x - g_view.left) / g_view.scale;
-    for (size_t i = 0; i < groups.size(); ++i) {
-        const D2D1_RECT_F& r = groups[i].rect;
-        const float bottom = g_view.top + (r.bottom - r.top) * g_view.scale;
-        if (x >= r.left && x < r.right && p.y >= g_view.top - look::kGroupNameAbove && p.y < bottom) return int(i);
+    for (int i = 0; i < int(GroupViews().size()); ++i) {
+        const D2D1_RECT_F r = GroupOnScreen(i);
+        if (p.x >= r.left && p.x < r.right && p.y >= r.top - look::kGroupNameAbove && p.y < (g_zoomed ? r.bottom : r.top)) return i;
     }
     return -1;
+}
+
+D2D1_RECT_F GroupOnScreen(int group) {
+    const D2D1_RECT_F& r = GroupViews()[size_t(group)].rect;
+    if (!g_zoomed) return {r.left - ScrollPosition(), r.top, r.right - ScrollPosition(), r.bottom};
+    const float left = g_view.left + (r.left - look::kStartLeft) * g_view.scale;
+    return {left, g_view.top, left + (r.right - r.left) * g_view.scale, g_view.top + (r.bottom - r.top) * g_view.scale};
+}
+
+D2D1_POINT_2F FromZoomedOut(D2D1_POINT_2F p) {
+    return {look::kStartLeft + (p.x - g_view.left) / g_view.scale, GroupViews()[0].rect.top + (p.y - g_view.top) / g_view.scale};
 }
 
 void BeginPinch(D2D1_POINT_2F a, D2D1_POINT_2F b) {

@@ -51,7 +51,8 @@ void MoveGroup(StartLayout& l, size_t from, size_t before) {
 void RenameGroup(StartLayout& l, size_t group, std::wstring name) {
     if (group >= l.groups.size()) return;
     name.erase(0, std::find_if_not(name.begin(), name.end(), iswspace) - name.begin());
-    if (name.size() > 64) name.resize(IS_HIGH_SURROGATE(name[63]) ? 63 : 64);   // never half a character
+    if (name.size() > 64) name.resize(64);
+    if (!name.empty() && IS_HIGH_SURROGATE(name.back())) name.pop_back();   // never half a character: cut here, or by the text field
     while (!name.empty() && iswspace(name.back())) name.pop_back();
     l.groups[group].name = std::move(name);
 }

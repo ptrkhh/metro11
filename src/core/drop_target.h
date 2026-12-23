@@ -15,6 +15,14 @@ struct Drop {
 // the tile in each place, from the group's left edge; of equally close places the earliest. Its own place wins a tie and
 // is {false, dragged}.
 Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged, int rows, float pointerX, float x, float y);
+struct GroupSpan {      // a shown group, as the drag of one began
+    size_t group = 0;   // its index in the layout
+    float left = 0, right = 0;
+};
+// Where the group shown[dragged] goes with its centre at x, as MoveGroup's `before`: before the first other shown group
+// whose centre is right of x, else to the end of the layout, which has `groups` groups. So groups that don't show keep
+// their place among the others. Its own index: nothing changes.
+size_t FindGroupDrop(const std::vector<GroupSpan>& shown, size_t dragged, float x, size_t groups);
 // FindDrop's answer `drop`, which counts only what is shown, as the place in the layout for MoveTile or
 // MoveTileToNewGroup: just before the tile or group it names, or at the end of the group or the layout, so hidden tiles
 // keep their place among the others. `shown` has the shown tiles' places in `l`, grouped as FindDrop's `groups`.

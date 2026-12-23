@@ -57,6 +57,23 @@ int main() {
     CHECK(l.groups[0].name == L"Work");
     RenameGroup(l, 0, std::wstring(100, L'x'));
     CHECK(l.groups[0].name.size() == 64);
+    const std::wstring smile = L"\xD83D\xDE00", x63(63, L'x');   // one character of two units
+    RenameGroup(l, 0, x63 + smile);
+    CHECK(l.groups[0].name == x63);                                // the 64th unit is its first half: it goes whole
+    RenameGroup(l, 0, x63.substr(1) + smile + L"y");
+    CHECK(l.groups[0].name == x63.substr(1) + smile);              // just fits
+    RenameGroup(l, 0, x63 + smile[0]);
+    CHECK(l.groups[0].name == x63);                                // cut there already, by the text field
+
+    l = Two();
+    l.groups.push_back({L"C", {{L"e"}}});
+    MoveGroup(l, 0, 2);
+    CHECK(Text(l) == L"B:d A:abc C:e");   // backwards, to between two
+    MoveGroup(l, 0, 3);
+    CHECK(Text(l) == L"A:abc C:e B:d");   // ... and to the end
+    MoveGroup(l, 1, 1);
+    MoveGroup(l, 1, 2);
+    CHECK(Text(l) == L"A:abc C:e B:d");   // its own place, by either number
 
     const StartLayout before = l;   // what isn't there changes nothing
     UnpinTile(l, {5, 0});
@@ -65,6 +82,7 @@ int main() {
     MoveTile(l, {3, 0}, {0, 0});
     MoveTileToNewGroup(l, {0, 9}, 0);
     MoveGroup(l, 4, 0);
+    MoveGroup(l, 0, 4);
     RenameGroup(l, 4, L"no");
     CHECK(l == before);
 }

@@ -1,4 +1,5 @@
 #include "drop_target.h"
+#include "layout_edit.h"
 #include "check.h"
 
 int main() {
@@ -56,4 +57,29 @@ int main() {
     CHECK(!DropInLayout(l, shown, a, {false, a}) && !DropInLayout(l, shown, c, {false, c}));                 // its own place
     CHECK(!DropInLayout(l, shown, c, {true, {1, 0}}) && !DropInLayout(l, shown, c, {true, {2, 0}}));         // alone, beside its group
     CHECK(DropInLayout(l, shown, c, {true, {0, 0}}) == (Drop{true, {0, 0}}));     // alone, but elsewhere
+
+    // Groups. a b c d show, with other widths; h are hidden: h a h b c h d h. Their centres: 75, 385, 850, 1235.
+    StartLayout g;
+    for (const std::wstring name : {L"h", L"a", L"h", L"b", L"c", L"h", L"d", L"h"}) g.groups.push_back({name, {}});
+    const std::vector<GroupSpan> spans = {{1, 0, 150}, {3, 230, 540}, {4, 620, 1080}, {6, 1160, 1310}};
+    const auto dropped = [&](size_t dragged, float x) {   // the layout after it
+        StartLayout l = g;
+        MoveGroup(l, spans[dragged].group, FindGroupDrop(spans, dragged, x, l.groups.size()));
+        std::wstring s;
+        for (const TileGroup& t : l.groups) s += t.name;
+        return s;
+    };
+    CHECK(dropped(2, -500) == L"hcahbhdh");    // the first: before a, after the hidden one there
+    CHECK(dropped(3, 74) == L"hdahbchh");      // just left of a's centre ...
+    CHECK(dropped(3, 76) == L"hahdbchh");      // ... and just right of it: between, before b
+    CHECK(dropped(0, 386) == L"hhbachdh");     // past b's centre: before c, over the hidden one
+    CHECK(dropped(0, 900) == L"hhbchadh");     // past c's: just before d, after the hidden one between
+    CHECK(dropped(0, 5000) == L"hhbchdha");    // the last: after the hidden one there too
+    CHECK(dropped(2, 1236) == L"hahbhdhc");
+    // Its own place, wherever it is between its neighbours' centres, and with a hidden group beside it: no change
+    CHECK(FindGroupDrop(spans, 0, -900, 8) == 1 && FindGroupDrop(spans, 0, 384, 8) == 1);
+    CHECK(FindGroupDrop(spans, 1, 76, 8) == 3 && FindGroupDrop(spans, 1, 849, 8) == 3);
+    CHECK(FindGroupDrop(spans, 2, 386, 8) == 4 && FindGroupDrop(spans, 2, 1234, 8) == 4);
+    CHECK(FindGroupDrop(spans, 3, 851, 8) == 6 && FindGroupDrop(spans, 3, 9000, 8) == 6);
+    CHECK(FindGroupDrop({{2, 0, 150}}, 0, 700, 5) == 2);   // the only one
 }

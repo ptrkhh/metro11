@@ -35,6 +35,13 @@ Drop FindDrop(const std::vector<std::vector<TileSize>>& groups, TileRef dragged,
     return {false, {near, best <= dragged.tile ? best : best + 1}};
 }
 
+size_t FindGroupDrop(const std::vector<GroupSpan>& shown, size_t dragged, float x, size_t groups) {
+    size_t next = 0;   // the one it goes before
+    while (next < shown.size() && (next == dragged || (shown[next].left + shown[next].right) / 2 <= x)) ++next;
+    if (next == dragged + 1) return shown[dragged].group;
+    return next < shown.size() ? shown[next].group : groups;
+}
+
 std::optional<Drop> DropInLayout(const StartLayout& l, const std::vector<std::vector<TileRef>>& shown, TileRef dragged, const Drop& drop) {
     const auto [g, t] = drop.before;
     if (drop.newGroup) {

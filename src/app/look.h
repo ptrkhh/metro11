@@ -39,7 +39,8 @@ inline constexpr uint32_t kMenuLine = 0x33000000;   // between groups of items [
 // docs); the rest are starting values from the Windhawk 8.1 Start mod, for Plan 6 to measure.
 inline constexpr float kStartLeft = 120, kStartTop = 150;   // the tile area's left margin and least top
 inline constexpr float kStartTitle = 56, kStartTitleTop = 36, kStartTitleHeight = 76;   // "Start": Segoe UI Light 42 pt
-inline constexpr float kGroupName = 20, kGroupNameAbove = 36;
+inline constexpr float kGroupName = 20, kGroupNameAbove = 36, kGroupNameHeight = 28;
+inline constexpr float kNameBoxWidth = 280, kNameBoxHeight = 40, kNameBoxPad = 10;   // where a group's name is typed; height and pad [C]
 inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;

@@ -3,8 +3,8 @@
 #include "start_layout.h"
 #include "ui.h"
 
-// Start's layout as it changes (spec 9.5, Customize): start.json, the edits, and what makes them: the tile's menu and
-// dragging a tile. UI thread only.
+// Start's layout as it changes (spec 9.5, Customize): start.json, the edits, and what makes them: a tile's or group's menu,
+// and dragging one. UI thread only.
 bool LoadStartLayout();   // mode start. False: there is none, or it was broken and set aside, so the first run's pins are due
 void SaveStartLayout();   // as it is; only logs if start.json couldn't be read at the start. ChangeLayout calls it itself
 // Changes the layout, saves it, and redraws Start where it is scrolled, if it is open: the tiles slide from where they
@@ -19,12 +19,16 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change);
 bool ReplaceLayout(StartLayout layout);
 // The menu at a shown tile, an index in TileViews(): its size, "Always open a new window", Unpin from Start.
 void OpenTileMenu(int tile, bool keyboard);
+// The menu at a shown group, an index in GroupViews(): "Name group", which opens a box over its name's line (name_box.h).
+void OpenGroupMenu(int group);
 
-// Dragging a shown tile, an index in TileViews(). start.cpp has the pointer; its positions are Start DIPs.
-// `grabbed` is the point that stays under it, on the tile as it is on the screen now.
+// Dragging a shown tile, an index in TileViews(), or in the zoomed-out view a group, an index in GroupViews(). start.cpp
+// has the pointer; its positions are Start DIPs. `grabbed` is the point that stays under it, on the tile or group as it is
+// on the screen now.
 void BeginDrag(int tile, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer);
+void BeginGroupDrag(int group, D2D1_POINT_2F grabbed, D2D1_POINT_2F pointer);
 bool Dragging();
 void DragTo(D2D1_POINT_2F pointer);
 void DragTick();   // often, while Dragging(): the tiles may move under a pointer that rests
-void DropTile(D2D1_POINT_2F pointer);   // let go there: the tile settles where it showed, and the change is saved
-void EndDrag();    // every other way out: the tile and the others go back, nothing is saved. Nothing without a drag
+void DropDragged(D2D1_POINT_2F pointer);   // let go there: it settles where it showed, and the change is saved
+void EndDrag();    // every other way out: it and the others go back, nothing is saved. Nothing without a drag

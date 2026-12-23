@@ -7,7 +7,11 @@ bool ZoomedOut();             // the view Start shows or is on its way to; durin
 bool ZoomMoving();            // it is still on its way: what a pointer meets isn't where it will be
 void ZoomStartOut();          // from wherever the picture is, also in mid-pinch; so does the next one
 void ZoomStartIn(int group);  // to that group, an index in GroupViews(); -1: to where Start was scrolled before
-int GroupAt(D2D1_POINT_2F p); // the index in GroupViews() of the group there in the zoomed-out view, its name's line included; -1: none
+// The index in GroupViews() of the group there: zoomed out all of it and its name's line, in the normal view only that
+// line, also without a name. -1: none.
+int GroupAt(D2D1_POINT_2F p);
+D2D1_RECT_F GroupOnScreen(int group);          // where its tiles' area is now, in the view Start shows
+D2D1_POINT_2F FromZoomedOut(D2D1_POINT_2F p);  // what the zoomed-out view shows at p, in the DIPs of a GroupView's rect
 
 // Two fingers: the picture follows them. A spread goes to the group between the two.
 void BeginPinch(D2D1_POINT_2F a, D2D1_POINT_2F b);

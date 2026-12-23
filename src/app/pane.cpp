@@ -2,6 +2,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -56,9 +57,7 @@ uint64_t g_awaitPanelUntil = 0;         // a Windows panel was asked for: the ne
 
 bool KeptForWindowsPanel() { return g_windowsPanel || GetTickCount64() < g_awaitPanelUntil; }
 
-// Windows' own panels: Quick Settings and the Wi-Fi list (ShellHost), Notification Center (ShellExperienceHost),
-// the input switcher and touch keyboard (TextInputHost). The probe on the 2-in-1 saw the first two.
-bool IsWindowsPanel(HWND w) {
+bool IsFrom(HWND w, std::initializer_list<const wchar_t*> exes) {   // a window of a process with one of these names
     DWORD pid = 0;
     GetWindowThreadProcessId(w, &pid);
     const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -69,10 +68,14 @@ bool IsWindowsPanel(HWND w) {
     CloseHandle(process);
     if (!named) return false;
     const std::wstring exe = std::filesystem::path(path).filename().wstring();
-    for (const wchar_t* host : {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"})
-        if (_wcsicmp(exe.c_str(), host) == 0) return true;
+    for (const wchar_t* e : exes)
+        if (_wcsicmp(exe.c_str(), e) == 0) return true;
     return false;
 }
+
+// Windows' own panels: Quick Settings and the Wi-Fi list (ShellHost), Notification Center (ShellExperienceHost),
+// the input switcher and touch keyboard (TextInputHost). The probe on the 2-in-1 saw the first two.
+bool IsWindowsPanel(HWND w) { return IsFrom(w, {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"}); }
 
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) {
     if (!g_open || !w) return;
@@ -426,6 +429,7 @@ void ClosePane(bool animate) {
 bool PaneOpen() { return g_open; }
 bool PaneTakeForeground() { return g_open && ui::Activate(g_layer->Hwnd()); }
 bool PaneKept() { return g_open && KeptForWindowsPanel(); }
+bool IsInputWindow(HWND w) { return IsFrom(w, {L"TextInputHost.exe"}); }
 
 void OpenPowerMenu() {
     if (!g_open) return;
