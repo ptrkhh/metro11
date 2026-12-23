@@ -96,3 +96,24 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | S22 | Over Start: Win+C, then tap Start beside the bar; Win+I, then tap Start beside the pane | The bar or pane closes; Start stays, and gets the tap. | partly 2026-12-23 (95f4952), scripted: the bar, by tap and by right click. By hand: the pane |
 | S23 | Over Start: Win+I > Volume, then Esc; again, then Alt+Tab to an app | Start stays under the pane and Quick Settings; the Alt+Tab closes everything of ours. | partly 2026-12-23 (abfa59b), scripted: Volume, then Esc. By hand: Alt+Tab |
 | S21 | Account menu > Sign out (last, only with the user's consent: it ends the session) | Windows signs out; the next sign-in finds the mode's settings in place. | not run: the user said no |
+
+## Customizing Start (plan 4b)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| E1 | Hold a tile, right-click a tile, Menu key on a framed tile | The same menu at the tile, fully on screen at 100%, 120% and 140%. Nothing launches. |  |
+| E2 | Each size on a medium tile, then restart metro11 | It takes the size, the others slide; the size stays after the restart. |  |
+| E3 | "Always open a new window" on File Explorer: on, tap twice; off, tap | Two windows; then the open one comes forward. Other tiles aren't affected. |  |
+| E4 | Unpin a tile; unpin a group's last tile | It goes; the empty group goes with it. |  |
+| E5 | Drag a tile: within a group, to another, between two groups, past the last; by finger and mouse; hold until the menu opens and move on without lifting; rest the mouse for a second in mid-drag | What is under the finger stays there during the drag; it lands where it showed and the gaps close; between groups a new one appears; saved after a restart. The tile stays lifted while the pointer rests. |  |
+| E6 | Drag to the screen's edge with more groups than fit | Start scrolls; the drop lands there. |  |
+| E7 | In mid-drag: Esc; Start charm; Alt+Tab; rotate the screen | The tile is back at its old place; `start.json` is unchanged. |  |
+| E8 | Pinch, Ctrl + wheel, the "-" button; tap a group; Esc; tap a group far to the right; pinch on the touchpad | Follows the fingers; the group comes into view; Esc zooms in, the next one closes Start. No jump at the start or the end; the names are sharp at 100%, 120% and 140%. |  |
+| E9 | Zoomed out: drag a group; hold it > Name group; name one with the touch keyboard and with a hardware keyboard, also in another input language; an empty name; Esc at each step | It moves; the name shows in both views. Windows' touch keyboard closes neither the name box nor Start. |  |
+| E10 | Export, unpin a few tiles, import; in the file window: click, scroll and open a folder, by mouse and by touch | The file windows open maximized. The layout is back, icons included, without a second of blank tiles; `start.json.bak` holds the one before the import. The window opens in front and takes both. |  |
+| E11 | Import a text file that isn't a layout | A notice; nothing changes. |  |
+| E12 | A tile of an uninstalled app between two others; move its neighbours; reinstall the app | Its tile is back among the same neighbours. |  |
+| E13 | Suspend the app process in mid-drag | The watchdog clears it in about 3 s; `start.json` is whole. |  |
+| E14 | Tray > Import, then open Start over the file window, then Alt+Tab to it; exit the mode and open the tray menu | Start closes and the file window is usable. Export and Import are grey with the mode off. |  |
+| E15 | Tap the tile of an open app: Edge, File Explorer, a Store app; once more after the Desktop tile (all minimized); double-tap one | The tile flips to the app's window as it is, and nothing jumps when the flip ends. No yellow border. After the Desktop tile: the window, or the logo if the picture came too late. |  |
+| E16 | Tap the tiles of two open apps in quick succession; Esc and Win+C in mid-flip; an app that isn't running | The last one wins; Esc and the charms work as when an app starts; a starting app still flips to its logo. |  |
