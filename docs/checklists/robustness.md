@@ -117,3 +117,35 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | E14 | Tray > Import, then open Start over the file window, then Alt+Tab to it; exit the mode and open the tray menu | Start closes and the file window is usable. Export and Import are grey with the mode off. | partly 2026-12-23 (4b108ed), by hand (the user): grey with the mode off. Open: Start over the file window |
 | E15 | Tap the tile of an open app: Edge, File Explorer, a Store app; once more after the Desktop tile (all minimized); double-tap one | The tile flips to the app's window as it is, which covers the card all the way, and nothing jumps when the flip ends. No yellow border. After the Desktop tile: the window, or the logo if the picture came too late. | pass 2026-12-23 (4b108ed), by hand (the user): Edge, File Explorer, Store apps; minimized ones too |
 | E16 | Tap the tiles of two open apps in quick succession; Esc and Win+C in mid-flip; an app that isn't running | The last one wins; Esc and the charms work as when an app starts; a starting app still flips to its logo. | partly 2026-12-23 (4b108ed), by hand (the user): several open apps in quick succession, a starting app. Open: Esc and Win+C in mid-flip |
+
+## All Apps (plan 4c)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| L1 | Swipe up slowly, quickly, half way and back; the arrows; Ctrl + Tab | The page follows the finger, and settles without a jump. |  |
+| L2 | Swipe up at once after opening Start; once more within 5 s of starting metro11 | All Apps is there, complete, without a hitch. Just after the start icons may still be missing; they come by themselves within about 10 s. |  |
+| L3 | Scroll All Apps from end to end | Smooth; headings and names sharp at 100%, 120% and 140%; every app of Windows' own list is there. |  |
+| L4 | Tap an app that is closed, one that is open, one that is minimized | As from a tile: it flips from its icon. |  |
+| L5 | Pin an app; back to Start; restart metro11 | A medium tile at the end; still there after the restart. |  |
+| L6 | Unpin it from All Apps | Its tile is gone; an empty group goes with it. |  |
+| L7 | Uninstall, on a Store app and on a desktop app | Windows' page for it, or the list of apps. |  |
+| L8 | Open file location; Run as administrator, with Yes and with No | Its folder with the file marked; Windows' question comes to the front, not as a blinking taskbar button; No leaves Start open as it was. A web address or a document has neither item. |  |
+| L9 | Install an app from the Store and one with a setup program; open Start twice | "2 new apps installed"; both have NEW; opening one leaves "1 new app installed". |  |
+| L10 | Update a Store app | It isn't NEW, and keeps its place by date. (A setup program that makes a new shortcut can move its app by date.) |  |
+| L11 | By date, by name; restart metro11 | The order changes at once and is remembered. |  |
+| L12 | Pinch, tap a letter; the same by wheel, key and "-" | The heading is at the left margin. |  |
+| L13 | Type "Calculator" fast on Start, and on All Apps | Windows Search shows all of it, in order; no screenshot tool. | partly 2026-12-23 (27bb2a6), by hand (the user): Start, "works perfectly". Open: All Apps |
+| L14 | In mid-swipe and on All Apps: Win+C, Alt+Tab, rotate the screen, exit the mode | As on Start; nothing is left on the screen; the next opening shows the tiles. |  |
+| L15 | Suspend the app process on All Apps | The watchdog clears it in about 3 s. |  |
+| L16 | Plan 4b's E1, E5, E8 and E15 once more | As before. |  |
+| L17 | Sign in to Windows; again, and before Start opens by itself, open it with the Win key and start an app from it | Start opens once, with its icons, and not over that app. (One started from elsewhere is covered: accepted.) |  |
+| L18 | The first typing after a restart of Windows; a word with S; a space; another input language; the touch keyboard; Esc in Search | Search shows all of it. If the log says "dropped (another program came in front)", the 300 ms are too short. |  |
+| L19 | Over Start: Open file location of an app whose file is gone; pin with Start full; Run as administrator twice | A notice each time, seen over the full-screen Start, not only in the notification centre. |  |
+| L20 | Run as administrator: tap Start beside the question; open another menu before it comes; exit the mode while it is open | The question stays in front and can be answered; after Yes the app is in front. |  |
+| L21 | Tap apps in All Apps and tiles on Start, about ten each | The flip starts without a wait, and its icon is sharp until it is edge-on. |  |
+| L22 | Close from All Apps, in mid-swipe, and with the letters showing | The page shrinks as Start does; nothing of the other page shows. |  |
+| L23 | Two fingers, one of them on a button; double-tap a menu item, and Name group; tap a letter and touch elsewhere at once | No app opens and no button acts; the letter's heading stays. |  |
+| L24 | Arrow keys and the Menu key on the rows, then the wheel | The frame moves and scrolls into view; the wheel drops it. |  |
+| L25 | With All Apps, then with the letters showing: another accent, wallpaper, scale; rotate; sleep and wake; a second monitor with another scale | Everything is redrawn, sharp, in the same place. |  |
+| L26 | Drag a tile, and zoomed out a group, to the top edge | The tile passes above the header, the group below it; both can be dropped. |  |
+| L27 | Memory of the app process with 188 tiles, after opening Start and scrolling All Apps to its end | Compare with 182-183 MB before this plan. |  |

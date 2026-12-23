@@ -244,7 +244,7 @@ Three parts:
 - **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
 - **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
-- **Typing on Start:** opens Windows Search and passes the typed text on, if a reliable way exists [P; C details].
+- **Typing on Start:** opens Windows Search and passes the typed text on [P; C details]. Tried first: 10 of 10 words arrived whole and in order, 2026-12-23.
 - **Keyboard:** arrow keys move between tiles; Enter launches; Esc or Win returns to the last app [C].
 
 **All Apps** [P]:

@@ -197,7 +197,7 @@ int NextTile(const std::vector<TileRect>& tiles, int from, Way way);
     CHECK(NextTile(tiles, 0, Way::Left) == 0 && NextTile(tiles, 4, Way::Right) == 4);   // none that way
 ```
 
-- [ ] **Step 2:** Move the code; the tests pass. Plan 4b's throwaway harnesses report 0 problems before the move and after it: `.superpowers/keep/drag-harness` (its `sync.sh` and `run.ps1` need the new files), and the zoom's, `/tmp/claude-1000/s/535383707023/scratchpad/harness-zoom` and `harness-zoom-sim`, if they still exist; copy those to `.superpowers/keep` first, a restart deletes them. The PC must be unlocked, but for `harness-zoom-sim`: locked, the others see no frames and report "nothing seen" (the kept `out.txt`, 219 problems, looks like such a run). List every changed function body in the report.
+- [ ] **Step 2:** Move the code; the tests pass. Plan 4b's throwaway harnesses report 0 problems before the move and after it: `.superpowers/keep/drag-harness` (its `sync.sh` and `run.ps1` need the new files), and the zoom's, `harness-zoom` and `harness-zoom-sim`, there too. The PC must be unlocked, but for `harness-zoom-sim`: locked, the others see no frames and report "nothing seen" (the kept `out.txt`, 219 problems, looks like such a run). List every changed function body in the report.
 - [ ] **Step 3:** Commit: `refactor: scrolling, turning and the press target ready for a second page`
 
 ### Task 3: The rules of All Apps
@@ -417,7 +417,7 @@ void TurnPage(bool toApps);         // from wherever it is
 void BeginSwipe();
 void SwipeTo(float upDip);          // since BeginSwipe
 void EndSwipe(float upVelocity);
-void PrepareAppsPage();             // after an opening, and when what it shows has changed: builds in steps of at most 8 ms, column by column
+void PrepareAppsPage();             // after an opening, and when what it shows has changed: builds in steps of 2 ms (5 for rows missing on the screen while no pointer is down), column by column; one drawing can take longer
 void ResetPage();                   // Start's own page, at once: for an opening
 ```
 
@@ -440,12 +440,12 @@ void ResetPage();                   // Start's own page, at once: for an opening
 
 - **Tap or click** a row, or Enter: the app opens as from its tile, with the flip from the row's plate. `OpenSplash` takes a drawing of just that square as `face`, not the row's: it is drawn at the tap, at 6 times the monitor's scale, because it grows about 12-fold before it is edge-on. The "Always open a new window" switch belongs to tiles; from All Apps a tap goes to the open window.
 - **Hold (500 ms), right-click, or the Menu key:** the menu at the row:
-  - "Pin to Start", or "Unpin from Start" if it is pinned. Through `ChangeLayout`, so it is saved and backed up as every change; Start shows it when the user goes back. The layout full: `NotifyStart`.
+  - "Pin to Start", or "Unpin from Start" if it is pinned. Through `ChangeLayout`, so it is saved and backed up as every change; Start shows it when the user goes back. The layout full: `NotifyStart`. So do failures: a file that is gone, an app Windows couldn't start as administrator, a second request while Windows still asks about the first.
   - "Uninstall": for a packaged app `ms-settings:appsfeatures-app?<package family name>`, else `ms-settings:appsfeatures`.
   - Only for an app whose `exe` ends in `.exe` or `.msc`:
     - "Open file location": `SHOpenFolderAndSelectItems` on a worker thread, after `AllowSetForegroundWindow` as in `ShellOpen`.
     - "Run as administrator": `ShellExecuteExW` with the verb `runas` on the app's Apps folder item, on a worker thread, with Start's window as `hwnd`. Start keeps the foreground until the call returns. Without an owner window in the foreground Windows asks only by a blinking button on the taskbar, and ours is hidden. Once the app has started, Start closes and `NoteAppOpened` is called. A "No" (`ERROR_CANCELLED`) is not an error and shows nothing; Start stays. On a PC that doesn't dim the screen for the question, it is a window of `consent.exe` on our desktop: until the call returns, that one taking the foreground doesn't close Start.
-  - Start closes for "Uninstall" and "Open file location".
+  - Start closes for "Uninstall", and for "Open file location" once the file is found.
 - **Mouse:** the wheel scrolls; a press that moves doesn't drag a row.
 - **Keyboard:** the arrow keys use `NextTile` on the rows, with the same frame as Start's; the focus is dropped when the page changes.
 - **"by name ⌄"**: a menu with a tick at the current order. A choice is saved, and the page is built again from its beginning.
@@ -461,6 +461,7 @@ void ResetPage();                   // Start's own page, at once: for an opening
 - The rows shrink to 0.7 and fade out while the squares grow from 1.3 and fade in, 300 ms on the main curve; the way back is the reverse. It doesn't follow the fingers: a pinch switches once their distance is under 0.8 of the first one, a spread once it is over 1.25.
 - A tap on a square goes back with that heading at the left margin, as far as the scroll allows. Esc, a spread, Ctrl + wheel up and Ctrl + plus go back to where the page was.
 - As in Start's zoomed-out view: no row can be pressed there or during the turn, a swipe down still goes to Start, and the arrow keys do nothing.
+- On a very low screen (under about 460 DIP: 1080p at 175% with Start at 140%) the last squares end below the screen. The rows still reach every app.
 
 - [ ] **Step 1:** Build it. All tests pass. Commit: `feat: the letters of All Apps`
 - [ ] **Step 2:** Device check with the user: pinch, tap a letter near the end, back; the same by date, by wheel and by key.
@@ -476,7 +477,7 @@ Windows has no documented way to open its search with a text in it (the `ms-sear
 - [ ] **Step 1: Try it first, with the user at the PC.** A throwaway program outside the repo, with a window and a hook of its own, does what Step 2 describes and logs the times, never the text. The user types "Calculator" as fast as they can, with the capital C. Ten runs, on the user's yes. Try sending at once when `SearchHost.exe` has the foreground, then 50, 100 and 200 ms after that. If no wait gives 10 of 10, complete and in order, stop: leave typing out, say so in the spec, and tell the user.
 - [ ] **Step 2:** Build it, with the wait found in Step 1:
   - A printable character on either page, with no menu, name box or drag: it is kept, the hook starts holding, Windows Search opens, and Start stays until that has the foreground. Printable is a `WM_CHAR` from 0x20 on, but not 0x7F: that includes letters made with AltGr, and leaves out what Ctrl and Alt make. What still reaches Start after that is kept too.
-  - `keys.h` gets `void HoldKeys();` and `std::vector<INPUT> TakeHeldKeys();`. Taking doesn't end the holding, or the next keys would overtake these: take and send go on until nothing new came meanwhile (`key_hold.h`, from the trial). The hook runs on a thread of its own, so the held keys are shared under a lock. It keeps every press and release in order, except injected ones, Win, and what is pressed with Win. It stops by itself after 2.5 s, so a hung app never leaves the keyboard dead.
+  - `keys.h` gets `HoldKeys` and `TakeHeldKeys`. Taking doesn't end the holding, or the next keys would overtake these: take and send go on until nothing new came meanwhile (`key_hold.h`, from the trial). The hook runs on a thread of its own, so the held keys are shared under a lock. It keeps every press and release in order, except injected ones, Win, and what is pressed with Win. It stops by itself after 2.5 s, so a hung app never leaves the keyboard dead.
   - When `SearchHost.exe` has the foreground, the kept text and then the held keys are sent in one `SendInput`. Just before, the foreground is checked again. So Backspace, Space and Enter typed meanwhile do in Search what they do there.
   - If it isn't Windows Search, or 2 s have passed without it: the text and the held presses are dropped. Only the held releases are sent, so no key stays down.
   - The log says that text was passed on or dropped, never which.
