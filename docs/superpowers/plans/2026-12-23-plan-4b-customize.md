@@ -22,7 +22,7 @@
 ## Decisions made before this plan
 
 The user, 2026-12-23:
-- **Tile commands** sit in a small white menu at the tile, for tap-and-hold and right-click alike [U]. No command bar, one tile at a time.
+- **Tile commands** sit in a small white menu at the tile, for tap-and-hold and right-click alike [U]. No command bar, one tile at a time. A tap outside it only closes it and starts nothing [U, added while building].
 - **"Always open a new window"** is a switch on each tile, in that menu [U]. It is off for every tile, File Explorer included: a tap goes to the open window, as in Windows 8.1 [U]. It replaces the tray's "Tiles always open a new window".
 - **No one-time "Open new window"** item [U].
 - **The design as a whole** [U: "sounds good"]: the menu, moving, the zoomed-out view, group names, export and import, and the small fixes below.

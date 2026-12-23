@@ -101,7 +101,7 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 
 | # | Do | Expect | Result |
 | --- | --- | --- | --- |
-| E1 | Hold a tile, right-click a tile, Menu key on a framed tile | The same menu at the tile, fully on screen at 100%, 120% and 140%. Nothing launches. |  |
+| E1 | Hold a tile, right-click a tile, Menu key on a framed tile; then tap another tile | The same menu at the tile, fully on screen at 100%, 120% and 140%. Nothing launches; the tap only closes the menu. |  |
 | E2 | Each size on a medium tile, then restart metro11 | It takes the size, the others slide; the size stays after the restart. |  |
 | E3 | "Always open a new window" on File Explorer: on, tap twice; off, tap | Two windows; then the open one comes forward. Other tiles aren't affected. |  |
 | E4 | Unpin a tile; unpin a group's last tile | It goes; the empty group goes with it. |  |
@@ -115,5 +115,5 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | E12 | A tile of an uninstalled app between two others; move its neighbours; reinstall the app | Its tile is back among the same neighbours. |  |
 | E13 | Suspend the app process in mid-drag | The watchdog clears it in about 3 s; `start.json` is whole. |  |
 | E14 | Tray > Import, then open Start over the file window, then Alt+Tab to it; exit the mode and open the tray menu | Start closes and the file window is usable. Export and Import are grey with the mode off. |  |
-| E15 | Tap the tile of an open app: Edge, File Explorer, a Store app; once more after the Desktop tile (all minimized); double-tap one | The tile flips to the app's window as it is, and nothing jumps when the flip ends. No yellow border. After the Desktop tile: the window, or the logo if the picture came too late. |  |
+| E15 | Tap the tile of an open app: Edge, File Explorer, a Store app; once more after the Desktop tile (all minimized); double-tap one | The tile flips to the app's window as it is, which covers the card all the way, and nothing jumps when the flip ends. No yellow border. After the Desktop tile: the window, or the logo if the picture came too late. |  |
 | E16 | Tap the tiles of two open apps in quick succession; Esc and Win+C in mid-flip; an app that isn't running | The last one wins; Esc and the charms work as when an app starts; a starting app still flips to its logo. |  |

@@ -239,7 +239,7 @@ Three parts:
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
 - **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. Each tile has its own switch, "Always open a new window", in its menu; it is off for every tile at first [U, 2026-12-23].
 - **Desktop tile:** shows the desktop, like Win+D.
-- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", Unpin from Start [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
+- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", Unpin from Start [U, 2026-12-23]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom); also Ctrl + mouse wheel and a "-" button at the bottom right. Tap a group to go to it, drag one to move it [U, 2026-12-23].
 - **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
