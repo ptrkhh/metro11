@@ -1,0 +1,26 @@
+#pragma once
+#include <windows.h>
+#include <d2d1_1.h>
+#include <string>
+#include <vector>
+#include "scroller.h"
+#include "ui.h"
+
+// What All Apps shows (spec 9.5), but for its title and buttons (start_view.cpp). UI thread only. DIPs are Start's, from the
+// monitor's top-left.
+struct AppRow {
+    std::wstring app;               // the Apps folder ID
+    D2D1_RECT_F rect;               // the whole row, with the page scrolled to the start
+    D2D1_RECT_F plate;              // the icon's square: the flip starts from it
+    ui::wuc::SpriteVisual visual{nullptr};   // the whole row, drawn as one picture; null until its turn in BuildApps
+};
+const std::vector<AppRow>& AppRowViews();
+int AppRowAt(D2D1_POINT_2F p);      // as it is scrolled; -1: none
+Scroller& AppsScroller();
+ui::wuc::ContainerVisual AppsVisual();   // all of it
+
+// Sorts the apps and gives the rows their places for StartMon(). A row that was there goes to its new place at once and
+// keeps its picture until BuildApps has the new one. Row numbers change here and nowhere else.
+void PlanApps();
+// Draws rows for about `ms`, the columns on the screen first; or `missingOnly` what is missing there. False: all are done.
+bool BuildApps(double ms, bool missingOnly);

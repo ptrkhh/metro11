@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "apps.h"
+#include "scroller.h"
 #include "start_layout.h"
 #include "ui.h"
 
@@ -20,17 +21,19 @@ struct GroupView {
     D2D1_RECT_F rect;               // its tiles' area
     ui::wuc::ContainerVisual visual{nullptr};
 };
-struct Button {   // something at the top right, or the "-": not scrolled, pressed like a tile
+struct Button {   // something at the top right, the "-" or an arrow: not scrolled, pressed like a tile
+    enum Where { Always, Tiles, Apps } where;   // on both pages; on Start's own, but not zoomed out; on All Apps
     D2D1_RECT_F rect;
     std::function<void()> invoke;
     ui::wuc::SpriteVisual visual{nullptr};
-    bool normalOnly = false;        // not there in the zoomed-out view
 };
 
 StartLayout& Layout();              // start.json's tiles, hidden ones too
 // Everything Start shows, for `monitor` at the current settings. The first build makes the layer, which sends its
-// messages to `handler`. `zoomOut` is what the "-" button does.
-void BuildView(HMONITOR monitor, const ui::Layer::Handler& handler, std::function<void()> zoomOut);
+// messages to `handler`. `zoomOut` is what the "-" button does, `turnPage` what the arrows do. All Apps' rows are
+// apps_view.cpp's.
+void BuildView(HMONITOR monitor, const ui::Layer::Handler& handler, std::function<void()> zoomOut,
+               std::function<void(bool toApps)> turnPage);
 ui::Layer* StartLayer();            // null before the first build
 HMONITOR StartMonitor();            // the last build's; null before it
 void SetStartMonitor(HMONITOR monitor);
@@ -49,6 +52,7 @@ const std::vector<Button>& Buttons();
 int TileAt(D2D1_POINT_2F p);        // in the normal view, as it is scrolled; -1: none
 int ButtonAt(D2D1_POINT_2F p);      // -1: none
 
+Scroller& TilesScroller();          // Start's own page's; the functions below are short for it
 float ScrollPosition();
 float ScrollEnd();                  // the furthest it scrolls
 ULONGLONG ScrolledAt();             // GetTickCount64 when the tiles last moved

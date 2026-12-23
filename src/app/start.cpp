@@ -10,6 +10,8 @@
 #include "account.h"
 #include "actions.h"
 #include "apps.h"
+#include "apps_page.h"
+#include "apps_view.h"
 #include "charms.h"
 #include "corners.h"
 #include "edges.h"
@@ -19,6 +21,7 @@
 #include "menu.h"
 #include "motion.h"
 #include "name_box.h"
+#include "new_apps.h"
 #include "pan_velocity.h"
 #include "pane.h"
 #include "splash.h"
@@ -49,25 +52,28 @@ constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: abou
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
 struct Target {                             // what lies under a pointer
-    enum Kind { Nothing, Tile, Group, Button } kind = Nothing;   // a group: zoomed out all of it, else its name's line
-    int index = -1;                         // in TileViews(), GroupViews() or Buttons()
+    enum Kind { Nothing, Tile, Group, Button, Row } kind = Nothing;   // a group: zoomed out all of it, else its name's line
+    int index = -1;                         // in TileViews(), GroupViews(), Buttons() or AppRowViews()
 };
 struct PressState {                         // the one pointer down on Start
     bool down = false;
     UINT32 id = 0;
     D2D1_POINT_2F at{};                     // where it went down, Start DIPs
-    float startPosition = 0;                // the tracker's position then
+    float startPosition = 0;                // the page's scroll then
     bool panning = false;
     Target on;                              // what it pressed; Nothing also once the press can't use it any more
     bool right = false;                     // made with the right mouse button (or the pen's): for a menu
     bool held = false;                      // it opened or closed a menu or the name box, or lifted its tile or group: letting go does nothing
+    bool swiping = false;                   // its pan turns the page: an upright one, or it stopped a page on its way
 } g_press;
 struct PinchState {                         // a second finger down: with g_press's, whose `at` is then where it is now
     bool on = false;
     UINT32 id = 0;
     D2D1_POINT_2F at{};                     // where it is now
 } g_pinch;
-PanVelocity g_velocity;
+PanVelocity g_velocity, g_velocityY;
+bool g_appsDue = false;                     // a new app list came while a pointer was down
+int g_newShown = 0;                         // how many new apps Start's page says there are
 int g_focus = -1;                                // the keyboard's tile, or -1
 wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along
 
@@ -122,8 +128,11 @@ std::vector<std::wstring> PinnedIds() {
     return ids;
 }
 
+Scroller& PageScroller() { return OnAppsPage() ? AppsScroller() : TilesScroller(); }
+
 void ShowPressed(const Target& on, bool down) {   // a group doesn't show it
     if (on.kind == Target::Tile) ui::Press(TileViews()[size_t(on.index)].visual, down);
+    else if (on.kind == Target::Row) ui::Press(AppRowViews()[size_t(on.index)].visual, down);
     else if (on.kind == Target::Button) ui::Press(Buttons()[size_t(on.index)].visual, down);
 }
 
@@ -132,23 +141,44 @@ void Unpress() {
     KillTimer(StartLayer()->Hwnd(), kDragTimer);
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
     ShowPressed(g_press.on, false);
+    if (g_press.swiping && g_open) EndSwipe(0);   // on to the nearer page; as Start closes, it stays where it is
     g_press = {};
     g_pinch = {};   // the picture stays as the fingers left it: Start closes, or the caller moves it on
+    if (std::exchange(g_appsDue, false)) PostMessageW(g_app, kAppsMessage, 0, 0);   // later: the caller may still use a tile's number
 }
 
-// What every way out of the normal view ends first: the button, the wheel and the keys (Zoom), and a pinch.
-void LeaveTiles() {
-    Unpress();
+void CloseOverTiles() {
     CloseMenu(true);   // its tile moves away
     SaveNameBox();   // so does its group (Ctrl + wheel, under the box): as a tap elsewhere
     DropFocus();   // Enter must not start a tile there
 }
 
+// What every way out of the normal view ends first: the button, the wheel and the keys (Zoom), a pinch, and the arrows and
+// keys that turn the page.
+void LeaveTiles() {
+    Unpress();
+    CloseOverTiles();
+}
+
 void Zoom(bool out, int group = -1) {   // in: to that group, or to where Start was scrolled before
+    if (OnAppsPage()) return;
     if (out == ZoomedOut() && !g_pinch.on) return;   // there already, or on its way
     LeaveTiles();
+    TurnPage(false);   // a finger may have been turning it
     if (out) ZoomStartOut();
     else ZoomStartIn(group);
+}
+
+void GoToPage(bool apps) {   // the arrows and the keys, from wherever the pages are
+    if (ZoomedOut() || g_pinch.on) Zoom(false);   // both at once
+    else LeaveTiles();
+    TurnPage(apps);
+}
+
+// The finger of g_press turns the page from here on: its pan is upright, or it stopped a page on its way.
+void TakePage() {
+    g_press.swiping = true;
+    BeginSwipe();
 }
 
 void FinishPinch(UINT32 lifted) {   // the view settles; the other finger does nothing until it lifts too
@@ -199,7 +229,12 @@ void InvokeTile(int i) {
 
 Target TargetAt(D2D1_POINT_2F p, bool right) {   // `right`: for a menu, which a button doesn't have
     if (const int i = right ? -1 : ButtonAt(p); i >= 0) return {Target::Button, i};
-    if (ZoomMoving()) return {};   // the view is still on its way: the second tap of a double tap on a group would start an app
+    // The view is still on its way: the second tap of a double tap on a group would start an app.
+    if (ZoomMoving() || PageMoving()) return {};
+    if (OnAppsPage()) {
+        const int i = AppRowAt(p);
+        return i >= 0 ? Target{Target::Row, i} : Target{};
+    }
     if (const int i = ZoomedOut() ? -1 : TileAt(p); i >= 0) return {Target::Tile, i};
     if (const int i = GroupAt(p); i >= 0) return {Target::Group, i};
     return {};
@@ -210,12 +245,16 @@ bool StillAt(const Target& on, D2D1_POINT_2F p) {   // what was pressed is still
     case Target::Tile: return TileAt(p) == on.index;
     case Target::Group: return GroupAt(p) == on.index;
     case Target::Button: return ButtonAt(p) == on.index;
+    case Target::Row: return AppRowAt(p) == on.index;
     case Target::Nothing: break;
     }
     return false;
 }
 
-void OpenItsMenu(const Target& on) { on.kind == Target::Tile ? OpenTileMenu(on.index, false) : OpenGroupMenu(on.index); }
+void OpenItsMenu(const Target& on) {   // a row has none yet
+    if (on.kind == Target::Tile) OpenTileMenu(on.index, false);
+    else if (on.kind == Target::Group) OpenGroupMenu(on.index);
+}
 
 // Not a group by its name in the normal view.
 bool CanLift() { return g_press.on.kind == Target::Tile || (g_press.on.kind == Target::Group && ZoomedOut()); }
@@ -264,8 +303,10 @@ void OnSecondFinger(UINT32 id, D2D1_POINT_2F p, D2D1_POINT_2F first) {
     if (g_pinch.on || Dragging()) return;   // a third one; or a tile or group is on its way
     if (g_press.held && g_press.on.kind == Target::Nothing) return;   // that press is over: it was a pinch or a drag
     if (g_press.on.kind == Target::Button || ButtonAt(p) >= 0) return;
+    if (OnAppsPage() || (g_press.swiping && g_press.panning)) return;   // the page stays the first finger's
     const UINT32 one = g_press.id;
     LeaveTiles();   // also the menu of a hold
+    TurnPage(false);   // the first finger may have stopped it on its way here
     g_press.down = true;
     g_press.id = one;
     g_press.at = first;
@@ -310,17 +351,21 @@ bool OnPointer(UINT msg, WPARAM wp) {
             g_press.id = id;
             return true;
         }
-        g_press = {true, id, p, ScrollPosition(), false, TargetAt(p, right), right};
+        g_press = {true, id, p, PageScroller().Position(), false, TargetAt(p, right), right};
         if (g_press.on.kind == Target::Button) {
             ShowPressed(g_press.on, true);
             return true;
         }
         DropFocus();   // the pointer takes over from the keyboard
         if (finger) {
-            if (GetTickCount64() - ScrolledAt() < 100) g_press.on = {};   // still coasting: this touch only stops the tiles [C]
-            ScrollTo(ScrollPosition());   // a finger going down stops the inertia [C]
+            Scroller& scroller = PageScroller();
+            if (GetTickCount64() - scroller.MovedMs() < 100) g_press.on = {};   // still coasting: this touch only stops the page [C]
+            scroller.ScrollTo(scroller.Position());   // a finger going down stops the inertia [C]
+            if (!right && PageMoving()) TakePage();   // and a page on its way
             g_velocity.Reset();
+            g_velocityY.Reset();
             g_velocity.Add(p.x, pi.dwTime);
+            g_velocityY.Add(p.y, pi.dwTime);
         }
         if (g_press.on.kind == Target::Nothing) return true;
         ShowPressed(g_press.on, true);
@@ -356,22 +401,34 @@ bool OnPointer(UINT msg, WPARAM wp) {
         }
         if (g_press.on.kind == Target::Button || g_press.right) return true;   // nor does a press on a button, or for a menu
         g_velocity.Add(p.x, pi.dwTime);
+        g_velocityY.Add(p.y, pi.dwTime);
         if (!g_press.panning && moved >= kTapSlop) {
             g_press.panning = true;
-            g_press.at = p;   // pan from here, so the tiles don't jump by the slop
+            if (!g_press.swiping && !ZoomedOut() && std::abs(p.y - g_press.at.y) > std::abs(p.x - g_press.at.x)) {
+                CloseOverTiles();   // the keyboard can have opened one, or its frame, since the finger went down
+                TakePage();
+            }
+            g_press.at = p;   // pan from here, so the page doesn't jump by the slop
             KillTimer(StartLayer()->Hwnd(), kHoldTimer);
             ShowPressed(g_press.on, false);
             g_press.on = {};
         }
-        if (g_press.panning && !ZoomedOut()) ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
+        if (!g_press.panning || ZoomedOut()) return true;
+        if (g_press.swiping) SwipeTo(g_press.at.y - p.y);
+        else PageScroller().ScrollTo(g_press.startPosition - (p.x - g_press.at.x));
         return true;
     }
     case WM_POINTERUP: {
         if (!g_press.down || id != g_press.id) return true;   // handled too, or Windows could make a right click of it
         if (Dragging() && info && !IS_POINTER_CANCELED_WPARAM(wp)) DropDragged(p);
         const PressState press = g_press;
+        if (press.swiping && press.panning && info && !IS_POINTER_CANCELED_WPARAM(wp)) {   // else Unpress ends it
+            SwipeTo(press.at.y - p.y);
+            g_velocityY.Add(p.y, pi.dwTime);
+            EndSwipe(-g_velocityY.Velocity());
+        }
         Unpress();
-        if (IS_POINTER_CANCELED_WPARAM(wp) || press.held) return true;   // no tap, no fling; a hold's menu stays open
+        if (IS_POINTER_CANCELED_WPARAM(wp) || press.held || press.swiping) return true;   // no tap, no fling; a hold's menu stays open
         if (press.right) {
             if (info && StillAt(press.on, p)) OpenItsMenu(press.on);
             return true;
@@ -381,7 +438,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (press.panning) {
             if (ZoomedOut()) return true;   // it doesn't scroll
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
-            ScrollBy(-g_velocity.Velocity());   // the fling
+            PageScroller().ScrollBy(-g_velocity.Velocity());   // the fling
         } else if (!info || !StillAt(press.on, p)) {
             return true;
         } else if (press.on.kind == Target::Button) {
@@ -418,9 +475,9 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
     SaveNameBox();
     const float sign = upright ? -1.0f : 1.0f;   // wheel down, tilt right: right
     if (delta % WHEEL_DELTA == 0)
-        ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
+        PageScroller().ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
     else
-        ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
+        PageScroller().ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
 }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
@@ -447,13 +504,21 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             Zoom(wp == VK_OEM_MINUS || wp == VK_SUBTRACT);
             return true;
         }
+        if (GetKeyState(VK_CONTROL) < 0 && wp == VK_TAB) {
+            if (!repeat) GoToPage(!OnAppsPage());
+            return true;
+        }
+        if (wp == VK_ESCAPE && !repeat && OnAppsPage()) {
+            GoToPage(false);
+            return true;
+        }
         if (wp == VK_ESCAPE && !repeat) {   // back to the last app [C]
             CloseStart(true);
             ui::RestoreForeground();
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
-            if (!zoomed) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
+            if (!zoomed && !OnAppsPage() && !PageMoving()) MoveFocus(wp == VK_LEFT ? Way::Left : wp == VK_RIGHT ? Way::Right : wp == VK_UP ? Way::Up : Way::Down);
             return true;
         }
         if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0 && !repeat) {
@@ -496,8 +561,10 @@ void Build(HMONITOR m) {
     if (g_pinch.on) FinishPinch(g_pinch.id);
     g_focus = -1;
     g_frame = nullptr;
+    ShowPressed(g_press.on, false);   // a row's visual stays
     g_press.on = {};   // a press caught by a rebuild launches nothing; a pan carries on
-    BuildView(m, StartMessage, [] { Zoom(true); });
+    g_newShown = NewAppCount();
+    BuildView(m, StartMessage, [] { Zoom(true); }, GoToPage);
 }
 }   // namespace
 
@@ -520,6 +587,10 @@ bool ImportStartLayout(StartLayout layout) {
 }
 
 void OnAppsChanged() {
+    if (g_open && g_press.down) {   // drawing the tiles again would stall what a finger does, and end a drag. Unpress asks again
+        g_appsDue = true;
+        return;
+    }
     const auto apps = Apps();
     if (g_firstRun && !apps->empty()) {
         Layout() = FirstRunPins(*apps);
@@ -536,8 +607,10 @@ void OnAppsChanged() {
         if (!was || !now) return was == now;
         return was->name == now->name && was->tileColor == now->tileColor && was->icon == now->icon;
     };
+    if (!g_open) return;
     const std::vector<std::wstring> ids = PinnedIds();
-    if (g_open && !std::all_of(ids.begin(), ids.end(), same)) RedrawStart();
+    if (NewAppCount() == g_newShown && std::all_of(ids.begin(), ids.end(), same)) PrepareAppsPage();
+    else RedrawStart();
 }
 
 void RedrawStart() {
@@ -548,6 +621,7 @@ void RedrawStart() {
     ScrollStep(0);   // it stays exactly where it is, within the new end
     g_focus = SameTile(before, focus, TileViews());
     ShowFocus(false);   // it stays scrolled where it was
+    PrepareAppsPage();
 }
 
 void RelayoutStart() {
@@ -556,6 +630,11 @@ void RelayoutStart() {
     SaveNameBox();   // as a tap elsewhere: its place was the old display's
     RedrawStart();
     StartLayer()->Place(StartMonitor(), {0, 0, StartMon().w, StartMon().h}, ui::StartScale());
+    if (!g_press.swiping) return;   // the finger on the page is somewhere else on it now: it does nothing more until it lifts
+    const UINT32 id = g_press.id;
+    Unpress();
+    g_press.down = g_press.held = true;
+    g_press.id = id;
 }
 
 void OpenStart(HMONITOR m) {
@@ -567,6 +646,7 @@ void OpenStart(HMONITOR m) {
     ui::RememberForeground();
     CloseCharms(true);   // the bar or pane gives way (the Start charm opens Start)
     ResetZoom();
+    ResetPage();
     Build(m);
     ++g_generation;
     StartLayer()->Place(m, {0, 0, StartMon().w, StartMon().h}, ui::StartScale());
@@ -578,6 +658,7 @@ void OpenStart(HMONITOR m) {
     RaiseEdges();
     g_open = true;
     CloseSplash(false);   // now that Start covers it: hidden with the foreground, it would let an app come forward
+    PrepareAppsPage();
     RefreshStartApps();   // fresh for the next opening
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     Log("start: open in %.1f ms%s", ms, keyboard ? "" : "; Windows refused it the keyboard");
@@ -606,6 +687,7 @@ void CloseStart(bool animate) {
 }
 
 bool StartOpen() { return g_open; }
+bool StartPressed() { return g_press.down; }
 
 void StartToggle(HMONITOR monitor) {
     if (g_open) {

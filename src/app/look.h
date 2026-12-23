@@ -44,9 +44,15 @@ inline constexpr float kNameBoxWidth = 280, kNameBoxHeight = 40, kNameBoxPad = 1
 inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
+inline constexpr float kArrowBottom = 16;   // the arrow to All Apps and back, at the left margin: from the bottom
+inline constexpr float kNewApps = 14.67f, kNewAppsGap = 12;   // "2 new apps installed" beside it; the gap [C]
 inline constexpr float kZoomButtonEdge = 16;   // the "-" button, from the right and the bottom: clear of the tiles and the corner [C]
 inline constexpr float kZoomNameGap = 8;   // zoomed out, between a long name and the next group [C]
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
+// All Apps, on Start's margins (app_order.h has how many rows fit). The row and its plate are the plan's, the rest [C].
+inline constexpr float kAppRow = 56, kAppColumn = 320, kAppWidth = 300;   // a row's height; from column to column; its width
+inline constexpr float kAppPlate = 40, kAppText = 52, kAppName = 14.67f;   // the icon's square; where the name begins; its size
+inline constexpr float kAppNew = 12, kAppNewTop = 29;   // "NEW" under the name: its size; its top in the row
 inline constexpr float kDragEdge = 60;   // Start scrolls while a dragged tile's pointer is this near its left or right edge [C]
 inline constexpr float kDropBar = 4;   // the width of the bar that shows where a new group goes [C]
 inline constexpr uint32_t kWallpaperWash = 0x61;   // the background colour's alpha over the wallpaper, 38% [C]
@@ -69,4 +75,5 @@ inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 inline constexpr wchar_t kMinus = 0xE738;     // Remove
+inline constexpr wchar_t kDown = 0xE74B, kUp = 0xE74A, kRing = 0xEA3A;   // Down, Up; CircleRing around them
 }   // namespace glyph

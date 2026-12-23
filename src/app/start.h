@@ -9,6 +9,7 @@ void OpenStart(HMONITOR monitor);
 // animate false: at once, with a starting app's splash (mode exit, size change, Explorer's restart, Lock and Power)
 void CloseStart(bool animate);
 bool StartOpen();
+bool StartPressed();                  // a pointer is down on it
 void RedrawStart();                   // in place, if open: what it shows has changed. The keyboard stays on its tile
 void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)

@@ -7,10 +7,13 @@
 #include "account.h"
 #include "actions.h"
 #include "app.h"
+#include "apps_page.h"
+#include "apps_view.h"
 #include "files.h"
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
+#include "new_apps.h"
 #include "power.h"
 #include "scroller.h"
 #include "start.h"
@@ -24,10 +27,12 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_page{nullptr};                 // everything Start shows
-wuc::ContainerVisual g_header{nullptr};               // "Start", and the top right
-wuc::ContainerVisual g_stage{nullptr};                // the tiles' static stage: it shrinks as Start closes
-wuc::ContainerVisual g_picture{nullptr};              // inside it: what BuildZoom scales
-wuc::ContainerVisual g_scroll{nullptr};               // the tiles; Tiles() moves it
+wuc::ContainerVisual g_header{nullptr};               // the top right, and both pages' titles and buttons:
+wuc::ContainerVisual g_tilesHeader{nullptr}, g_appsHeader{nullptr};   // each goes along with its page
+wuc::ContainerVisual g_stage{nullptr};                // the pages' static stage: it shrinks as Start closes
+wuc::ContainerVisual g_tilesPage{nullptr};            // inside it, beside AppsVisual(): Start's own page
+wuc::ContainerVisual g_picture{nullptr};              // inside that: what BuildZoom scales
+wuc::ContainerVisual g_scroll{nullptr};               // the tiles; TilesScroller() moves it
 std::vector<GroupView> g_groups;                      // inside g_scroll; the opening slides each in
 std::vector<TileView> g_tiles;
 std::vector<Button> g_buttons;
@@ -47,11 +52,6 @@ struct TileLook {   // all that a tile's drawing shows
 };
 std::map<TileLook, ui::Drawing> g_drawings;           // the shown tiles', for the next build. Twins share one
 
-Scroller& Tiles() {   // their scrolling
-    static Scroller scroller;
-    return scroller;
-}
-
 void Create(const ui::Layer::Handler& handler) {
     g_layer = std::make_unique<ui::Layer>(0, handler);
     const BOOL off = FALSE;   // Windows' own press-and-hold square: a hold is ours (the tile's menu)
@@ -62,8 +62,11 @@ void Create(const ui::Layer::Handler& handler) {
     g_page = c.CreateContainerVisual();
     g_layer->Root().Children().InsertAtTop(g_page);
     g_stage = c.CreateContainerVisual();
+    g_tilesPage = c.CreateContainerVisual();
+    g_stage.Children().InsertAtTop(g_tilesPage);
+    g_stage.Children().InsertAtTop(AppsVisual());
     g_picture = c.CreateContainerVisual();
-    g_stage.Children().InsertAtTop(g_picture);
+    g_tilesPage.Children().InsertAtTop(g_picture);
     g_scroll = c.CreateContainerVisual();
     g_picture.Children().InsertAtTop(g_scroll);
 }
@@ -89,11 +92,20 @@ wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h,
     }, &g_drawings[look]);
 }
 
-void AddButton(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
+void AddTitle(const wuc::ContainerVisual& header, const wchar_t* text) {
+    const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, g_mon.scale, [text](ID2D1DeviceContext* dc) {
+        ui::Text(dc, text, look::kStartTitle, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, 400, look::kStartTitleHeight}, look::kText);
+    });
+    title.Offset({ui::Snap(look::kStartLeft, g_mon.scale), ui::Snap(look::kStartTitleTop, g_mon.scale), 0});
+    header.Children().InsertAtTop(title);
+}
+
+void AddButton(Button::Where where, D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
     const wuc::SpriteVisual v = ui::Sprite(r.right - r.left, r.bottom - r.top, g_mon.scale, draw);
     v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
-    g_header.Children().InsertAtTop(v);
-    g_buttons.push_back({r, std::move(invoke), v});
+    (where == Button::Tiles ? g_tilesHeader : where == Button::Apps ? g_appsHeader : g_header).Children().InsertAtTop(v);
+    if (where == Button::Tiles) ShowInNormalView(v);
+    g_buttons.push_back({where, r, std::move(invoke), v});
 }
 
 void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out), Power, Search
@@ -101,12 +113,12 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     const float searchLeft = g_mon.w - look::kStartButtonsRight - b, powerLeft = searchLeft - gap - b;
     const float pictureLeft = powerLeft - look::kAccountGap - b;
     const HMONITOR m = g_monitor;
-    AddButton({searchLeft, top, searchLeft + b, top + b}, [m] {
+    AddButton(Button::Always, {searchLeft, top, searchLeft + b, top + b}, [m] {
         CloseStart(true);
         Do(Action::Search, m);
     }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kSearch, 20, {0, 0, b, b}, look::kText); });
     const D2D1_RECT_F power{powerLeft, top, powerLeft + b, top + b};
-    AddButton(power, [m, power] {
+    AddButton(Button::Always, power, [m, power] {
         const HWND start = g_layer->Hwnd();
         OpenMenu(m, ui::StartScale(), power, true, PowerMenu(start), start, [] { CloseStart(true); });
     }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kPower, 20, {0, 0, b, b}, look::kText); });
@@ -115,7 +127,7 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     const float nameW = std::min(std::ceil(ui::TextWidth(account->name, look::kUserName, DWRITE_FONT_WEIGHT_LIGHT)), look::kUserNameWidth);
     const float nameLeft = pictureLeft - 12 - nameW;
     const D2D1_RECT_F user{nameLeft, top, pictureLeft + b, top + b};
-    AddButton(user, [m, user] {
+    AddButton(Button::Always, user, [m, user] {
         const HWND start = g_layer->Hwnd();
         OpenMenu(m, ui::StartScale(), user, true,
                  {{L"Lock", PowerLock}, {L"Sign out", PowerSignOut}}, start,
@@ -139,10 +151,27 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
 
 void AddZoomButton(std::function<void()> zoomOut) {   // bottom right, as Windows 8.1's
     const float b = look::kStartButton, right = g_mon.w - look::kZoomButtonEdge, bottom = g_mon.h - look::kZoomButtonEdge;
-    AddButton({right - b, bottom - b, right, bottom}, std::move(zoomOut),
+    AddButton(Button::Tiles, {right - b, bottom - b, right, bottom}, std::move(zoomOut),
               [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kMinus, 20, {0, 0, b, b}, look::kDimText); });
-    g_buttons.back().normalOnly = true;
-    ShowInNormalView(g_buttons.back().visual);
+}
+
+void AddArrows(const std::function<void(bool toApps)>& turnPage) {   // bottom left, as Windows 8.1's: each where the other one is
+    const float b = look::kStartButton, left = look::kStartLeft, bottom = g_mon.h - look::kArrowBottom;
+    const auto arrow = [b](ID2D1DeviceContext* dc, wchar_t glyph) {
+        ui::Glyph(dc, glyph::kRing, b, {0, 0, b, b}, look::kText);
+        ui::Glyph(dc, glyph, b / 2, {0, 0, b, b}, look::kText);
+    };
+    const int count = NewAppCount();
+    const std::wstring news = !count ? L"" : count == 1 ? L"1 new app installed" : std::to_wstring(count) + L" new apps installed";
+    const float text = b + look::kNewAppsGap;
+    const float w = count ? text + std::ceil(ui::TextWidth(news, look::kNewApps, DWRITE_FONT_WEIGHT_SEMI_LIGHT)) : b;
+    AddButton(Button::Tiles, {left, bottom - b, left + w, bottom}, [turnPage] { turnPage(true); }, [&](ID2D1DeviceContext* dc) {
+        arrow(dc, glyph::kDown);
+        ui::Text(dc, news, look::kNewApps, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {text, 0, w, b}, look::kText,
+                 DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    });
+    AddButton(Button::Apps, {left, bottom - b, left + b, bottom}, [turnPage] { turnPage(false); },
+              [arrow](ID2D1DeviceContext* dc) { arrow(dc, glyph::kUp); });
 }
 }   // namespace
 
@@ -156,7 +185,8 @@ wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
 }
 
 // Visuals are made fresh each time; a tile's drawing is kept as long as it shows the same.
-void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void()> zoomOut) {
+void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void()> zoomOut,
+               std::function<void(bool toApps)> turnPage) {
     if (!g_layer) Create(handler);
     const wuc::Compositor c = ui::Compositor();
     const Settings& s = CurrentSettings();
@@ -173,21 +203,27 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
 
     g_page.Children().InsertAtTop(BuildBackground());
     g_header = c.CreateContainerVisual();
-    // Drawn at every build, before the tiles: it notices a lost graphics device before a kept drawing is used again.
-    const wuc::SpriteVisual title = ui::Sprite(400, look::kStartTitleHeight, scale, [](ID2D1DeviceContext* dc) {
-        ui::Text(dc, L"Start", look::kStartTitle, DWRITE_FONT_WEIGHT_LIGHT, {0, 0, 400, look::kStartTitleHeight}, look::kText);
-    });
-    title.Offset({ui::Snap(look::kStartLeft, scale), ui::Snap(look::kStartTitleTop, scale), 0});
-    g_header.Children().InsertAtTop(title);
-    g_page.Children().InsertAtTop(g_header);
+    g_tilesHeader = c.CreateContainerVisual();
+    g_appsHeader = c.CreateContainerVisual();
+    g_header.Children().InsertAtTop(g_tilesHeader);
+    g_header.Children().InsertAtTop(g_appsHeader);
+    // Drawn at every build, before the tiles: that notices a lost graphics device before a kept drawing is used again.
+    AddTitle(g_tilesHeader, L"Start");
+    AddTitle(g_appsHeader, L"Apps");
     g_buttons.clear();
     AddTopRight();
     AddZoomButton(std::move(zoomOut));
+    AddArrows(turnPage);
+    CarryOnPage(g_tilesHeader, false);
+    CarryOnPage(g_tilesPage, false);
+    CarryOnPage(g_appsHeader, true);
+    CarryOnPage(AppsVisual(), true);
     // The stage outlives a build: a close animation still running on it would win over these (as in ui::JumpX).
     for (const wchar_t* channel : {L"Opacity", L"Scale.X", L"Scale.Y"}) g_stage.StopAnimation(channel);
     g_stage.Scale({1, 1, 1});
     g_stage.Opacity(1);
     g_page.Children().InsertAtTop(g_stage);
+    g_page.Children().InsertAtTop(g_header);   // the pages pass below the top right
 
     // The tiles whose apps are installed (an uninstalled app's tile stays in the file, hidden).
     std::vector<std::vector<TileSize>> sizes;
@@ -233,8 +269,8 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     }
     std::erase_if(g_drawings, [](auto& d) { return !std::exchange(d.second.used, false); });   // of tiles that are gone or have changed
     const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
-    Tiles().SetEnd(content - g_mon.w);
-    Tiles().Carry(g_scroll, scale);
+    TilesScroller().SetEnd(content - g_mon.w);
+    TilesScroller().Carry(g_scroll, scale);
     BuildZoom(g_picture);
 }
 
@@ -273,7 +309,8 @@ int SameTile(const std::vector<TileView>& from, int i, const std::vector<TileVie
 
 int ButtonAt(D2D1_POINT_2F p) {
     for (size_t i = 0; i < g_buttons.size(); ++i) {
-        if (g_buttons[i].normalOnly && ZoomedOut()) continue;
+        if (g_buttons[i].where == Button::Tiles && (ZoomedOut() || OnAppsPage() || PageMoving())) continue;
+        if (g_buttons[i].where == Button::Apps && (!OnAppsPage() || PageMoving())) continue;
         const D2D1_RECT_F& r = g_buttons[i].rect;
         if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
     }
@@ -300,12 +337,16 @@ const std::vector<TileView>& TileViews() { return g_tiles; }
 const std::vector<GroupView>& GroupViews() { return g_groups; }
 const std::vector<Button>& Buttons() { return g_buttons; }
 
-float ScrollPosition() { return Tiles().Position(); }
-float ScrollEnd() { return Tiles().End(); }
-ULONGLONG ScrolledAt() { return Tiles().MovedMs(); }
-void ScrollHome() { Tiles().ScrollHome(); }
-void ScrollTo(float position) { Tiles().ScrollTo(position); }
-void ScrollStep(float dip) { Tiles().ScrollStep(dip); }
-void ScrollSteadily(float velocity) { Tiles().ScrollSteadily(velocity); }
-void ScrollGlide(float position) { Tiles().ScrollGlide(position, motion::kZoomMs); }
-void ScrollBy(float velocity) { Tiles().ScrollBy(velocity); }
+Scroller& TilesScroller() {
+    static Scroller scroller;
+    return scroller;
+}
+float ScrollPosition() { return TilesScroller().Position(); }
+float ScrollEnd() { return TilesScroller().End(); }
+ULONGLONG ScrolledAt() { return TilesScroller().MovedMs(); }
+void ScrollHome() { TilesScroller().ScrollHome(); }
+void ScrollTo(float position) { TilesScroller().ScrollTo(position); }
+void ScrollStep(float dip) { TilesScroller().ScrollStep(dip); }
+void ScrollSteadily(float velocity) { TilesScroller().ScrollSteadily(velocity); }
+void ScrollGlide(float position) { TilesScroller().ScrollGlide(position, motion::kZoomMs); }
+void ScrollBy(float velocity) { TilesScroller().ScrollBy(velocity); }
