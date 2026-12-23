@@ -47,9 +47,10 @@ struct Launch {   // the one the splash is up for
 } g_launch;
 
 // The card: the tile's face in front, the splash on its back. It turns half round its vertical axis as it grows from the
-// tile's place to the whole monitor. Only the plain colour changes shape; both faces lie on it, centred, at even scales.
-// Returns the place on its back for the picture of an open app's window, over the icon: around (0, 0) too, and the size of
-// the monitor in the end.
+// tile's place to the whole monitor. The plain colour changes shape on the way; the tile's face and the icon lie on it,
+// centred, at even scales. Returns the place on its back for the picture of an open app's window, over the icon: around
+// (0, 0) too, and the size of the monitor in the end. That one changes shape with the colour, so none of it shows around
+// the picture of a window that fills the monitor.
 wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F tile,
                           const wuc::SpriteVisual& face, const Pixels& icon, uint32_t color) {
     const wuc::Compositor c = ui::Compositor();
@@ -90,13 +91,13 @@ wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& m
     animate(front, L"Scale.Y", 1, grown);
     card.Children().InsertAtTop(front);
 
-    const auto back = [&](float from) {   // turned round, so it reads the right way in the end
+    const auto back = [&](float fromX, float fromY) {   // turned round, so it reads the right way in the end
         const wuc::ContainerVisual v = c.CreateContainerVisual();
         v.RotationAxis({0, 1, 0});
         v.RotationAngleInDegrees(180);
         v.BackfaceVisibility(wuc::CompositionBackfaceVisibility::Hidden);
-        animate(v, L"Scale.X", from, 1);
-        animate(v, L"Scale.Y", from, 1);
+        animate(v, L"Scale.X", fromX, 1);
+        animate(v, L"Scale.Y", fromY, 1);
         card.Children().InsertAtTop(v);
         return v;
     };
@@ -106,8 +107,9 @@ wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& m
     });
     // whole pixels on the monitor in the end, so the icon is sharp
     sprite.Offset({ui::Snap((mon.w - size) / 2, mon.scale) - mon.w / 2, ui::Snap((mon.h - size) / 2, mon.scale) - mon.h / 2, 0});
-    back(std::min(1.0f, std::min(w, h) / 2 / size)).Children().InsertAtTop(sprite);   // from about the icon's part of the tile
-    return back(std::min(w / mon.w, h / mon.h));   // never beyond the card
+    const float icons = std::min(1.0f, std::min(w, h) / 2 / size);   // from about the icon's part of the tile
+    back(icons, icons).Children().InsertAtTop(sprite);
+    return back(w / mon.w, h / mon.h);   // the plate's shape in every frame: a little stretched at first, exact in the end
 }
 
 // Lays the picture of the open app's window where the window is on the monitor, pixel for pixel once the flip ends.
