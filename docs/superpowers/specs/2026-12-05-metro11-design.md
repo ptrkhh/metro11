@@ -72,7 +72,7 @@ Not in v1 [C]:
 - Crashing or hanging Explorer (taskbar, desktop).
 - Leaving Windows changed after exit, a crash loop, or removal: taskbar stuck on auto-hide, edge swipes stuck off.
 - A full-screen overlay of ours that stays up when our app hangs.
-- Launching apps as administrator. Start must run unelevated [P].
+- Launching apps as administrator. Start must run unelevated [P]. One exception: "Run as administrator" in an app's menu in All Apps, where Windows asks first [U, 2026-12-23].
 - Taking mouse, touchpad or pen clicks at screen edges: scrollbars at the right edge, browser tabs at the top, the close button in the top-right corner [C].
 - Motion that is "close enough" but visibly off from Windows 8.1 [U].
 - Shipping Microsoft's Windows 8 files: artwork, icons, sounds [P].
@@ -252,7 +252,7 @@ Three parts:
 - Swipe up on Start, or tap the down arrow. Swipe down, or tap the up arrow, to return.
 - Lists every app in Windows' Apps folder: the same list Windows 11's Start shows, desktop and Store apps.
 - A–Z columns, sorted by name or by install date ("by name ⌄"). Pinch for an A–Z jump list.
-- Press-and-hold an app to pin it to Start. Newly installed apps get a "NEW" badge.
+- Press-and-hold or right-click an app for its menu: Pin to Start or Unpin from Start, Uninstall, and for desktop apps Open file location and Run as administrator. Newly installed apps are marked "NEW", and Start says how many there are at the bottom left [U, 2026-12-23].
 - The search box opens Windows Search [C, follows the user's decision on Search].
 - Tapping an app behaves like tapping its tile [C].
 
