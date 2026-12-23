@@ -68,3 +68,31 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | C22 | Press Win+Ctrl+Shift+B (Windows resets the graphics driver), then open the bar and the Settings pane | Both draw normally; the log may say "ui: the graphics device was lost; making a new one". | pass 2026-12-19 (73af61e): no "device was lost" line logged |
 | C23 | Tray > Charms size: 100%, 120%, 140% | Each opening draws the bar, clock box, pane and menu at that size; settings.json keeps "charmsScale"; swipes and corners line up with the bar. | pass 2026-12-13 (d9c2f16, 9a7e68c) |
 | C24 | Drag a window by its title bar into the top-right corner and let go there; drag a file into the bottom-right corner | No hint while dragging or right after letting go; moving out and back in shows it. | not run: the user saw no need (nobody drags into the top corner) |
+
+## Start (plan 4a)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| S1 | Win+C > Start charm | Start covers the screen, taskbar included: header, account, Power, Search, tiles with their apps' icons, names and colours. The groups slide in. The log says `start: open in N ms`, N under 100. |  |
+| S2 | Close Start each way: Esc; Start charm again; the corner tip again; tapping a tile; Alt+Tab; the Win key (Windows' Start opens) | Each closes it with the shrink-and-fade, and an old close never hides a newer opening (open again quickly). Esc and the toggles go back to the app from before. |  |
+| S3 | Open Windows' Start (Win), then click our corner tip; then tap outside | Our Start shows (the log may say "Windows refused it the keyboard"); a tap outside closes both. |  |
+| S4 | Scroll: touch drag, flick, a tap on coasting tiles, mouse wheel, touchpad | Follows the finger; coasts and stops at the ends, names sharp; a tap stops it and launches nothing; a notch glides; the touchpad is smooth. A drag never launches a tile. |  |
+| S5 | Tap tiles: Edge (closed, then open), Notepad (open), Settings (open), File Explorer (open), Edge with an Edge PWA open, Desktop, then Start and Desktop again; a right click on a tile | Launches when closed; switches to the open window without a second copy; never the PWA for Edge; Desktop shows the desktop both times; the right click does nothing. |  |
+| S6 | Keyboard on Start: arrows, Enter, Esc | A white frame moves to the nearest tile and scrolls into view; Enter launches; Esc goes back. |  |
+| S7 | Top right: Search; Power (Esc, then a tap outside); the account's Lock | Windows Search opens; the menu flies in below the button and closes; Lock locks, and nothing of ours is left after signing in. |  |
+| S8 | Win+I > Personalize: background, accent, wallpaper; reopen Start; restart metro11 | Start follows at once and after a restart; the wallpaper is sharp under a tint. |  |
+| S9 | Tray > Start size: 100%, 120%, 140% | Start reopens at each size; text stays sharp; the charms keep their own size. |  |
+| S10 | Bottom-left corner: the mouse to the pixel, click; again over Start; a drag into it; touch | The tip shows above the taskbar and opens Start, then goes back. No tip mid-drag or for touch, and nothing is blocked before it shows. |  |
+| S11 | Start open, then suspend the app process | The watchdog kills it about 2–3 s later ("with Start open"), and a new app starts with the mode on. With Start closed: about 10–20 s. |  |
+| S12 | Start open (wallpaper on), then rotate the screen both ways; change the scale in Settings, then open Start | Start stays open and fits the new shape, with rows by the new height and the picture undistorted; it opens right at the new scale. |  |
+| S13 | Start open, then sleep the PC with the power button, wake and sign in | Nothing of ours is left on screen; Start opens normally after. |  |
+| S14 | Start open, then the Settings charm > Exit Windows 8 mode | Start closes with the mode. |  |
+| S15 | Start open, then restart Explorer | Start keeps working or closes cleanly; the next opening works. |  |
+| S16 | With the user's agreement, move `start.json` away, restart metro11, open Start | The first-run pins of the apps that exist, then Desktop; `start.json` is written. Put the user's file back. |  |
+| S17 | Write `{broken` into `start.json`, restart metro11 | `start.json.bad` appears; Start shows the first-run pins. |  |
+| S18 | Start `metro11.exe --signin` by hand | Start opens once the desktop is ready; a crash-restart doesn't open it again. |  |
+| S19 | Over an elevated window: tap its app's tile | It comes forward, or Windows refuses; nothing hangs and nothing starts elevated. |  |
+| S20 | x64 build under emulation: S1, S4, S5 | The same. |  |
+| S22 | Over Start: Win+C, then tap Start beside the bar; Win+I, then tap Start beside the pane | The bar or pane closes; Start stays, and gets the tap. |  |
+| S23 | Over Start: Win+I > Volume, then Esc; again, then Alt+Tab to an app | Start stays under the pane and Quick Settings; the Alt+Tab closes everything of ours. |  |
+| S21 | Account menu > Sign out (last, only with the user's consent: it ends the session) | Windows signs out; the next sign-in finds the mode's settings in place. |  |
