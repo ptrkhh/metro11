@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <string_view>
+#include "pixels.h"
 
 // Our own UI's drawing and motion (spec section 13): Windows.UI.Composition visuals, with Direct2D and DirectWrite
 // drawn into composition surfaces. UI thread only. Sizes and positions are DIPs unless a name says px.
@@ -48,6 +49,7 @@ void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FON
 float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight);
 void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb);   // centred in box
 void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t argb);   // our four-pane logo, centred
+void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box);   // scaled into box (high-quality cubic)
 
 // Motion with motion.h's values. Move slides one channel (L"Offset.X" or L"Offset.Y") on the main curve from where
 // the visual is now; Fade is linear; Press scales to 0.975 and back around the visual's centre.
@@ -56,6 +58,9 @@ void Fade(const wuc::Visual& v, float to, int ms);
 void Press(const wuc::Visual& v, bool down);
 void JumpX(const wuc::Visual& v, float x);         // at once, stopping any slide
 void JumpOpacity(const wuc::Visual& v, float o);   // at once, stopping any fade
+// One channel (L"Opacity", L"Offset.X", L"Scale.X" ...) from `from` to `to`, starting after `delayMs` (holding `from`
+// until then), on the main curve, or linear.
+void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear = false);
 // Runs `start`, then `done` on the UI thread once every animation `start` began has finished.
 void Then(const std::function<void()>& start, std::function<void()> done);
 
@@ -65,6 +70,9 @@ bool Activate(HWND w);
 bool IsOurs(HWND w);          // a window of this process
 void RememberForeground();    // before we take the foreground: the window to give it back to
 void RestoreForeground();     // give it back, if one of ours still has it
+// While a full-screen window of ours is open (Start), RestoreForeground gives the foreground back to it rather than to
+// the app before it; null when it closes.
+void SetForegroundHome(HWND w);
 HWND PreviousForeground();   // the window RememberForeground kept
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use
 

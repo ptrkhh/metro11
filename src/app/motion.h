@@ -13,4 +13,15 @@ inline constexpr int kPopupMs = 367, kPopupFadeMs = 83;
 inline constexpr float kPressScale = 0.975f;   // press down and up: buttons
 inline constexpr int kPressMs = 167;
 inline constexpr int kFadeInMs = 250, kFadeOutMs = 167;
+// Start opening: no measured source; the Windhawk 8.1 Start mod's v1.4 timeline [C]. Groups slide in from the right,
+// growing from 0.88, 35 ms apart; the title fades in.
+inline constexpr float kStartEnterDip = 110, kStartEnterScale = 0.88f;
+inline constexpr int kStartEnterDelayMs = 30, kStartEnterStaggerMs = 35;
+inline constexpr int kStartEnterFadeMs = 100, kStartEnterSlideMs = 480, kStartEnterScaleMs = 380;
+inline constexpr int kStartTitleDelayMs = 20, kStartTitleFadeMs = 140, kStartBackgroundMs = 100;
+// Start closing, measured frame by frame from a Windows 8.1 recording: 320 ms in all. The tiles fade while shrinking
+// to 0.64 about the screen centre; the title fades; the background goes last, as the desktop cross-fades in.
+inline constexpr float kStartExitScale = 0.64f;
+inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
+inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
 }   // namespace motion

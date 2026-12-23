@@ -7,6 +7,7 @@ enum class Page { Settings, About };
 void OpenPane(HMONITOR monitor, Page page);
 void ClosePane(bool animate);
 bool PaneOpen();
+bool PaneKept();   // the pane waits for, or under, one of Windows' own panels: Start under it stays too
 
 // The Power menu (Sleep, Shut down, Restart), above the pane's Power button.
 void OpenPowerMenu();

@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include "actions.h"
+#include "apps.h"
 #include "charms.h"
 #include "corners.h"
 #include "edges.h"
@@ -15,6 +16,7 @@
 #include "mode.h"
 #include "pane.h"
 #include "settings.h"
+#include "start.h"
 #include "tray.h"
 #include "ui.h"
 
@@ -56,12 +58,14 @@ void StartModeUi() {
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
     WarmCharms();
+    WarmStart(g_hwnd);
     StartEdges(g_hwnd);
     SetTimer(g_hwnd, kPollTimer, 50, nullptr);   // ponytail: a 20 Hz poll; event-driven if battery life suffers
 }
 
 void StopModeUi() {
     CloseCharms(false);
+    CloseStart(false);
     KillTimer(g_hwnd, kPollTimer);
     StopEdges();
     StopKeys();
@@ -174,6 +178,7 @@ void ShowMenu(HWND hwnd, POINT at) {
     }
     else if (cmd > kCmdStartSize && cmd <= kCmdStartSize + 200) {
         const float scale = float(cmd - kCmdStartSize) / 100;
+        CloseStart(false);   // the next opening draws at the new size
         ChangeSettings([scale](Settings& s) { s.startScale = scale; });
         Log("app: Start size %d%%", int(cmd - kCmdStartSize));
     }
@@ -209,6 +214,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    if (msg == kAppsMessage) {
+        OnAppsChanged();
+        return 0;
+    }
     switch (msg) {
     case WM_TIMER:
         if (wp == kPollTimer) {
@@ -224,6 +233,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
         CloseCharms(false);
+        RelayoutStart();
         RefreshEdges();
         return 0;
     case WM_SETTINGCHANGE:

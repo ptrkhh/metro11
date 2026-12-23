@@ -15,6 +15,7 @@
 #include "look.h"
 #include "motion.h"
 #include "power.h"
+#include "start.h"
 #include "status.h"
 #include "ui.h"
 
@@ -84,7 +85,7 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
         g_awaitPanelUntil = 0;
         return;
     }
-    CloseCharms(true);   // anything else: the user moved on (an app, the desktop, the taskbar)
+    CloseCharms(true); CloseStart(true);   // anything else: the user moved on (an app, the desktop, the taskbar)
 }
 
 std::unique_ptr<ui::Layer> g_menu;
@@ -426,6 +427,7 @@ void ClosePane(bool animate) {
 }
 
 bool PaneOpen() { return g_open; }
+bool PaneKept() { return g_open && KeptForWindowsPanel(); }
 
 void OpenPowerMenu() {
     if (!g_open) return;

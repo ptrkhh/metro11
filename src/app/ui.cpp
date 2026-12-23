@@ -28,6 +28,7 @@ winrt::com_ptr<ID2D1Factory1> g_d2d;
 winrt::com_ptr<IDWriteFactory> g_dwrite;
 winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
+HWND g_home = nullptr;   // Start, while it is open
 float g_uiScale = 1;   // the charms size (tray menu)
 float g_startScale = 1;   // the Start size (tray menu)
 
@@ -195,6 +196,16 @@ void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t arg
     dc->SetTransform(old);
 }
 
+void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box) {
+    if (image.Empty()) return;
+    winrt::com_ptr<ID2D1Bitmap1> bitmap;
+    const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                                               D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    if (FAILED(dc->CreateBitmap({UINT32(image.w), UINT32(image.h)}, image.bgra.data(), UINT32(image.w) * 4, props, bitmap.put())))
+        return;
+    dc->DrawBitmap(bitmap.get(), box, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
+}
+
 void Move(const wuc::Visual& v, const wchar_t* channel, float to, int ms) {
     const auto a = g_compositor.CreateScalarKeyFrameAnimation();
     a.InsertKeyFrame(1.0f, to, g_ease);
@@ -231,6 +242,16 @@ void JumpOpacity(const wuc::Visual& v, float o) {
     v.Opacity(o);
 }
 
+void Animate(const wuc::Visual& v, const wchar_t* channel, float from, float to, int delayMs, int ms, bool linear) {
+    const auto a = g_compositor.CreateScalarKeyFrameAnimation();
+    a.InsertKeyFrame(0.0f, from);
+    a.InsertKeyFrame(1.0f, to, linear ? g_linear : g_ease);
+    a.Duration(std::chrono::milliseconds(ms));
+    a.DelayTime(std::chrono::milliseconds(delayMs));
+    a.DelayBehavior(wuc::AnimationDelayBehavior::SetInitialValueBeforeDelay);
+    v.StartAnimation(channel, a);
+}
+
 void Then(const std::function<void()>& start, std::function<void()> done) {
     const auto batch = g_compositor.CreateScopedBatch(wuc::CompositionBatchTypes::Animation);
     start();
@@ -257,8 +278,12 @@ void RememberForeground() {
 }
 
 void RestoreForeground() {
-    if (IsOurs(GetForegroundWindow()) && g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
+    if (!IsOurs(GetForegroundWindow())) return;
+    if (g_home && IsWindowVisible(g_home)) SetForegroundWindow(g_home);   // back to Start under the charms
+    else if (g_previous && IsWindow(g_previous)) SetForegroundWindow(g_previous);
 }
+
+void SetForegroundHome(HWND w) { g_home = w; }
 
 HWND PreviousForeground() { return g_previous; }
 

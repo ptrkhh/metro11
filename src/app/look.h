@@ -32,6 +32,14 @@ inline constexpr uint32_t kPaneColor = 0xFF1D1D1D, kQuickColor = 0xFF2E2E2E;
 inline constexpr float kMenuWidth = 180, kMenuItemHeight = 40, kMenuPadX = 16, kMenuPadY = 8, kMenuText = 14.67f;
 inline constexpr uint32_t kMenuColor = 0xFFFFFFFF, kMenuTextColor = 0xFF000000;
 inline constexpr uint32_t kMenuHover = 0x1F000000, kMenuPressed = 0x40000000;   // laid over an item
+
+// Start screen (spec 9.5): Windows 8.1's grid (start_grid.h) on a page 120 DIP in from the left (Microsoft's layout
+// docs); the rest are starting values from the Windhawk 8.1 Start mod, for Plan 6 to measure.
+inline constexpr float kStartLeft = 120, kStartTop = 150;   // the tile area's left margin and least top
+inline constexpr float kStartTitle = 56, kStartTitleTop = 36, kStartTitleHeight = 76;   // "Start": Segoe UI Light 42 pt
+inline constexpr float kGroupName = 20, kGroupNameAbove = 36;
+inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
+inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 }   // namespace look
 
 // Segoe Fluent Icons code points.
@@ -40,4 +48,5 @@ inline constexpr wchar_t kSearch = 0xE721, kSettings = 0xE713, kWifi = 0xE701, k
 inline constexpr wchar_t kBattery0 = 0xE850, kBatteryFull = 0xE83F;   // Battery0..Battery9 are E850..E859
 inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706, kNotifications = 0xE91C;
 inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
+inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 }   // namespace glyph

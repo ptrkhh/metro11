@@ -7,6 +7,7 @@
 #include "charms.h"
 #include "files.h"
 #include "pane.h"
+#include "start.h"
 
 namespace {
 INPUT Key(WORD vk, bool up) {
@@ -42,7 +43,7 @@ void Do(Action action, HMONITOR monitor) {
         SendKeys({VK_LWIN, 'S'});   // Windows Search [U]
         break;
     case Action::Start:
-        SendKeys({VK_LWIN});   // Windows' own Start, until ours (Plan 4)
+        StartToggle(monitor);   // ours (spec 9.4); the Win key stays Windows' until the mod (Plan 4d)
         break;
     case Action::Settings:
         OpenPane(monitor, Page::Settings);
