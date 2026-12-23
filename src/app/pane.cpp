@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +46,7 @@ HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
 float g_downX = 0, g_downY = 0;
+std::optional<UINT32> g_pointer;   // the pointer whose first button made the press
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs
 
@@ -102,6 +104,12 @@ void SetHighlight() {
     g_highlight.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     g_highlight.Size({r.right - r.left, r.bottom - r.top});
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
+}
+
+void Unpress() {
+    g_pointer.reset();
+    if (const int i = std::exchange(g_pressed, -1); i >= 0) ui::Press(g_items[size_t(i)].visual, false);
+    SetHighlight();
 }
 
 void AddText(const std::wstring& text, float size, DWRITE_FONT_WEIGHT weight, uint32_t argb, D2D1_RECT_F r) {
@@ -275,7 +283,15 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return false;
         const D2D1_POINT_2F p = g_layer->ToDip(pi.ptPixelLocation);
         const int at = ItemAt(p);
+        const UINT32 id = GET_POINTERID_WPARAM(wp);
         if (msg == WM_POINTERDOWN) {
+            POINTER_INFO old{};
+            if (!IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right or middle click invokes nothing
+            // nor does a second finger; a release that never came doesn't block the next press
+            if (g_pointer && g_pointer != id && GetPointerInfo(*g_pointer, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT))
+                return true;
+            Unpress();
+            g_pointer = id;
             g_pressed = at;
             g_downX = p.x;
             g_downY = p.y;
@@ -283,8 +299,10 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         } else if (msg == WM_POINTERUPDATE) {
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
         } else {
-            const int pressed = std::exchange(g_pressed, -1);
-            if (pressed >= 0) ui::Press(g_items[size_t(pressed)].visual, false);
+            if (g_pointer != id) return true;
+            const int pressed = g_pressed;
+            Unpress();   // so the Power button doesn't stay pressed under its menu
+            if (IS_POINTER_CANCELED_WPARAM(wp)) return true;
             const float dx = p.x - g_downX, dy = p.y - g_downY;
             if (dx > look::kSwipeBackDip && dx > std::abs(dy)) {   // swiped back to the right
                 CloseCharms(true);
@@ -292,7 +310,6 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
                 return true;
             }
             if (pressed >= 0 && pressed == at) {
-                SetHighlight();   // so the Power button doesn't stay pressed under its menu
                 Invoke(pressed);
                 return true;
             }
@@ -300,6 +317,9 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         SetHighlight();
         return true;
     }
+    case WM_POINTERCAPTURECHANGED:   // its release won't come
+        if (g_pointer == UINT32(GET_POINTERID_WPARAM(wp))) Unpress();
+        return true;
     case WM_POINTERLEAVE:
         g_hover = -1;
         SetHighlight();
@@ -353,6 +373,7 @@ void OpenPane(HMONITOR m, Page page) {
     g_page = page;
     if (!redraw) g_focus = -1;   // a redraw has the same items: the keyboard keeps its place
     g_hover = g_pressed = -1;
+    g_pointer.reset();   // the items are made anew
     g_panel.Children().RemoveAll();
     g_items.clear();
     g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, look::kPaneColor));

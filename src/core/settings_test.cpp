@@ -72,6 +72,14 @@ int main() {
     CHECK(!locked.Parsed());
     CloseHandle(lock);
     CHECK(LoadSettings(file).settings == custom);
+    // broken, and held so that it can't be set aside: the only copy, so it isn't to be saved over
+    CHECK(WriteFileAtomic(file, "{broken"));
+    lock = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    const LoadedSettings stuck = LoadSettings(file);
+    CloseHandle(lock);
+    CHECK(stuck.existed && stuck.broken && stuck.unreadable && stuck.settings == Settings{});
+    CHECK(ReadWholeFile(file) == "{broken");
     CHECK(SettingsPath() == DataDir() / L"settings.json");
     // Personalize [U] and Start size [U]: colours as "#RRGGBB"; a bad colour gives the default; a wrong type is broken
     CHECK(Settings{}.startBackground == 0xFF180052u);

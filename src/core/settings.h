@@ -37,7 +37,7 @@ struct LoadedSettings {
     bool Parsed() const { return existed && !unreadable && !broken; }   // read and understood
 };
 // A missing file gives defaults with existed = false. A broken one is renamed to <file>.bad and gives defaults
-// with existed = broken = true.
+// with existed = broken = true. If it can't be renamed, unreadable = true too: don't save over the only copy.
 // One that exists but can't be read gives defaults with existed = unreadable = true and is left where it is.
 LoadedSettings LoadSettings(const std::filesystem::path& file);
 bool SaveSettings(const std::filesystem::path& file, const Settings& s);

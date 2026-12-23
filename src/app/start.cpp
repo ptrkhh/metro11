@@ -344,7 +344,13 @@ void OpenStart(HMONITOR m) {
 
 void CloseStart(bool animate) {
     if (!animate) CloseSplash(false);   // everything of Start's goes, also when only a splash is left of it
-    if (!g_open) return;
+    if (!g_open) {
+        if (!animate && StartLayer()) {   // it may still be animating out
+            ++g_generation;
+            StartLayer()->Hide();
+        }
+        return;
+    }
     const auto hide = Leave(animate);
     if (!animate) {
         hide();

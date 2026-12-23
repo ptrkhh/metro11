@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include "actions.h"
@@ -33,6 +34,7 @@ HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
 float g_downX = 0, g_downY = 0;                   // where the press on the bar began
+std::optional<UINT32> g_pointer;                  // the pointer whose first button made it
 unsigned g_generation = 0;                        // so an old close animation can't hide a newer opening
 
 std::unique_ptr<ui::Layer> g_bar, g_clock;
@@ -58,6 +60,12 @@ void SetHighlight() {
     const float top = CharmCenterY(i, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
     g_highlight.Offset({0, ui::Snap(top, g_mon.scale), 0});
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
+}
+
+void Unpress() {
+    g_pointer.reset();
+    g_pressed = -1;
+    SetHighlight();
 }
 
 void Solid(float opacity) {   // the bar's black and its labels: 0 for the mouse hint, which shows only the icons
@@ -108,8 +116,8 @@ void Prepare(HMONITOR m) {
         g_labels[i].Offset({0, ui::Snap(center + look::kCharmLabelTop, g_mon.scale), 0});
     }
     g_background.Size({look::kBarWidth, g_mon.h});
-    g_focus = g_hover = g_pressed = -1;
-    SetHighlight();
+    g_focus = g_hover = -1;
+    Unpress();
 }
 
 // The clock box as of now, at the bottom-left of g_monitor, still hidden.
@@ -198,14 +206,24 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         if (!GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi)) return false;
         const D2D1_POINT_2F p = g_bar->ToDip(pi.ptPixelLocation);
         const int at = CharmAt(p.y, g_mon.h, look::kCharmPitch);
+        const UINT32 id = GET_POINTERID_WPARAM(wp);
         if (msg == WM_POINTERDOWN) {
+            POINTER_INFO old{};
+            if (!IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right or middle click invokes nothing
+            // nor does a second finger; a release that never came doesn't block the next press
+            if (g_pointer && g_pointer != id && GetPointerInfo(*g_pointer, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT))
+                return true;
+            g_pointer = id;
             g_pressed = at;
             g_downX = p.x;
             g_downY = p.y;
         } else if (msg == WM_POINTERUPDATE) {
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
         } else {
-            const int pressed = std::exchange(g_pressed, -1);
+            if (g_pointer != id) return true;
+            const int pressed = g_pressed;
+            Unpress();
+            if (IS_POINTER_CANCELED_WPARAM(wp)) return true;
             const float dx = p.x - g_downX, dy = p.y - g_downY;
             if (dx > look::kSwipeBackDip && dx > std::abs(dy)) {   // swiped back to the right
                 CloseCharms(true);
@@ -220,6 +238,9 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         SetHighlight();
         return true;
     }
+    case WM_POINTERCAPTURECHANGED:   // its release won't come
+        if (g_pointer == UINT32(GET_POINTERID_WPARAM(wp))) Unpress();
+        return true;
     case WM_POINTERLEAVE:
         g_hover = -1;
         SetHighlight();
@@ -259,7 +280,7 @@ void CharmsToggle() {
 }
 
 bool CharmsSwipeBegin(HMONITOR m) {
-    if (g_state != State::Hidden) return false;
+    if (g_state != State::Hidden && g_state != State::Hint) return false;   // over the mouse's hint too
     const auto start = Clock::now();
     Appear(m, false);
     g_state = State::Tracking;
@@ -328,7 +349,14 @@ void CharmsForeground(HWND w) {   // a bar Windows refused the foreground gets n
 }
 
 void CloseBar(bool animate) {
-    if (g_state == State::Hidden) return;
+    if (g_state == State::Hidden) {
+        if (!animate && g_bar) {   // it may still be sliding out
+            ++g_generation;
+            g_bar->Hide();
+            g_clock->Hide();
+        }
+        return;
+    }
     g_state = State::Hidden;
     g_byMouse = false;
     g_barActive = false;
@@ -356,7 +384,7 @@ void CloseCharms(bool animate) {
     ClosePane(animate);
 }
 
-bool CharmsShowing() { return g_state != State::Hidden || PaneOpen(); }
+bool CharmsShowing() { return (g_state != State::Hidden && g_state != State::Hint) || PaneOpen(); }   // a hint doesn't count
 
 bool CharmsTakeForeground() {   // the mouse's bar only had it if it was pressed; over a pane, the pane takes it
     return g_state == State::Open && (!g_byMouse || !PaneOpen()) ? ui::Activate(g_bar->Hwnd()) : PaneTakeForeground();

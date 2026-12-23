@@ -37,6 +37,7 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 
 HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
+HWND g_taskbar = nullptr;   // Explorer's taskbar window: a new one means Explorer restarted
 int g_signinTicks = 0;
 Settings g_settings;
 Tray g_tray;
@@ -61,6 +62,7 @@ void UpdateTip() {
 
 // Everything the mode runs besides Windows' own settings. Both are safe to call when already done.
 void StartModeUi() {
+    g_taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
     WarmCharms();
@@ -209,7 +211,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
-    if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted
+    if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted, or the primary display's DPI changed
+        const HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+        if (g_taskbar && taskbar == g_taskbar) {   // only the DPI: Explorer still has our icon and auto-hide
+            Log("app: the taskbar's display scale changed");
+            RelayoutStart();
+            return 0;
+        }
+        g_taskbar = taskbar;
         Log("app: Explorer restarted");
         CloseStart(false);   // the calls below wait on the new Explorer, and with Start open the watchdog allows 2-3 s
         g_tray.Add(hwnd, kTrayMessage);

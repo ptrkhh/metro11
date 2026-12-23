@@ -94,11 +94,12 @@ LoadedSettings LoadSettings(const std::filesystem::path& file) {
         return {Settings{}, true, true};
     }
     if (const auto s = SettingsFromJson(*text)) return {*s, true};
-    Log("settings: %ls is broken; set aside as .bad, using defaults", file.c_str());
     std::filesystem::path bad = file;
     bad += L".bad";
-    MoveFileExW(file.c_str(), bad.c_str(), MOVEFILE_REPLACE_EXISTING);
-    return {Settings{}, true, false, true};
+    const bool aside = MoveFileExW(file.c_str(), bad.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+    if (aside) Log("settings: %ls is broken; set aside as .bad, using defaults", file.c_str());
+    else Log("settings: %ls is broken and can't be set aside (error %lu); not saving over it", file.c_str(), GetLastError());
+    return {Settings{}, true, !aside, true};
 }
 
 bool SaveSettings(const std::filesystem::path& file, const Settings& s) {
