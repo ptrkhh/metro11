@@ -15,6 +15,33 @@ constexpr UINT kReplyMs = 5000;    // how long it gets
 constexpr int kHungChecks = 2;     // unanswered checks in a row before the app counts as hung
 constexpr int kStartChecks = 6;    // checks with no window yet before a starting app counts as hung (30 s)
 constexpr UINT kHungExitCode = 0xE11D;
+constexpr DWORD kFullScreenCheckMs = 1000;   // while Start (full screen) is up: about 3 s to clear a freeze [U]
+constexpr UINT kFullScreenReplyMs = 1000;
+
+// A visible window of process `pid` covers its whole monitor (Start). Reads rectangles only: never waits on the app.
+bool CoversAMonitor(DWORD pid) {
+    struct Search {
+        DWORD pid;
+        bool found = false;
+    } search{pid};
+    EnumWindows(
+        [](HWND w, LPARAM lp) -> BOOL {
+            auto& s = *reinterpret_cast<Search*>(lp);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(w, &owner);
+            if (owner != s.pid || !IsWindowVisible(w)) return TRUE;
+            RECT r{};
+            MONITORINFO mi{sizeof mi};
+            if (GetWindowRect(w, &r) && GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) &&
+                EqualRect(&r, &mi.rcMonitor)) {
+                s.found = true;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
 
 HWND FindAppWindow(DWORD pid) {
     for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, kAppWindowClass, nullptr)) != nullptr;) {
@@ -33,16 +60,23 @@ DWORD Supervise(const PROCESS_INFORMATION& app) {
         WaitForSingleObject(app.hProcess, 5000);
     };
     int starting = 0, unanswered = 0;
-    while (WaitForSingleObject(app.hProcess, kCheckMs) == WAIT_TIMEOUT) {
+    bool fullScreen = false;
+    ULONGLONG last = GetTickCount64();   // when the last check ended
+    for (;;) {
+        // While full screen, a missed check is followed at once by the next, so two misses take 2-3 s.
+        if (WaitForSingleObject(app.hProcess, fullScreen && unanswered ? 0 : kFullScreenCheckMs) != WAIT_TIMEOUT) break;
+        fullScreen = CoversAMonitor(app.dwProcessId);
+        if (!fullScreen && GetTickCount64() - last < kCheckMs) continue;   // the old pace
         const HWND w = FindAppWindow(app.dwProcessId);
         DWORD_PTR ignored = 0;
         if (!w) {
             if (++starting >= kStartChecks) kill("the app hasn't made its window");
-        } else if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, kReplyMs, &ignored)) {
+        } else if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, fullScreen ? kFullScreenReplyMs : kReplyMs, &ignored)) {
             unanswered = 0;
         } else if (++unanswered >= kHungChecks) {
-            kill("the app isn't responding");
+            kill(fullScreen ? "the app isn't responding with Start open" : "the app isn't responding");
         }
+        last = GetTickCount64();
     }
     DWORD code = 1;
     GetExitCodeProcess(app.hProcess, &code);
