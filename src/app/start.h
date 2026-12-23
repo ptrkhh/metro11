@@ -8,6 +8,7 @@ void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last 
 void OpenStart(HMONITOR monitor);
 // animate false: at once, with a starting app's splash (mode exit, size change, Explorer's restart, Lock and Power)
 void CloseStart(bool animate);
+void StopStart();                     // mode end: CloseStart(false), and nothing is left to do later
 bool StartOpen();
 void RedrawStart();                   // in place, if open: what it shows has changed. The keyboard stays on its tile
 void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)

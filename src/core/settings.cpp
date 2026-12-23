@@ -4,9 +4,9 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <format>
 #include <string>
-#include <string_view>
 #include <utility>
 #include "files.h"
+#include "json_object.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -28,10 +28,8 @@ std::string SettingsToJson(const Settings& s) {
 }
 
 std::optional<Settings> SettingsFromJson(const std::string& json) {
-    std::string_view text = json;
-    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);   // a UTF-8 BOM would make TryParse fail
-    JsonObject o{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(text), o)) return std::nullopt;
+    const JsonObject o = ParseJsonObject(json);
+    if (!o) return std::nullopt;
     Settings s;
     if (o.HasKey(L"mode")) {
         const IJsonValue v = o.GetNamedValue(L"mode");

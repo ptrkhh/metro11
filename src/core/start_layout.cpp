@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <string_view>
 #include "files.h"
+#include "json_object.h"
 #include "same_text.h"
 
 using namespace winrt::Windows::Data::Json;
@@ -54,14 +55,8 @@ std::string LayoutToJson(const StartLayout& layout) {
 }
 
 std::optional<StartLayout> LayoutFromJson(const std::string& json) {
-    std::string_view text = json;
-    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);   // a UTF-8 BOM would make TryParse fail
-    JsonObject o{nullptr};
-    try {
-        if (!JsonObject::TryParse(winrt::to_hstring(text), o)) return std::nullopt;
-    } catch (const winrt::hresult_error&) {   // it does throw at text nested too deep
-        return std::nullopt;
-    }
+    const JsonObject o = ParseJsonObject(json);
+    if (!o) return std::nullopt;
     StartLayout layout;
     if (!o.HasKey(L"groups")) return layout;
     const IJsonValue groups = o.GetNamedValue(L"groups");

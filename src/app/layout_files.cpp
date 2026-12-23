@@ -31,7 +31,8 @@ Result g_result;      // the last dialog's, until OnLayoutFile takes it
 // Shows Windows' dialog of this kind. The file the user chose, or nullopt if they cancelled. Throws winrt::hresult_error.
 std::optional<std::filesystem::path> AskForFile(const CLSID& kind) {
     const auto dialog = winrt::create_instance<IFileDialog>(kind);
-    const COMDLG_FILTERSPEC json{L"JSON files", L"*.json"};
+    // the open dialog shows the start.json.bak an import makes too
+    const COMDLG_FILTERSPEC json{L"JSON files", kind == CLSID_FileOpenDialog ? L"*.json;*.bak" : L"*.json"};
     winrt::check_hresult(dialog->SetFileTypes(1, &json));
     winrt::check_hresult(dialog->SetDefaultExtension(L"json"));   // for a name typed without one
     if (kind == CLSID_FileSaveDialog) winrt::check_hresult(dialog->SetFileName(L"metro11 Start layout.json"));

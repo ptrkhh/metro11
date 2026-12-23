@@ -408,7 +408,8 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         return;
     }
     if (ZoomedOut() || g_pinch.on) return;
-    SaveNameBox();   // its group moves away, as in LeaveTiles
+    CloseMenu(true);   // its tile or group moves away, as in LeaveTiles
+    SaveNameBox();
     const float sign = upright ? -1.0f : 1.0f;   // wheel down, tilt right: right
     if (delta % WHEEL_DELTA == 0)
         ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
@@ -591,6 +592,11 @@ void CloseStart(bool animate) {
             ui::Animate(StartBackground(), L"Opacity", 1, 0, motion::kStartExitBackgroundDelayMs, motion::kStartExitBackgroundMs, true);
         },
         hide);
+}
+
+void StopStart() {
+    CloseStart(false);
+    g_iconsDue = false;   // an import's: the next mode start asks for the icons itself
 }
 
 bool StartOpen() { return g_open; }

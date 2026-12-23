@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// Start's tiles (spec 9.5): named groups of static tiles, in order. Plan 4b adds moving, resizing and unpinning.
+// Start's tiles (spec 9.5): named groups of static tiles, in order. layout_edit.h changes them.
 enum class TileSize { Small, Medium, Wide, Large };
 
 struct Tile {

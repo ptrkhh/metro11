@@ -101,5 +101,8 @@ int main() {
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":true}") == Settings{});
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}") == Settings{});
+    // nested deeper than Windows' parser goes, where it throws: broken, like any other
+    const std::string deep = std::string(100000, '[') + std::string(100000, ']');
+    CHECK(!SettingsFromJson(deep) && !SettingsFromJson("{\"future\":" + deep + "}"));
     std::filesystem::remove_all(dir);
 }

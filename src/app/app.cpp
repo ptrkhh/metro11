@@ -74,7 +74,7 @@ void StartModeUi() {
 
 void StopModeUi() {
     CloseCharms(false);
-    CloseStart(false);
+    StopStart();
     ResetStartCorner();   // CloseStart leaves a showing tip when Start is closed
     KillTimer(g_hwnd, kPollTimer);
     StopEdges();
