@@ -40,6 +40,7 @@ struct Launch {   // the one the splash is up for
     int takenBack = 0;             // how often the charms took the foreground back
     ULONGLONG startMs = 0;
     bool switched = false;         // the app was open already, and its window was brought forward
+    bool opens = false;            // something opens in the app: maybe in a window it had already
     bool flipped = false, failed = false;   // failed: Windows couldn't start the app, or refused to switch to it
     ui::Monitor mon;
     wuc::ContainerVisual picture{nullptr};   // where the picture of an open app's window goes, on the card's back
@@ -51,9 +52,10 @@ struct Launch {   // the one the splash is up for
 // tile's place to the whole monitor. The plain colour changes shape on the way; the tile's face and the icon lie on it,
 // centred, at even scales. Returns the place on its back for the picture of an open app's window, over the icon: around
 // (0, 0) too, and the size of the monitor in the end. That one changes shape with the colour, so none of it shows around
-// the picture of a window that fills the monitor.
+// the picture of a window that fills the monitor. The front has a colour of its own if `face` is another app's.
 wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& mon, D2D1_RECT_F tile,
-                          const wuc::SpriteVisual& face, const std::shared_ptr<const Pixels>& icon, uint32_t color) {
+                          const wuc::SpriteVisual& face, const std::shared_ptr<const Pixels>& icon, uint32_t color,
+                          uint32_t faceColor) {
     const wuc::Compositor c = ui::Compositor();
     const float w = tile.right - tile.left, h = tile.bottom - tile.top;
     const auto curve = c.CreateCubicBezierEasingFunction({motion::kFlipX1, motion::kFlipY1}, {motion::kFlipX2, motion::kFlipY2});
@@ -76,11 +78,16 @@ wuc::ContainerVisual Flip(const wuc::ContainerVisual& root, const ui::Monitor& m
     animate(card, L"RotationAngleInDegrees", 0, 180);
     centre.Children().InsertAtTop(card);
 
-    const wuc::SpriteVisual plate = ui::Fill(w, h, 0xFF000000 | color);   // both sides
-    plate.AnchorPoint({0.5f, 0.5f});
-    animate(plate, L"Size.X", w, mon.w);
-    animate(plate, L"Size.Y", h, mon.h);
-    card.Children().InsertAtTop(plate);
+    const auto plate = [&](uint32_t rgb) {
+        const wuc::SpriteVisual v = ui::Fill(w, h, 0xFF000000 | rgb);
+        v.AnchorPoint({0.5f, 0.5f});
+        animate(v, L"Size.X", w, mon.w);
+        animate(v, L"Size.Y", h, mon.h);
+        card.Children().InsertAtTop(v);
+        return v;
+    };
+    plate(color);   // both sides
+    if (faceColor != color) plate(faceColor).BackfaceVisibility(wuc::CompositionBackfaceVisibility::Hidden);
 
     const wuc::SpriteVisual front = c.CreateSpriteVisual();
     front.Brush(face.Brush());
@@ -203,9 +210,10 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing t
     }
     if (g_fading) return FadingMessage(msg, wp, result);
     if (!g_open) return false;
-    // The second tap of a double-tap on an open app's tile. Not if a window of ours has the foreground: a press takes it
-    // from the charms as it closes them.
-    if (g_launch.switched && !g_launch.flipped && !ui::IsOurs(GetForegroundWindow()) && RefuseActivation(msg, result)) return true;
+    // The second tap of a double-tap on an open app's tile, or on a menu's item. Not if a window of ours has the foreground: a
+    // press takes it from the charms as it closes them.
+    const bool open = g_launch.switched || g_launch.opens;
+    if (open && !g_launch.flipped && !ui::IsOurs(GetForegroundWindow()) && RefuseActivation(msg, result)) return true;
     switch (msg) {
     case WM_TIMER:
         if (wp != kLookTimer) return false;
@@ -240,7 +248,8 @@ bool SplashMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {   // losing t
 }   // namespace
 
 void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<App>> apps, HWND window, D2D1_RECT_F tile,
-                const wuc::SpriteVisual& face, std::function<void()> covered) {
+                const wuc::SpriteVisual& face, std::function<void()> covered,
+                const std::function<void(HWND splash, WPARAM launch)>& open, uint32_t faceColor) {
     CloseSplash(false);   // the last launch's
     if (!g_layer) g_layer = std::make_unique<ui::Layer>(0, SplashMessage);
     const unsigned generation = ++g_generation;
@@ -255,7 +264,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_layer->Place(m, {0, 0, mon.w, mon.h}, ui::StartScale());
     if (window) TakePicture(window, g_layer->Hwnd(), generation);   // before SwitchTo restores it
     const uint32_t color = app.tileColor ? app.tileColor : CurrentSettings().startAccent;
-    ui::Then([&] { g_launch.picture = Flip(root, mon, tile, face, app.icon, color); },
+    ui::Then([&] { g_launch.picture = Flip(root, mon, tile, face, app.icon, color, open ? faceColor : color); },
              [generation] {
                  if (generation != g_generation) return;
                  g_launch.flipped = true;
@@ -270,6 +279,11 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_open = true;
     g_launch.startMs = GetTickCount64();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
+    if (open) {   // the user didn't open `app` itself: it stays new
+        g_launch.opens = true;
+        open(g_layer->Hwnd(), generation);
+        return;
+    }
     NoteAppOpened(app.id);
     const Switched switched = window ? SwitchTo(window, app.name) : Switched::No;
     if (switched == Switched::No) {

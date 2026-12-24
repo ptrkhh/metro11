@@ -81,8 +81,12 @@ struct Asked {                              // the last app of "Run as administr
     LPARAM request = 0;                     // its answer brings this back
     ULONGLONG ms = 0;                       // GetTickCount64 as it was asked
 } g_asked;                                  // empty: none
-struct Located { std::wstring name; unsigned generation; };   // an app of "Open file location"; g_generation then
-std::vector<Located> g_located;             // all of them: ShowInFolder's `request` is an index
+struct Located {                            // an app of "Open file location"
+    std::wstring id, name, file;
+    std::optional<TileRef> tile;            // the menu was at it, or at the app's row
+    unsigned generation;                    // g_generation then
+};
+std::vector<Located> g_located;             // all of them: FindFile's `request` is an index
 int g_focus = -1;                                // the keyboard's tile, or on All Apps its row, or -1
 wuc::SpriteVisual g_frame{nullptr};              // its frame, inside the tile's visual: it slides along; or among the rows
 
@@ -238,16 +242,17 @@ std::function<void()> Leave(bool animate) {
 }
 
 // `app`, one of `apps`, starts, or its `window` comes forward: what was tapped, or a part of it, turns into its splash.
-// `at` is where that is, with the page scrolled to the start, and `face` its drawing.
+// `at` is where that is, with the page scrolled to the start, and `face` its drawing. The last two are as OpenSplash's.
 void OpenApp(const App& app, const std::shared_ptr<const std::vector<App>>& apps, HWND window, D2D1_RECT_F at,
-             const wuc::SpriteVisual& tapped, const wuc::SpriteVisual& face) {
+             const wuc::SpriteVisual& tapped, const wuc::SpriteVisual& face,
+             const std::function<void(HWND splash, WPARAM launch)>& open = nullptr, uint32_t faceColor = 0) {
     const auto hide = Leave(true);
     DropFocus();   // a row's frame would stay without it
     ExitTiles();
     if (tapped) tapped.IsVisible(false);   // the splash's card takes its place
     const float scrolled = ui::Snap(PageScroller().Position(), StartMon().scale);
     OpenSplash(StartMonitor(), app, apps, window, {at.left - scrolled, at.top, at.right - scrolled, at.bottom}, face,
-               hide);   // Start's background stays until the card covers it
+               hide, open, faceColor);   // Start's background stays until the card covers it
 }
 
 void InvokeRow(int i) {
@@ -552,8 +557,10 @@ void OnAdminOver(AdminResult result, LPARAM request) {   // Windows has its answ
 void OnLocated(bool found, size_t request) {
     if (request >= g_located.size()) return;
     const Located& app = g_located[request];
+    const auto open = [&](HWND splash, WPARAM launch) { ShowInFolder(app.file, StartLayer()->Hwnd(), LPARAM(request), splash, launch); };
     if (!found) NotifyStart((L"metro11 couldn't show where " + app.name + L" is. Its file may be gone.").c_str(), L"Start");
-    else if (app.generation == g_generation) CloseStart(true);   // else it has closed since; one opened again stays
+    else if (app.generation == g_generation) OpenBehindFlip(app.id, app.tile, L"Microsoft.Windows.Explorer", open);
+    else open(nullptr, 0);   // Start has closed since; one opened again stays
 }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
@@ -716,9 +723,39 @@ void SortAllApps(bool byDate) {
     RedrawStart();   // the button says the order
 }
 
-void ShowAppFolder(const std::wstring& file, const std::wstring& name) {
-    g_located.push_back({name, g_generation});
-    ShowInFolder(file, StartLayer()->Hwnd(), LPARAM(g_located.size() - 1));
+void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const wchar_t* by,
+                    const std::function<void(HWND splash, WPARAM launch)>& open) {
+    const auto apps = Apps();
+    const App *app = FindApp(*apps, id), *opener = FindApp(*apps, by);
+    // Whether the screen still shows it, at the middle of what is on the screen of `at`: after a slow look-up the page can have
+    // turned, scrolled or zoomed.
+    const auto shows = [](Target::Kind kind, size_t i, const D2D1_RECT_F& at) {
+        const float scrolled = PageScroller().Position(), left = std::max(at.left - scrolled, 0.0f);
+        const Target on = TargetAt({(left + std::min(at.right - scrolled, StartMon().w)) / 2, (at.top + at.bottom) / 2}, true);
+        return on.kind == kind && on.index == int(i);
+    };
+    const auto flip = [&](D2D1_RECT_F at, const wuc::SpriteVisual& chosen, const wuc::SpriteVisual& face) {
+        CloseCharms(true);   // as a tap on it does
+        OpenApp(*opener, apps, nullptr, at, chosen, face, open, app->tileColor ? app->tileColor : CurrentSettings().startAccent);
+    };
+    if (app && opener && tile) {
+        for (size_t i = 0; i < TileViews().size(); ++i) {
+            const TileView t = TileViews()[i];
+            if (t.ref == *tile && t.app == id && shows(Target::Tile, i, t.rect)) return flip(t.rect, t.visual, t.visual);
+        }
+    } else if (app && opener) {
+        for (size_t i = 0; i < AppRowViews().size(); ++i) {
+            const AppRow r = AppRowViews()[i];
+            if (r.app == id && shows(Target::Row, i, r.rect)) return flip(r.plate, r.visual, AppPlate(*app));
+        }
+    }
+    open(nullptr, 0);
+    CloseStart(true);
+}
+
+void ShowAppFolder(const App& app, std::optional<TileRef> tile) {
+    g_located.push_back({app.id, app.name, app.exe, tile, g_generation});
+    FindFile(app.exe, StartLayer()->Hwnd(), LPARAM(g_located.size() - 1));
 }
 
 void RunAppAsAdmin(const App& app) {

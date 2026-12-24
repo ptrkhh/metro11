@@ -16,11 +16,13 @@ Switched SwitchTo(HWND window, const std::wstring& name);
 // gets kLaunchFailedMessage with `launch` as its wParam.
 void ShellOpen(std::wstring target, std::wstring name, HWND notify = nullptr, WPARAM launch = 0);
 inline constexpr UINT kLaunchFailedMessage = WM_APP + 7;
-// Explorer shows `file` selected in its folder, as ShellOpen on a worker thread. That looks for it first, which takes long on
-// a sleeping disk. `notify` gets kFolderMessage with wParam 1 as soon as it is found, before Explorer opens, and with 0 if it
-// isn't, or Explorer can't show it after all; lParam is `request`.
-void ShowInFolder(std::wstring file, HWND notify, LPARAM request);
+// Looks for `file` on a worker thread: that takes long on a sleeping disk. `notify` gets kFolderMessage, with wParam 1 if it is
+// there, else 0; lParam is `request`.
+void FindFile(std::wstring file, HWND notify, LPARAM request);
 inline constexpr UINT kFolderMessage = WM_APP + 11;
+// Explorer shows `file` selected in its folder, as ShellOpen on a worker thread. If it can't, `notify` gets kFolderMessage as
+// from FindFile, with 0, and `splash`, if there is one, ShellOpen's kLaunchFailedMessage with `launch`.
+void ShowInFolder(std::wstring file, HWND notify, LPARAM request, HWND splash, WPARAM launch);
 // "Run as administrator", only ever on the user's own tap: the one thing metro11 starts elevated. Windows asks the user first,
 // and the worker thread waits as long as that takes. `owner` must have the foreground, or Windows only asks by a blinking
 // button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam is an AdminResult, lParam `request`.

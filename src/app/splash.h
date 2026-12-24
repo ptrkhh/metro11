@@ -12,8 +12,11 @@
 // Switches to `window`, FindAppWindow's, or starts `app`, one of `apps`, if that is null or can't be restored. `tile` is
 // where its tile is (Start DIPs from the monitor's top-left) and `face` its drawing. `covered` runs once: when the flip
 // has covered the monitor, or as the splash closes before that.
+// With `open`, `app` neither starts nor is switched to: `open` runs instead and opens something in it (a folder in File
+// Explorer), and tells a failure to the window `splash` as ShellOpen does. `face` is another app's then, on `faceColor`.
 void OpenSplash(HMONITOR monitor, const App& app, std::shared_ptr<const std::vector<App>> apps, HWND window, D2D1_RECT_F tile,
-                const ui::wuc::SpriteVisual& face, std::function<void()> covered);
+                const ui::wuc::SpriteVisual& face, std::function<void()> covered,
+                const std::function<void(HWND splash, WPARAM launch)>& open = nullptr, uint32_t faceColor = 0);
 // If it has the foreground, that goes to the app's window if it is there, else back to the window from before; if the
 // charms have it, it goes there when they close. animate false: at once, also when it is fading already.
 void CloseSplash(bool animate);

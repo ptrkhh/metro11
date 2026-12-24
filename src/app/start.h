@@ -1,5 +1,7 @@
 #pragma once
 #include <windows.h>
+#include <functional>
+#include <optional>
 #include <string>
 #include "apps.h"
 #include "start_layout.h"
@@ -20,9 +22,14 @@ void OnAppsChanged();                 // kAppsMessage: the app list or its icons
 void WarmStart(HWND app);             // mode start: load the layout, ask for the app list
 void RefreshStartApps();              // RefreshApps with the pinned apps. Only once the mode has started
 void SortAllApps(bool byDate);        // the choice is saved, and All Apps begins from its start again
-// "Open file location" in the menu of the app called `name`, see launch.h. Start closes once its file is found; if it isn't,
-// a notification says so.
-void ShowAppFolder(const std::wstring& file, const std::wstring& name);
+// For an app's menu: `open` opens something in another app, `by` (an Apps folder ID), and Start closes. The tile the menu was
+// at, or without one the row of `app`, flips to the splash of `by`; `open` gets that splash, see OpenSplash. If one of them
+// isn't there any more, `open` runs without a splash.
+void OpenBehindFlip(const std::wstring& app, std::optional<TileRef> tile, const wchar_t* by,
+                    const std::function<void(HWND splash, WPARAM launch)>& open);
+// "Open file location" in an app's menu, at `tile` or else its row, see launch.h. Start closes once the app's file is found,
+// and that is behind the flip; if it isn't found, a notification says so.
+void ShowAppFolder(const App& app, std::optional<TileRef> tile);
 // "Run as administrator" in an app's menu, see launch.h. Start stays open while Windows asks, and closes once the app has
 // started. A notification says when it can't be, or while an earlier question is still open.
 void RunAppAsAdmin(const App& app);

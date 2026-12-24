@@ -169,21 +169,31 @@ void ShellOpen(std::wstring target, std::wstring name, HWND notify, WPARAM launc
     }).detach();
 }
 
-void ShowInFolder(std::wstring file, HWND notify, LPARAM request) {
-    AllowSetForegroundWindow(ASFW_ANY);   // as in ShellOpen
+void FindFile(std::wstring file, HWND notify, LPARAM request) {
+    AllowSetForegroundWindow(ASFW_ANY);   // for ShowInFolder, should our window have closed by then
     std::thread([file = std::move(file), notify, request] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         PIDLIST_ABSOLUTE item = nullptr;
+        const HRESULT hr = SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr);
+        CoTaskMemFree(item);
+        if (FAILED(hr)) Log("launch: can't find %ls (0x%08lx)", file.c_str(), static_cast<unsigned long>(hr));
+        PostMessageW(notify, kFolderMessage, SUCCEEDED(hr), request);
+        CoUninitialize();
+    }).detach();
+}
+
+void ShowInFolder(std::wstring file, HWND notify, LPARAM request, HWND splash, WPARAM launch) {
+    AllowSetForegroundWindow(ASFW_ANY);   // as in ShellOpen
+    std::thread([file = std::move(file), notify, request, splash, launch] {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        PIDLIST_ABSOLUTE item = nullptr;
         HRESULT hr = SHParseDisplayName(file.c_str(), nullptr, &item, 0, nullptr);
-        if (SUCCEEDED(hr)) {
-            PostMessageW(notify, kFolderMessage, 1, request);
-            AllowSetForegroundWindow(ASFW_ANY);   // again: input during a slow look-up uses the right up, as in RunAsAdmin
-            hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
-        }
+        if (SUCCEEDED(hr)) hr = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);   // no items: `item` itself, in its folder
         CoTaskMemFree(item);
         if (FAILED(hr)) {
             Log("launch: can't show %ls in its folder (0x%08lx)", file.c_str(), static_cast<unsigned long>(hr));
             PostMessageW(notify, kFolderMessage, 0, request);
+            if (splash) PostMessageW(splash, kLaunchFailedMessage, launch, 0);
         }
         CoUninitialize();
     }).detach();
