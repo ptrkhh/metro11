@@ -2,10 +2,12 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <filesystem>
+#include <format>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "files.h"
+#include "start.h"
 #include "ui.h"
 #include "window_rules.h"
 
@@ -77,23 +79,38 @@ WindowFacts Facts(HWND w) {
 
 void LookLater(HWND w);
 
-void MaybeMaximize(HWND w) {
+// Takes away the maximized style that keeps a shrunk window from being maximized. Its normal place becomes the one it has
+// now, which its app chose, so that it is maximized on this monitor: the old one may be on another. Async, as below.
+void Unmaximize(HWND w) {
+    WINDOWPLACEMENT p{sizeof p, WPF_ASYNCWINDOWPLACEMENT, SW_SHOWNOACTIVATE, {-1, -1}, {-1, -1}};
+    MONITORINFO mi{sizeof mi};
+    if (!GetWindowRect(w, &p.rcNormalPosition) || !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    // In "workspace coordinates": without what a bar at the left or the top takes from the monitor.
+    OffsetRect(&p.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    SetWindowPlacement(w, &p);
+}
+
+void MaybeMaximize(HWND w, bool later = false) {
     WindowFacts f = Facts(w);
     if (f.maximized) g_guard.Full(uintptr_t(w));
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
     f.exe = ExeName(w);
     if (!NeedsMaximize(f, g_exclusions)) return;
+    if ((later || f.shrunk.cx) && StartOpen()) return LookLater(w);   // once it has closed: this may take the foreground from it
     const MaximizeStep step = g_guard.Look(uintptr_t(w), GetTickCount64(), f.shrunk);
-    if (step == MaximizeStep::LookLater) LookLater(w);
-    if (step != MaximizeStep::Maximize) return;
-    Log("maximize: %ls (%ls)", f.exe.c_str(), f.className.c_str());
-    if (f.shrunk.cx) ShowWindowAsync(w, SW_RESTORE);   // it has the maximized style: maximizing alone does nothing
+    if (step == MaximizeStep::LookLater) return LookLater(w);
+    if (step == MaximizeStep::Leave) return;
+    const bool giveUp = step == MaximizeStep::GiveUp;
+    const std::wstring made = f.shrunk.cx ? std::format(L", made {}x{} by its app", f.shrunk.cx, f.shrunk.cy) : L"";
+    Log("maximize: %ls%ls (%ls)%ls", giveUp ? L"gave up on " : L"", f.exe.c_str(), f.className.c_str(), made.c_str());
+    if (giveUp) return;
+    if (f.shrunk.cx) Unmaximize(w);
     ShowWindowAsync(w, SW_MAXIMIZE);   // async, so a hung app can't block us; maximizes on the window's monitor
 }
 
 void CALLBACK OnTimer(HWND, UINT, UINT_PTR, DWORD) {
     for (const HWND w : std::exchange(g_later, {}))
-        if (w != g_moving) MaybeMaximize(w);   // back into g_later if it is still too early; the end of a move looks itself
+        if (w != g_moving) MaybeMaximize(w, true);   // back into g_later if it is still too early; the end of a move looks itself
     if (!g_later.empty()) return;
     KillTimer(nullptr, g_timer);
     g_timer = 0;
@@ -149,8 +166,10 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
 }
 
 bool FillsScreen(HWND w) {
-    const WindowFacts f = Facts(w);
-    return f.maximized || f.arranged || f.coversMonitor || g_guard.GaveUp(uintptr_t(w)) || IsExcluded(ExeName(w), g_exclusions);
+    WindowFacts f = Facts(w);
+    f.exe = ExeName(w);
+    return f.maximized || f.arranged || f.coversMonitor || g_guard.GaveUp(uintptr_t(w), f.shrunk) ||
+           IsExcluded(f.exe, g_exclusions) || (f.shrunk.cx && !IsManaged(f, g_exclusions));   // shrunk, and not ours to maximize
 }
 
 void StopMaximizer() {

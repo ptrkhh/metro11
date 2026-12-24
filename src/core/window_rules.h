@@ -34,7 +34,7 @@ bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions
 // A managed window shown normally: not minimized, maximized, snapped or full screen.
 bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclusions);
 
-enum class MaximizeStep { Leave, LookLater, Maximize };
+enum class MaximizeStep { Leave, LookLater, Maximize, GiveUp };   // GiveUp: once, then Leave
 
 // Never fight an app: a window that undoes our maximize 3 times within 5 s is given up on until it closes.
 class FightGuard {
@@ -42,18 +42,20 @@ public:
     // What to do now about a window that NeedsMaximize. LookLater: look again soon, until the answer is another one.
     // - Our maximize lands asynchronously: for 1 s after an attempt nobody can tell its echo from the app fighting back.
     // - A shrunk window gets 1 s too: after a rotation, or when the taskbar hides, Windows resizes the maximized ones itself.
-    //   And as it is restored first, which shows, 3 attempts on it within 60 s are enough, however slowly its app shrinks it.
-    // - One that comes out of an attempt as big as it went in has its full size (WM_GETMINMAXINFO): left until it closes.
+    //   And as it is restored first, which shows, it has 3 attempts of its own within 60 s, however slowly its app shrinks it.
+    //   After those it is left, as is one that comes out of an attempt as big as it went in: that is its full size
+    //   (WM_GETMINMAXINFO). Only while it is shrunk: once restored, it is maximized as any window, and then left at once.
     MaximizeStep Look(uintptr_t window, uint64_t nowMs, SIZE shrunk);
     void Full(uintptr_t window);                    // it was seen maximized, at full size
-    bool GaveUp(uintptr_t window) const;
-    bool Allow(uintptr_t window, uint64_t nowMs);   // true, and counted, if we may maximize it now
+    bool GaveUp(uintptr_t window, SIZE shrunk) const;
+    bool Allow(uintptr_t window, uint64_t nowMs);   // true, and counted, if we may maximize it now, not being shrunk
     void Forget(uintptr_t window);                  // the window closed
 
 private:
     struct Memory {
         uint64_t waitUntil = 0;
         bool shrunk = false;   // at the last look
+        bool left = false;     // given up on while it is shrunk
         std::vector<uint64_t> tries;   // our attempts on it while shrunk, of the last 60 s
         SIZE before{};         // its size before our last attempt, if it was shrunk and hasn't been full since
     };

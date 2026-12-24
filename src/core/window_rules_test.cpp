@@ -65,7 +65,8 @@ int main() {
     CHECK(IsFullSize({-9, -400, 1929, 809}, {0, 0, 1920, 1200}));   // slid up for the touch keyboard
     CHECK(IsFullSize({1911, 191, 3849, 1289}, {1920, 200, 3840, 1280}));   // another monitor
 
-    constexpr MaximizeStep Leave = MaximizeStep::Leave, Later = MaximizeStep::LookLater, Maximize = MaximizeStep::Maximize;
+    constexpr MaximizeStep Leave = MaximizeStep::Leave, Later = MaximizeStep::LookLater, Maximize = MaximizeStep::Maximize,
+                           GiveUp = MaximizeStep::GiveUp;
     const SIZE normalSize{}, saved{1206, 1148}, limit{800, 600};
     {   // a normal window: at once; for a second after it, only a later look
         FightGuard w;
@@ -91,16 +92,22 @@ int main() {
         CHECK(w.Look(1, 21000, saved) == Maximize);
         w.Full(1);                                       // hours later, to the same size
         CHECK(w.Look(1, 90000, saved) == Later && w.Look(1, 91000, saved) == Maximize);
-        CHECK(!w.GaveUp(1));
+        CHECK(!w.GaveUp(1, saved));
     }
-    {   // the app allows no more: as big after our attempt as before it, so left
+    {   // the app allows no more: as big after our attempt as before it, so left while it is maximized
         FightGuard w;
         CHECK(w.Look(1, 10000, limit) == Later && w.Look(1, 11000, limit) == Maximize);
-        CHECK(w.Look(1, 11010, normalSize) == Later && w.Look(1, 11020, limit) == Later && !w.GaveUp(1));
-        CHECK(w.Look(1, 12000, limit) == Leave && w.GaveUp(1));
-        CHECK(w.Look(1, 90000, saved) == Leave && w.Look(1, 95000, normalSize) == Leave);
+        CHECK(w.Look(1, 11010, normalSize) == Later && w.Look(1, 11020, limit) == Later && !w.GaveUp(1, limit));
+        CHECK(w.Look(1, 12000, limit) == GiveUp && w.GaveUp(1, limit));
+        CHECK(w.Look(1, 12250, limit) == Leave && w.Look(1, 90000, saved) == Leave);
+        for (const uint64_t t : {95000, 97000, 99000, 101000}) {   // its user restores it: maximized as ever, and left at once
+            CHECK(!w.GaveUp(1, normalSize) && w.Look(1, t, normalSize) == Maximize);
+            CHECK(w.Look(1, t + 10, limit) == Leave && w.Look(1, t + 1500, limit) == Leave && w.GaveUp(1, limit));
+        }
+        w.Full(1);                                       // the limit is gone
+        CHECK(!w.GaveUp(1, saved) && w.Look(1, 200000, saved) == Later && w.Look(1, 201000, saved) == Maximize);
         w.Forget(1);
-        CHECK(!w.GaveUp(1));
+        CHECK(w.Look(1, 201001, normalSize) == Maximize);
     }
     {   // shrunk again and again: 3 attempts
         FightGuard w;
@@ -110,7 +117,8 @@ int main() {
         w.Full(1);
         CHECK(w.Look(1, 13100, saved) == Later && w.Look(1, 13400, saved) == Maximize);
         w.Full(1);
-        CHECK(w.Look(1, 14300, saved) == Later && w.Look(1, 14600, saved) == Leave && w.GaveUp(1));
+        CHECK(w.Look(1, 14300, saved) == Later && w.Look(1, 14600, saved) == GiveUp && w.GaveUp(1, saved));
+        CHECK(w.Look(1, 14700, normalSize) == Maximize);   // restored by its user: with 3 in 5 s of its own
     }
     {   // shrunk again 2 s after every attempt: 3 attempts too
         FightGuard w;
@@ -118,8 +126,27 @@ int main() {
             CHECK(w.Look(1, t, saved) == Later && w.Look(1, t + 1000, saved) == Maximize);
             w.Full(1);
         }
-        CHECK(w.Look(1, 19000, saved) == Later && w.Look(1, 20000, saved) == Leave && w.GaveUp(1));
+        CHECK(w.Look(1, 19000, saved) == Later && w.Look(1, 20000, saved) == GiveUp && w.GaveUp(1, saved));
         FightGuard plain;   // one that isn't shrunk: only 3 within 5 s count, as ever
         for (const uint64_t t : {10000, 12000, 14000, 16000, 18000}) CHECK(plain.Look(1, t, normalSize) == Maximize);
+    }
+    {   // the 60 s: an attempt counts until they are over
+        FightGuard in, after;
+        for (FightGuard* w : {&in, &after})
+            for (const uint64_t t : {10000, 13000, 16000}) {
+                CHECK(w->Look(1, t, saved) == Later && w->Look(1, t + 1000, saved) == Maximize);
+                w->Full(1);
+            }
+        CHECK(in.Look(1, 70000, saved) == Later && in.Look(1, 71000, saved) == GiveUp);
+        CHECK(after.Look(1, 70001, saved) == Later && after.Look(1, 71001, saved) == Maximize);
+    }
+    {   // a window that isn't shrunk and undoes it 3 times within 5 s: left until it closes, whatever it does
+        FightGuard w;
+        CHECK(w.Look(1, 10000, normalSize) == Maximize && w.Look(1, 11000, normalSize) == Maximize);
+        CHECK(w.Look(1, 12000, normalSize) == Maximize && w.Look(1, 13000, normalSize) == GiveUp);
+        w.Full(1);
+        CHECK(w.Look(1, 90000, normalSize) == Leave && w.Look(1, 95000, saved) == Leave && w.GaveUp(1, normalSize));
+        w.Forget(1);
+        CHECK(!w.GaveUp(1, normalSize) && w.Look(1, 96000, normalSize) == Maximize);
     }
 }

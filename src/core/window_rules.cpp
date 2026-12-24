@@ -36,7 +36,7 @@ bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclus
 }
 
 MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
-    if (GaveUp(window)) return MaximizeStep::Leave;
+    if (GaveUp(window, shrunk)) return MaximizeStep::Leave;
     Memory& m = windows_[window];
     const bool isShrunk = shrunk.cx != 0;
     if (isShrunk && !m.shrunk && nowMs >= m.waitUntil) m.waitUntil = nowMs + kSettleMs;
@@ -46,12 +46,13 @@ MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
         std::erase_if(m.tries, [&](uint64_t t) { return nowMs - t > 60000; });
         const bool limited = shrunk.cx == m.before.cx && shrunk.cy == m.before.cy;
         if (limited || m.tries.size() >= 3) {
-            gaveUp_.insert(window);
-            return MaximizeStep::Leave;
+            m.left = true;
+            return MaximizeStep::GiveUp;
         }
+        m.tries.push_back(nowMs);
+    } else if (!Allow(window, nowMs)) {
+        return MaximizeStep::GiveUp;
     }
-    if (!Allow(window, nowMs)) return MaximizeStep::Leave;
-    if (isShrunk) m.tries.push_back(nowMs);
     m.waitUntil = nowMs + kSettleMs;
     m.before = shrunk;
     return MaximizeStep::Maximize;
@@ -60,11 +61,14 @@ MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
 void FightGuard::Full(uintptr_t window) {
     const auto it = windows_.find(window);
     if (it == windows_.end()) return;
-    it->second.shrunk = false;
+    it->second.shrunk = it->second.left = false;
     it->second.before = {};
 }
 
-bool FightGuard::GaveUp(uintptr_t window) const { return gaveUp_.contains(window); }
+bool FightGuard::GaveUp(uintptr_t window, SIZE shrunk) const {
+    const auto it = windows_.find(window);
+    return gaveUp_.contains(window) || (shrunk.cx && it != windows_.end() && it->second.left);
+}
 
 bool FightGuard::Allow(uintptr_t window, uint64_t nowMs) {
     if (gaveUp_.contains(window)) return false;
