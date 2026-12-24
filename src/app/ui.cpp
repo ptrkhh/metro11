@@ -223,6 +223,22 @@ void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, u
           DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 }
 
+void Symbol(ID2D1DeviceContext* dc, wchar_t symbol, float size, D2D1_POINT_2F middle, uint32_t argb) {
+    const float box = 2 * size;   // room enough not to be cut
+    winrt::com_ptr<IDWriteTextLayout> layout;
+    if (FAILED(g_dwrite->CreateTextLayout(&symbol, 1, Format(look::kSymbolFont, size, DWRITE_FONT_WEIGHT_NORMAL).get(), box, box, layout.put())))
+        return;
+    DWRITE_OVERHANG_METRICS ink{};   // how far it sticks out of the box: here less than 0
+    layout->GetOverhangMetrics(&ink);
+    dc->DrawTextLayout({middle.x - (box + ink.right - ink.left) / 2, middle.y - (box + ink.bottom - ink.top) / 2}, layout.get(),
+                       Brush(dc, argb).get(), D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+}
+
+void Ring(ID2D1DeviceContext* dc, D2D1_POINT_2F middle, float width, float line, uint32_t argb) {
+    const float radius = (width - line) / 2;
+    dc->DrawEllipse({middle, radius, radius}, Brush(dc, argb).get(), line);
+}
+
 void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t argb) {
     D2D1::Matrix3x2F old;
     dc->GetTransform(&old);

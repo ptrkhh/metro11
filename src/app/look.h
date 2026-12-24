@@ -6,6 +6,7 @@
 namespace look {
 inline constexpr wchar_t kFont[] = L"Segoe UI";
 inline constexpr wchar_t kIconFont[] = L"Segoe Fluent Icons";   // ships with Windows 11
+inline constexpr wchar_t kSymbolFont[] = L"Segoe UI Symbol";     // still has Windows 8's own symbols
 inline constexpr uint32_t kText = 0xFFFFFFFF, kDimText = 0x99FFFFFF;
 inline constexpr uint32_t kHover = 0x26FFFFFF, kPressed = 0x4DFFFFFF;   // laid over an item
 inline constexpr float kSwipeBackDip = 30;   // a drag this far to the right closes the bar or a pane
@@ -44,8 +45,11 @@ inline constexpr float kNameBoxWidth = 280, kNameBoxHeight = 40, kNameBoxPad = 1
 inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
-inline constexpr float kArrowBottom = 16;   // the arrow to All Apps and back, at the left margin: from the bottom
-inline constexpr float kNewApps = 14.67f, kNewAppsGap = 12;   // "2 new apps installed" beside it; the gap [C]
+// The arrow to All Apps and back, measured on Windows 8.1: its ring, at the left margin, the ring's line, and from the ring to
+// the screen's bottom; the arrow's font size. A finger reaches this much further on every side: up to the lowest tiles.
+inline constexpr float kArrowRing = 30, kArrowLine = 2, kArrowBottom = 40, kArrow = 15, kArrowReach = 5;
+inline constexpr float kNewApps = 14.67f, kNewAppsGap = 10;   // "2 new apps installed" beside it; the gap from the ring
+inline constexpr float kNewAppsUp = 1;   // the number's middle, not its line's, is on the ring's
 inline constexpr float kZoomButtonEdge = 16;   // the "-" button, from the right and the bottom: clear of the tiles and the corner [C]
 inline constexpr float kZoomNameGap = 8;   // zoomed out, between a long name and the next group [C]
 inline constexpr float kAccountGap = 24, kUserName = 26.67f, kUserNameWidth = 320;
@@ -81,6 +85,6 @@ inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 inline constexpr wchar_t kMinus = 0xE738;     // Remove
-inline constexpr wchar_t kDown = 0xE74B, kUp = 0xE74A, kRing = 0xEA3A;   // Down, Up; CircleRing around them
 inline constexpr wchar_t kChevron = 0xE70D;   // ChevronDown
+inline constexpr wchar_t kDown = 0xE1FD, kUp = 0xE110;   // these two are kSymbolFont's
 }   // namespace glyph

@@ -60,6 +60,8 @@ void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FON
           DWRITE_PARAGRAPH_ALIGNMENT valign = DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
 float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight);
 void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb);   // centred in box
+void Symbol(ID2D1DeviceContext* dc, wchar_t symbol, float size, D2D1_POINT_2F middle, uint32_t argb);   // look::kSymbolFont's; its ink around `middle`
+void Ring(ID2D1DeviceContext* dc, D2D1_POINT_2F middle, float width, float line, uint32_t argb);   // `width` with its line
 void StartLogo(ID2D1DeviceContext* dc, D2D1_RECT_F box, float size, uint32_t argb);   // our four-pane logo, centred
 void Bitmap(ID2D1DeviceContext* dc, const Pixels& image, D2D1_RECT_F box);   // scaled into box (high-quality cubic)
 

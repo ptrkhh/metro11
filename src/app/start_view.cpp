@@ -157,18 +157,20 @@ void AddZoomButton(Button::Where where, std::function<void()> zoomOut) {   // bo
 }
 
 void AddArrows(const std::function<void(bool toApps)>& turnPage) {   // bottom left, as Windows 8.1's: each where the other one is
-    const float b = look::kStartButton, left = look::kStartLeft, bottom = g_mon.h - look::kArrowBottom;
-    const auto arrow = [b](ID2D1DeviceContext* dc, wchar_t glyph) {
-        ui::Glyph(dc, glyph::kRing, b, {0, 0, b, b}, look::kText);
-        ui::Glyph(dc, glyph, b / 2, {0, 0, b, b}, look::kText);
+    const auto snap = [](float dip) { return ui::Snap(dip, g_mon.scale); };   // the ring lies on whole pixels
+    const float ring = snap(look::kArrowRing), reach = snap(look::kArrowReach), b = reach + ring + reach;
+    const float left = snap(look::kStartLeft) - reach, bottom = snap(g_mon.h - look::kArrowBottom) + reach;
+    const auto arrow = [ring, middle = b / 2](ID2D1DeviceContext* dc, wchar_t symbol) {
+        ui::Ring(dc, {middle, middle}, ring, look::kArrowLine, look::kText);
+        ui::Symbol(dc, symbol, look::kArrow, {middle, middle}, look::kText);
     };
     const int count = NewAppCount();
     const std::wstring news = !count ? L"" : count == 1 ? L"1 new app installed" : std::to_wstring(count) + L" new apps installed";
-    const float text = b + look::kNewAppsGap;
+    const float text = reach + ring + look::kNewAppsGap;
     const float w = count ? text + std::ceil(ui::TextWidth(news, look::kNewApps, DWRITE_FONT_WEIGHT_SEMI_LIGHT)) : b;
     AddButton(Button::Tiles, {left, bottom - b, left + w, bottom}, [turnPage] { turnPage(true); }, [&](ID2D1DeviceContext* dc) {
         arrow(dc, glyph::kDown);
-        ui::Text(dc, news, look::kNewApps, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {text, 0, w, b}, look::kText,
+        ui::Text(dc, news, look::kNewApps, DWRITE_FONT_WEIGHT_SEMI_LIGHT, {text, -look::kNewAppsUp, w, b - look::kNewAppsUp}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
     AddButton(Button::Apps, {left, bottom - b, left + b, bottom}, [turnPage] { turnPage(false); },
