@@ -61,7 +61,7 @@ MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
 void FightGuard::Full(uintptr_t window) {
     const auto it = windows_.find(window);
     if (it == windows_.end()) return;
-    it->second.shrunk = it->second.left = false;
+    it->second.shrunk = false;
     it->second.before = {};
 }
 

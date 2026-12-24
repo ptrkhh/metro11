@@ -44,10 +44,11 @@ public:
     // - A shrunk window gets 1 s too: after a rotation, or when the taskbar hides, Windows resizes the maximized ones itself.
     //   And as it is restored first, which shows, it has 3 attempts of its own within 60 s, however slowly its app shrinks it.
     //   After those it is left, as is one that comes out of an attempt as big as it went in: that is its full size
-    //   (WM_GETMINMAXINFO). Only while it is shrunk: once restored, it is maximized as any window, and then left at once.
+    //   (WM_GETMINMAXINFO). That holds until it closes, but only while it is shrunk: once restored, it is maximized as any
+    //   window.
     MaximizeStep Look(uintptr_t window, uint64_t nowMs, SIZE shrunk);
     void Full(uintptr_t window);                    // it was seen maximized, at full size
-    bool GaveUp(uintptr_t window, SIZE shrunk) const;
+    bool GaveUp(uintptr_t window, SIZE shrunk) const;   // so Look says Leave
     bool Allow(uintptr_t window, uint64_t nowMs);   // true, and counted, if we may maximize it now, not being shrunk
     void Forget(uintptr_t window);                  // the window closed
 

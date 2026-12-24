@@ -79,14 +79,24 @@ WindowFacts Facts(HWND w) {
 
 void LookLater(HWND w);
 
-// Takes away the maximized style that keeps a shrunk window from being maximized. Its normal place becomes the one it has
-// now, which its app chose, so that it is maximized on this monitor: the old one may be on another. Async, as below.
+// Takes away the maximized style that keeps a shrunk window from being maximized. Async, as below.
 void Unmaximize(HWND w) {
-    WINDOWPLACEMENT p{sizeof p, WPF_ASYNCWINDOWPLACEMENT, SW_SHOWNOACTIVATE, {-1, -1}, {-1, -1}};
+    WINDOWPLACEMENT p{sizeof p};
     MONITORINFO mi{sizeof mi};
-    if (!GetWindowRect(w, &p.rcNormalPosition) || !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi)) return;
-    // In "workspace coordinates": without what a bar at the left or the top takes from the monitor.
-    OffsetRect(&p.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    RECT r{};
+    if (!GetWindowPlacement(w, &p) || !GetWindowRect(w, &r) ||
+        !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi))
+        return;
+    // Its app put it here, and not Windows, which maximizes to the top left corner: then this is its normal place too, so that
+    // it is maximized on this monitor. The old one may be on another.
+    if (r.left > mi.rcWork.left || r.top > mi.rcWork.top) {
+        p.rcNormalPosition = r;
+        // In "workspace coordinates": without what a bar at the left or the top takes from the monitor.
+        OffsetRect(&p.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    }
+    p.flags = WPF_ASYNCWINDOWPLACEMENT;
+    p.showCmd = SW_SHOWNOACTIVATE;
+    p.ptMaxPosition = {-1, -1};   // Windows' own choice, not where it is now
     SetWindowPlacement(w, &p);
 }
 
@@ -96,6 +106,7 @@ void MaybeMaximize(HWND w, bool later = false) {
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
     f.exe = ExeName(w);
     if (!NeedsMaximize(f, g_exclusions)) return;
+    if (g_guard.GaveUp(uintptr_t(w), f.shrunk)) return;
     if ((later || f.shrunk.cx) && StartOpen()) return LookLater(w);   // once it has closed: this may take the foreground from it
     const MaximizeStep step = g_guard.Look(uintptr_t(w), GetTickCount64(), f.shrunk);
     if (step == MaximizeStep::LookLater) return LookLater(w);

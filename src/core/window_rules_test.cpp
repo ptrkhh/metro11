@@ -104,10 +104,21 @@ int main() {
             CHECK(!w.GaveUp(1, normalSize) && w.Look(1, t, normalSize) == Maximize);
             CHECK(w.Look(1, t + 10, limit) == Leave && w.Look(1, t + 1500, limit) == Leave && w.GaveUp(1, limit));
         }
-        w.Full(1);                                       // the limit is gone
-        CHECK(!w.GaveUp(1, saved) && w.Look(1, 200000, saved) == Later && w.Look(1, 201000, saved) == Maximize);
+        w.Full(1);                                       // the limit is gone: it stays left all the same, until it closes
+        CHECK(w.GaveUp(1, saved) && w.Look(1, 200000, saved) == Leave);
         w.Forget(1);
-        CHECK(w.Look(1, 201001, normalSize) == Maximize);
+        CHECK(!w.GaveUp(1, saved) && w.Look(1, 201000, saved) == Later && w.Look(1, 202000, saved) == Maximize);
+    }
+    {   // made lower once a minute, and again after an attempt (for the touch keyboard, say): one attempt, then left for good
+        FightGuard w;
+        const SIZE low{1938, 900};
+        CHECK(w.Look(1, 10000, low) == Later && w.Look(1, 11000, low) == Maximize);
+        CHECK(w.Look(1, 11100, low) == Later && w.Look(1, 12000, low) == GiveUp);
+        for (uint64_t t = 70000; t < 3600000; t += 60000) {
+            w.Full(1);
+            CHECK(w.Look(1, t, low) == Leave && w.Look(1, t + 1000, low) == Leave && w.GaveUp(1, low));
+        }
+        CHECK(w.Look(1, 3700000, normalSize) == Maximize);   // but maximized when its user restores it
     }
     {   // shrunk again and again: 3 attempts
         FightGuard w;
