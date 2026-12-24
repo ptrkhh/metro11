@@ -728,8 +728,9 @@ void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const w
     const auto apps = Apps();
     const App *app = FindApp(*apps, id), *opener = FindApp(*apps, by);
     // Whether the screen still shows it, at the middle of what is on the screen of `at`: after a slow look-up the page can have
-    // turned, scrolled or zoomed.
+    // turned, scrolled or zoomed. Under a pinch, or with a tile on its way, nothing is where it is at rest.
     const auto shows = [](Target::Kind kind, size_t i, const D2D1_RECT_F& at) {
+        if (g_pinch.on || Dragging()) return false;
         const float scrolled = PageScroller().Position(), left = std::max(at.left - scrolled, 0.0f);
         const Target on = TargetAt({(left + std::min(at.right - scrolled, StartMon().w)) / 2, (at.top + at.bottom) / 2}, true);
         return on.kind == kind && on.index == int(i);
