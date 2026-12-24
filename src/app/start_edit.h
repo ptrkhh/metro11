@@ -19,7 +19,8 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change);
 // then Start has it, and shows it if it is open. False: start.json couldn't be read at the start, or copied or saved
 // over now, and the layout is as it was.
 bool ReplaceLayout(StartLayout layout);
-// The menu at a shown tile, an index in TileViews(): its size, "Always open a new window", Unpin from Start.
+// The menu at a shown tile, an index in TileViews(): its size, "Always open a new window", the items about its app that All
+// Apps' menu has too, Unpin from Start.
 void OpenTileMenu(int tile, bool keyboard);
 // The menu at a shown group, an index in GroupViews(): "Name group", which opens a box over its name's line (name_box.h).
 void OpenGroupMenu(int group);

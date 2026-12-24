@@ -185,6 +185,22 @@ int Marked(const std::wstring& s, size_t count) {
     const int i = s.starts_with(L'\1') ? _wtoi(s.c_str() + 1) : -1;
     return i < int(count) ? i : -1;
 }
+
+// The items about the app itself, the same in a tile's menu and in All Apps'. Each has its own copy of what it needs: the app
+// list can be another one by the time it is chosen.
+void AddAppItems(std::vector<MenuItem>& items, const App& app) {
+    const size_t bang = app.id.find(L'!');   // a packaged app's ID is <family name>!<app>
+    const std::wstring settings = app.packageFullName.empty() || bang == std::wstring::npos
+                                      ? L"ms-settings:appsfeatures" : L"ms-settings:appsfeatures-app?" + app.id.substr(0, bang);
+    items.push_back({L"Uninstall", [settings, name = app.name] {
+        ShellOpen(settings, L"Settings, to uninstall " + name);
+        CloseStart(true);
+    }});
+    const std::wstring type = std::filesystem::path(app.exe).extension();
+    if (!SameText(type, L".exe") && !SameText(type, L".msc")) return;
+    items.push_back({L"Open file location", [exe = app.exe, name = app.name] { ShowAppFolder(exe, name); }});
+    items.push_back({L"Run as administrator", [app] { RunAppAsAdmin(app); }});
+}
 }   // namespace
 
 bool LoadStartLayout() {
@@ -307,6 +323,8 @@ void OpenTileMenu(int tile, bool keyboard) {
                     l.groups[ref.group].tiles[ref.tile].newWindow = on;
             });
         }, t.newWindow, true});
+    const auto apps = Apps();
+    if (const App* app = FindApp(*apps, t.app)) AddAppItems(items, *app);   // not the Desktop tile, nor an app uninstalled just now
     items.push_back({L"Unpin from Start", [ref] { ChangeLayout([ref](StartLayout& l) { UnpinTile(l, ref); }); }, false, true});
     const float scrolled = ScrollPosition();
     OpenMenu(StartMonitor(), ui::StartScale(),
@@ -334,7 +352,7 @@ void OpenAppMenu(int row, bool keyboard) {
     const auto apps = Apps();
     const App* app = FindApp(*apps, view.app);
     if (!app) return;   // just uninstalled: the new list takes its row away
-    std::vector<MenuItem> items;   // each has its own copy of what it needs: the list can be another one by the time it is chosen
+    std::vector<MenuItem> items;
     if (IsPinned(Layout(), app->id))
         items.push_back({L"Unpin from Start", [id = app->id] { ChangeLayout([&id](StartLayout& l) { UnpinApp(l, id); }); }});
     else
@@ -343,17 +361,7 @@ void OpenAppMenu(int row, bool keyboard) {
             ChangeLayout([&id](StartLayout& l) { PinApp(l, id); });
             if (!IsPinned(Layout(), id)) NotifyStart(L"Start is full. Unpin an app to make room for this one.");
         }});
-    const size_t bang = app->id.find(L'!');   // a packaged app's ID is <family name>!<app>
-    const std::wstring settings = app->packageFullName.empty() || bang == std::wstring::npos
-                                      ? L"ms-settings:appsfeatures" : L"ms-settings:appsfeatures-app?" + app->id.substr(0, bang);
-    items.push_back({L"Uninstall", [settings, name = app->name] {
-        ShellOpen(settings, L"Settings, to uninstall " + name);
-        CloseStart(true);
-    }});
-    if (const std::wstring type = std::filesystem::path(app->exe).extension(); SameText(type, L".exe") || SameText(type, L".msc")) {
-        items.push_back({L"Open file location", [exe = app->exe, name = app->name] { ShowAppFolder(exe, name); }});
-        items.push_back({L"Run as administrator", [app = *app] { RunAppAsAdmin(app); }});
-    }
+    AddAppItems(items, *app);
     const float scrolled = AppsScroller().Position();
     OpenMenu(StartMonitor(), ui::StartScale(),
              {view.rect.left - scrolled, view.rect.top, view.rect.right - scrolled, view.rect.bottom}, true, std::move(items),
