@@ -1,6 +1,8 @@
 #include "edges.h"
 #include <shellscalingapi.h>
 #include <hidusage.h>
+#include <algorithm>
+#include <utility>
 #include <vector>
 #include "charms.h"
 #include "edge_geometry.h"
@@ -12,6 +14,7 @@
 
 namespace {
 struct Strip {
+    Edge edge = Edge::Right;
     HWND hwnd = nullptr;
     HMONITOR monitor = nullptr;
     RECT monitorRect{}, rect{};
@@ -24,18 +27,29 @@ float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
 uint64_t g_lastTouchMs = 0;
 
-// The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
-// recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
-constexpr SwipeParams kCharmsSwipe{.commitDip = look::kBarWidth / 2};
+// Who takes the swipes from an edge, and when one commits. After a Begin that says yes come Tracks and one End.
+struct Taker {
+    SwipeParams params;
+    bool (*begin)(HMONITOR monitor);
+    void (*track)(D2D1_POINT_2F finger);   // DIPs from the monitor's top left
+    void (*end)(SwipeResult result);
+};
+constexpr Taker kTakers[] = {   // Edge's order
+    // Nobody takes the left one's yet: they are recognized and logged, and nothing else happens.
+    {{.commitDip = 80}, [](HMONITOR) { return false; }, nullptr, nullptr},
+    // The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
+    // recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
+    {{.commitDip = look::kBarWidth / 2}, CharmsSwipeBegin, CharmsSwipeTrack, CharmsSwipeEnd},
+};
 
 struct Gesture {   // the one touch swipe in progress; strip < 0 when there is none
     int strip = -1;
     UINT32 id = 0;
-    EdgeSwipe swipe{kCharmsSwipe};   // braces: its constructor is explicit, which Gesture{} would otherwise copy-initialise through
+    EdgeSwipe swipe{};   // braces: its constructor is explicit, which Gesture{} would otherwise copy-initialise through
     float lastDip = 0;
     uint64_t lastMs = 0;
     uint64_t downMs = 0;
-    bool begun = false, charms = false;   // it engaged; the charms took it
+    bool begun = false, taken = false;   // it engaged; the edge's taker took it
 } g_gesture;
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
@@ -49,9 +63,10 @@ void SetPassthrough(Strip& s, bool on) {
 
 void EndGesture(SwipeResult r) {
     static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel"};   // SwipeResult's order
-    Log("edges: swipe %s, %.0f DIP in at most, released at %.0f, %llu ms", kResults[int(r)], double(g_gesture.swipe.MaxInward()), double(g_gesture.lastDip), static_cast<unsigned long long>(g_gesture.lastMs - g_gesture.downMs));
-    if (g_gesture.charms) CharmsSwipeEnd(r);
-    g_gesture = Gesture{};
+    const Edge edge = g_strips[g_gesture.strip].edge;
+    const Gesture g = std::exchange(g_gesture, Gesture{});   // over before the taker hears of it: it can't end twice
+    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms", edge == Edge::Left ? "left" : "right", kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs));
+    if (g.taken) kTakers[int(edge)].end(r);
 }
 
 void OnPointer(Strip& s, UINT msg, WPARAM wp) {
@@ -61,8 +76,9 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     POINTER_INFO pi{};
     const bool info = GetPointerInfo(id, &pi) != FALSE;
     const bool mine = g.strip == index && g.id == id;
+    const Taker& taker = kTakers[int(s.edge)];
     if (mine && info) {
-        g.lastDip = InwardDip(Edge::Right, s.monitorRect, s.dpi, pi.ptPixelLocation);
+        g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
         g.lastMs = pi.dwTime;
     }
     switch (msg) {
@@ -76,9 +92,10 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         if (pi.pointerType == PT_TOUCH && g.strip < 0) {
             g.strip = index;
             g.id = id;
-            g.lastDip = InwardDip(Edge::Right, s.monitorRect, s.dpi, pi.ptPixelLocation);
+            g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
             g.lastMs = pi.dwTime;
             g.downMs = pi.dwTime;
+            g.swipe = EdgeSwipe(taker.params);
             g.swipe.Down(g.lastDip, g.lastMs);
         } else if (pi.pointerType != PT_TOUCH) {
             SetPassthrough(s, true);   // a mouse or pen press that beat the switch to click-through
@@ -89,20 +106,25 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
             g.swipe.Move(g.lastDip, g.lastMs);
             if (g.swipe.Engaged() && !g.begun) {
                 g.begun = true;
-                const bool charms = CharmsSwipeBegin(s.monitor);
-                if (g.strip != index) {   // the strips were rebuilt meanwhile: the gesture ended and s is gone
-                    if (charms) CharmsSwipeEnd(SwipeResult::Cancel);
+                const bool taken = taker.begin(s.monitor);
+                if (g.strip != index) {   // the strips were refreshed meanwhile: the gesture ended, and s may be gone
+                    if (taken) taker.end(SwipeResult::Cancel);
                     return;
                 }
-                g.charms = charms;
+                g.taken = taken;
             }
-            if (g.charms) CharmsSwipeTrack(float(pi.ptPixelLocation.x - s.monitorRect.left) * 96.0f / float(s.dpi));
+            if (g.taken)
+                taker.track({float(pi.ptPixelLocation.x - s.monitorRect.left) * 96.0f / float(s.dpi),
+                             float(pi.ptPixelLocation.y - s.monitorRect.top) * 96.0f / float(s.dpi)});
         } else if (info && (pi.pointerType == PT_PEN || (pi.pointerType != PT_TOUCH && !ui::CursorSuppressed()))) {
             SetPassthrough(s, true);   // a hovering pen, or the mouse or touchpad (not moves Windows makes up while touch is in use)
         }
         return;
     default:   // WM_POINTERUP, WM_POINTERCAPTURECHANGED
-        if (mine) EndGesture(g.swipe.Up(g.lastDip, g.lastMs));
+        if (!mine) return;
+        // Windows took the touch away (Win+L, for one): never a commit, wherever the finger was.
+        const bool lost = msg == WM_POINTERCAPTURECHANGED || IS_POINTER_CANCELED_WPARAM(wp);
+        EndGesture(lost ? SwipeResult::Cancel : g.swipe.Up(g.lastDip, g.lastMs));
     }
 }
 
@@ -137,6 +159,48 @@ void DestroyStrips() {
     for (const Strip& s : g_strips) DestroyWindow(s.hwnd);
     g_strips.clear();
 }
+
+// The strips that belong on the screens now, without their windows.
+std::vector<Strip> WantedStrips() {
+    std::vector<Strip> strips;
+    const auto live = RealWindowsSettings().readEdgeSwipes();
+    const bool left = live && !live->left, right = live && !live->right;   // ours would fight Windows' own swipe
+    if (!left) Log("edges: Windows' left-edge swipe is on or unknown, so no strips there");
+    if (!right) Log("edges: Windows' right-edge swipe is on or unknown, so no strips there");
+    if (!left && !right) return strips;
+    UINT32 count = 0;
+    GetPointerDevices(&count, nullptr);
+    std::vector<POINTER_DEVICE_INFO> devices(count);
+    if (count && !GetPointerDevices(&count, devices.data())) count = 0;
+    for (UINT32 i = 0; i < count; ++i) {
+        const HMONITOR m = devices[i].monitor;
+        if (devices[i].pointerDeviceType != POINTER_DEVICE_TYPE_TOUCH || !m) continue;
+        bool have = false;
+        for (const Strip& s : strips) have = have || s.monitor == m;
+        if (have) continue;   // two touch devices on one display
+        MONITORINFO mi{sizeof mi};
+        if (!GetMonitorInfoW(m, &mi)) {   // it just went: a display change follows
+            Log("edges: no strips on a display that can't be read (error %lu)", GetLastError());
+            continue;
+        }
+        const RECT& r = mi.rcMonitor;
+        UINT dpi = 96, dpiY = 96;
+        GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpi, &dpiY);
+        const RECT beyond{r.left - 1, r.top, r.left, r.bottom};   // the pixels next to the left edge
+        if (left && !MonitorFromRect(&beyond, MONITOR_DEFAULTTONULL))
+            strips.push_back({.edge = Edge::Left, .monitor = m, .monitorRect = r,
+                              .rect = StripRect(Edge::Left, r, dpi, kLeftStripDip), .dpi = dpi});
+        if (right)
+            strips.push_back({.edge = Edge::Right, .monitor = m, .monitorRect = r,
+                              .rect = StripRect(Edge::Right, r, dpi, g_rightDip), .dpi = dpi});
+    }
+    return strips;
+}
+
+bool SamePlace(const Strip& a, const Strip& b) {
+    return a.edge == b.edge && a.monitor == b.monitor && a.dpi == b.dpi && EqualRect(&a.monitorRect, &b.monitorRect) &&
+           EqualRect(&a.rect, &b.rect);
+}
 }   // namespace
 
 void StartEdges(HWND app) {
@@ -152,12 +216,13 @@ void StartEdges(HWND app) {
         RegisterPointerDeviceNotifications(app, FALSE);   // WM_POINTERDEVICECHANGE when a touchscreen comes or goes
         return RegisterClassW(&wc) != 0;
     }();
-    if (!registered) Log("edges: can't register the strip class");
+    if (!registered) Log("edges: can't register the strip class (error %lu)", GetLastError());
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
                                        [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); CharmsForeground(w); StartForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
+    if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());
     RefreshEdges();
 }
 
@@ -173,35 +238,26 @@ void StopEdges() {
 
 void RefreshEdges() {
     if (!g_app) return;   // the mode is off
-    DestroyStrips();
-    const auto live = RealWindowsSettings().readEdgeSwipes();
-    if (!live || live->right) {   // ours would fight Windows' own right swipe
-        Log("edges: Windows' right-edge swipe is on or unknown, so no strips");
+    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Cancel);
+    std::vector<Strip> wanted = WantedStrips();
+    // One display change asks several times: each strip's WM_DPICHANGED, the app's WM_DISPLAYCHANGE and
+    // WM_POINTERDEVICECHANGE. The first time rebuilds the strips; then they are where they belong.
+    if (std::equal(wanted.begin(), wanted.end(), g_strips.begin(), g_strips.end(), SamePlace)) {
+        RaiseEdges();   // Start's new layout went over them, or Windows moved them
         return;
     }
-    UINT32 count = 0;
-    GetPointerDevices(&count, nullptr);
-    std::vector<POINTER_DEVICE_INFO> devices(count);
-    if (count && !GetPointerDevices(&count, devices.data())) count = 0;
-    for (UINT32 i = 0; i < count; ++i) {
-        const HMONITOR m = devices[i].monitor;
-        if (devices[i].pointerDeviceType != POINTER_DEVICE_TYPE_TOUCH || !m) continue;
-        bool have = false;
-        for (const Strip& s : g_strips) have = have || s.monitor == m;
-        if (have) continue;   // two touch devices on one display
-        Strip s;
-        s.monitor = m;
-        MONITORINFO mi{sizeof mi};
-        GetMonitorInfoW(m, &mi);
-        s.monitorRect = mi.rcMonitor;
-        UINT dpiY = 96;
-        GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &s.dpi, &dpiY);
-        s.rect = StripRect(Edge::Right, s.monitorRect, s.dpi, g_rightDip);
+    DestroyStrips();
+    for (Strip& s : wanted) {
         s.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, kStripClass, L"",
                                  WS_POPUP, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
                                  s.rect.bottom - s.rect.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        const DWORD error = GetLastError();
+        g_strips.push_back(s);   // also without a window: else every refresh would rebuild the others
+        if (!s.hwnd) {
+            Log("edges: can't create a strip (error %lu)", error);
+            continue;
+        }
         SetLayeredWindowAttributes(s.hwnd, 0, 1, LWA_ALPHA);   // invisible; alpha 0 would let touch through too
-        g_strips.push_back(s);
         ShowWindow(s.hwnd, SW_SHOWNOACTIVATE);
         Log("edges: strip on %ld,%ld-%ld,%ld at %u dpi", s.rect.left, s.rect.top, s.rect.right, s.rect.bottom, s.dpi);
     }
@@ -219,7 +275,8 @@ void OnRawTouch() {   // this touch already has its target; the next one is ours
 
 void RaiseEdges() {
     for (const Strip& s : g_strips)
-        SetWindowPos(s.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(s.hwnd, HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
+                     s.rect.bottom - s.rect.top, SWP_NOACTIVATE);
 }
 
 bool TouchedLately() { return GetTickCount64() - g_lastTouchMs < 500; }
