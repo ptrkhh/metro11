@@ -3,6 +3,8 @@
 #include <dwmapi.h>
 #include <filesystem>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include "files.h"
 #include "ui.h"
 #include "window_rules.h"
@@ -12,8 +14,9 @@ std::vector<HWINEVENTHOOK> g_hooks;
 std::vector<std::wstring> g_exclusions;
 std::unordered_map<HWND, std::wstring> g_exeNames;   // per window: a window's process doesn't change
 FightGuard g_guard;
-std::unordered_map<HWND, uint64_t> g_lastAttempt;   // per window: when we last tried to maximize it
 HWND g_moving = nullptr;   // the window in a move or resize, if any
+std::unordered_set<HWND> g_later;   // the windows to look at again
+UINT_PTR g_timer = 0;               // runs only while there are any
 
 std::wstring ExeName(HWND w) {
     if (const auto it = g_exeNames.find(w); it != g_exeNames.end()) return it->second;
@@ -41,13 +44,16 @@ WindowFacts Facts(HWND w) {
     f.sizable = (style & WS_THICKFRAME) != 0;
     f.maximizeBox = (style & WS_MAXIMIZEBOX) != 0;
     f.minimized = IsIconic(w) != FALSE;
-    f.maximized = IsZoomed(w) != FALSE;
     f.arranged = IsWindowArranged(w) != FALSE;
     MONITORINFO mi{sizeof mi};
     RECT r{};
-    f.coversMonitor = GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) && GetWindowRect(w, &r) &&
-                      r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right &&
-                      r.bottom >= mi.rcMonitor.bottom;
+    const bool placed = GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) && GetWindowRect(w, &r);
+    if (IsZoomed(w)) {
+        f.maximized = !placed || FillsWorkArea(r, mi.rcWork);
+        if (!f.maximized) f.shrunk = {r.right - r.left, r.bottom - r.top};
+    }
+    f.coversMonitor = placed && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top &&
+                      r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
     f.ours = ui::IsOurs(w);   // not our file dialogs: they are maximized like any app's
     wchar_t className[256] = L"";
     GetClassNameW(w, className, 256);
@@ -69,18 +75,33 @@ WindowFacts Facts(HWND w) {
     return f;
 }
 
+void LookLater(HWND w);
+
 void MaybeMaximize(HWND w) {
     WindowFacts f = Facts(w);
+    if (f.maximized) g_guard.Full(uintptr_t(w));
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
     f.exe = ExeName(w);
     if (!NeedsMaximize(f, g_exclusions)) return;
-    // Our maximize lands asynchronously: events within 1 s of an attempt are its echo, not the app fighting back.
-    const uint64_t now = GetTickCount64();
-    if (const auto it = g_lastAttempt.find(w); it != g_lastAttempt.end() && now - it->second < 1000) return;
-    if (!g_guard.Allow(uintptr_t(w), now)) return;
-    g_lastAttempt[w] = now;
+    const MaximizeStep step = g_guard.Look(uintptr_t(w), GetTickCount64(), f.shrunk);
+    if (step == MaximizeStep::LookLater) LookLater(w);
+    if (step != MaximizeStep::Maximize) return;
     Log("maximize: %ls (%ls)", f.exe.c_str(), f.className.c_str());
+    if (f.shrunk.cx) ShowWindowAsync(w, SW_RESTORE);   // it has the maximized style: maximizing alone does nothing
     ShowWindowAsync(w, SW_MAXIMIZE);   // async, so a hung app can't block us; maximizes on the window's monitor
+}
+
+void CALLBACK OnTimer(HWND, UINT, UINT_PTR, DWORD) {
+    for (const HWND w : std::exchange(g_later, {}))
+        if (w != g_moving) MaybeMaximize(w);   // back into g_later if it is still too early; the end of a move looks itself
+    if (!g_later.empty()) return;
+    KillTimer(nullptr, g_timer);
+    g_timer = 0;
+}
+
+void LookLater(HWND w) {
+    g_later.insert(w);
+    if (!g_timer) g_timer = SetTimer(nullptr, 0, 250, OnTimer);
 }
 
 void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG child, DWORD, DWORD) {
@@ -88,7 +109,7 @@ void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG chil
     if (event == EVENT_OBJECT_DESTROY) {   // before the root check: the window is already gone, so it has no root
         g_guard.Forget(uintptr_t(w));
         g_exeNames.erase(w);
-        g_lastAttempt.erase(w);
+        g_later.erase(w);
         if (g_moving == w) g_moving = nullptr;
         return;
     }
@@ -129,14 +150,16 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
 
 bool FillsScreen(HWND w) {
     const WindowFacts f = Facts(w);
-    return f.maximized || f.arranged || f.coversMonitor || IsExcluded(ExeName(w), g_exclusions);
+    return f.maximized || f.arranged || f.coversMonitor || g_guard.GaveUp(uintptr_t(w)) || IsExcluded(ExeName(w), g_exclusions);
 }
 
 void StopMaximizer() {
     for (const HWINEVENTHOOK h : g_hooks) UnhookWinEvent(h);
     g_hooks.clear();
     g_exeNames.clear();
-    g_lastAttempt.clear();
+    g_later.clear();
+    if (g_timer) KillTimer(nullptr, g_timer);
+    g_timer = 0;
     g_guard = FightGuard{};
     g_moving = nullptr;
 }

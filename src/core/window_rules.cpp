@@ -10,7 +10,14 @@ constexpr const wchar_t* kShellClasses[] = {
     L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Progman", L"WorkerW", L"Windows.UI.Core.CoreWindow",
     L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ForegroundStaging",
 };
+constexpr int kNearlyPx = 8;         // "a few pixels less" of FillsWorkArea
+constexpr uint64_t kSettleMs = 1000;
 }   // namespace
+
+bool FillsWorkArea(const RECT& window, const RECT& work) {
+    return window.left <= work.left + kNearlyPx && window.top <= work.top + kNearlyPx &&
+           window.right >= work.right - kNearlyPx && window.bottom >= work.bottom - kNearlyPx;
+}
 
 bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions) {
     return std::any_of(exclusions.begin(), exclusions.end(), [&](const std::wstring& e) { return SameText(e, exe); });
@@ -28,6 +35,32 @@ bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclus
     return IsManaged(w, exclusions) && !w.minimized && !w.maximized && !w.arranged && !w.coversMonitor;
 }
 
+MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
+    if (GaveUp(window)) return MaximizeStep::Leave;
+    Memory& m = windows_[window];
+    const bool isShrunk = shrunk.cx != 0;
+    if (isShrunk && !m.shrunk && nowMs >= m.waitUntil) m.waitUntil = nowMs + kSettleMs;
+    m.shrunk = isShrunk;
+    if (nowMs < m.waitUntil) return MaximizeStep::LookLater;
+    if (isShrunk && shrunk.cx == m.before.cx && shrunk.cy == m.before.cy) {
+        gaveUp_.insert(window);
+        return MaximizeStep::Leave;
+    }
+    if (!Allow(window, nowMs)) return MaximizeStep::Leave;
+    m.waitUntil = nowMs + kSettleMs;
+    m.before = shrunk;
+    return MaximizeStep::Maximize;
+}
+
+void FightGuard::Full(uintptr_t window) {
+    const auto it = windows_.find(window);
+    if (it == windows_.end()) return;
+    it->second.shrunk = false;
+    it->second.before = {};
+}
+
+bool FightGuard::GaveUp(uintptr_t window) const { return gaveUp_.contains(window); }
+
 bool FightGuard::Allow(uintptr_t window, uint64_t nowMs) {
     if (gaveUp_.contains(window)) return false;
     std::vector<uint64_t>& times = attempts_[window];
@@ -42,6 +75,7 @@ bool FightGuard::Allow(uintptr_t window, uint64_t nowMs) {
 }
 
 void FightGuard::Forget(uintptr_t window) {
+    windows_.erase(window);
     attempts_.erase(window);
     gaveUp_.erase(window);
 }

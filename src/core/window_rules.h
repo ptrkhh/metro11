@@ -1,4 +1,5 @@
 #pragma once
+#include <windows.h>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -10,13 +11,18 @@ struct WindowFacts {
     bool visible = true, cloaked = false;
     bool child = false, owned = false, toolWindow = false;
     bool sizable = true, maximizeBox = true;   // WS_THICKFRAME, WS_MAXIMIZEBOX
-    bool minimized = false, maximized = false;
+    bool minimized = false, maximized = false; // maximized: and it fills the work area
+    SIZE shrunk{};                             // has the maximized style, but its app made it only this big; else 0 x 0
     bool arranged = false;                     // snapped by Windows (IsWindowArranged)
     bool coversMonitor = false;                // full screen, e.g. a browser after F11
     bool ours = false;
     bool fileDialog = false;                   // the shell's Open/Save or folder picker: a #32770 dialog hosting SHELLDLL_DefView
     std::wstring className, exe;               // exe: the file name, e.g. L"notepad.exe"
 };
+
+// A maximized window overhangs the work area by its frame. Some apps maximize to exactly the work area, or leave a line for a
+// hidden taskbar: a few pixels less is full size too.
+bool FillsWorkArea(const RECT& window, const RECT& work);
 
 bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions);   // exe names, any case
 
@@ -27,13 +33,28 @@ bool IsManaged(const WindowFacts& w, const std::vector<std::wstring>& exclusions
 // A managed window shown normally: not minimized, maximized, snapped or full screen.
 bool NeedsMaximize(const WindowFacts& w, const std::vector<std::wstring>& exclusions);
 
+enum class MaximizeStep { Leave, LookLater, Maximize };
+
 // Never fight an app: a window that undoes our maximize 3 times within 5 s is given up on until it closes.
 class FightGuard {
 public:
+    // What to do now about a window that NeedsMaximize. LookLater: look again soon, until the answer is another one.
+    // - Our maximize lands asynchronously: for 1 s after an attempt nobody can tell its echo from the app fighting back.
+    // - A shrunk window gets 1 s too: after a rotation, or when the taskbar hides, Windows resizes the maximized ones itself.
+    // - One that comes out of an attempt as big as it went in has its full size (WM_GETMINMAXINFO): left until it closes.
+    MaximizeStep Look(uintptr_t window, uint64_t nowMs, SIZE shrunk);
+    void Full(uintptr_t window);                    // it was seen maximized, at full size
+    bool GaveUp(uintptr_t window) const;
     bool Allow(uintptr_t window, uint64_t nowMs);   // true, and counted, if we may maximize it now
     void Forget(uintptr_t window);                  // the window closed
 
 private:
+    struct Memory {
+        uint64_t waitUntil = 0;
+        bool shrunk = false;   // at the last look
+        SIZE before{};         // its size before our last attempt, if it was shrunk and hasn't been full since
+    };
+    std::unordered_map<uintptr_t, Memory> windows_;
     std::unordered_map<uintptr_t, std::vector<uint64_t>> attempts_;
     std::unordered_set<uintptr_t> gaveUp_;
 };

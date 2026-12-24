@@ -6,5 +6,6 @@
 // Forced maximize (spec 9.8) while Windows 8 mode is on. Starting also maximizes the windows already open.
 void StartMaximizer(const std::vector<std::wstring>& exclusions);
 void StopMaximizer();
-// It fills the screen as far as it ever will: maximized, snapped or full screen, or excluded from forced maximize.
+// It fills the screen as far as it ever will: maximized, snapped or full screen, or excluded from forced maximize, or
+// given up on.
 bool FillsScreen(HWND window);
