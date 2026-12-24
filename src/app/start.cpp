@@ -48,6 +48,8 @@ constexpr UINT_PTR kHoldTimer = 1;          // on Start's window, while a finger
 constexpr UINT kHoldMs = 500;               // down this long on a tile, a group or a group's name: its menu
 constexpr float kMouseSlop = 4;             // the mouse drags a tile or group once it has moved this far [C]
 constexpr UINT_PTR kDragTimer = 2;          // while a tile or group is dragged
+constexpr UINT_PTR kAnswerTimer = 3;        // Windows' question has gone, and its answer is on its way
+constexpr UINT kAnswerMs = 500;             // so long at most: measured 3 to 60 ms
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
@@ -156,6 +158,20 @@ bool Asking() { return !g_asked.id.empty() && GetTickCount64() - g_asked.ms < kA
 // as administrator.
 bool StaysUnder(HWND w) { return IsInputWindow(w) || (Asking() && IsAdminQuestion(w)); }
 
+// The foreground is another program's: Start goes. But when Windows' question goes, the app from before Start comes forward,
+// and only then comes the answer, which decides: it has a moment.
+void LostTo(HWND w) {
+    if (StaysUnder(w)) return;
+    if (Asking()) SetTimer(StartLayer()->Hwnd(), kAnswerTimer, kAnswerMs, nullptr);
+    else CloseStart(true);
+}
+
+void OnAnswerTimer() {   // still another app's: the user went on to it, or Start was refused the foreground after a "No"
+    KillTimer(StartLayer()->Hwnd(), kAnswerTimer);
+    const HWND w = GetForegroundWindow();
+    if (!g_active && w && !ui::IsOurs(w) && !PaneKept() && !StaysUnder(w)) CloseStart(true);
+}
+
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
 std::vector<std::wstring> PinnedIds() {
@@ -232,6 +248,7 @@ std::function<void()> Leave(bool animate) {
     ResetStartCorner();
     g_open = false;
     g_active = false;
+    KillTimer(StartLayer()->Hwnd(), kAnswerTimer);
     Unpress();
     CloseMenu(animate);
     CloseNameBox();   // nothing is saved
@@ -624,12 +641,13 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     case WM_TIMER:
         if (wp == kHoldTimer) OnHold();
         else if (wp == kDragTimer) OnDragTimer();
+        else if (wp == kAnswerTimer) OnAnswerTimer();
         else return false;
         return true;
     case WM_ACTIVATE: {   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
         g_active = LOWORD(wp) != WA_INACTIVE;
         const HWND front = GetForegroundWindow();   // null while the foreground is on its way: StartForeground hears where to
-        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && front && !StaysUnder(front)) CloseStart(true);
+        if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp)) && front) LostTo(front);
         return false;
     }
     case WM_POINTERDOWN:
@@ -848,5 +866,5 @@ void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
-    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept() && !StaysUnder(w)) CloseStart(true);
+    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept()) LostTo(w);
 }
