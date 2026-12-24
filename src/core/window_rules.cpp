@@ -10,13 +10,13 @@ constexpr const wchar_t* kShellClasses[] = {
     L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Progman", L"WorkerW", L"Windows.UI.Core.CoreWindow",
     L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ForegroundStaging",
 };
-constexpr int kNearlyPx = 8;         // "a few pixels less" of FillsWorkArea
+constexpr int kNearlyPx = 8;         // "a few pixels less" of IsFullSize
 constexpr uint64_t kSettleMs = 1000;
 }   // namespace
 
-bool FillsWorkArea(const RECT& window, const RECT& work) {
-    return window.left <= work.left + kNearlyPx && window.top <= work.top + kNearlyPx &&
-           window.right >= work.right - kNearlyPx && window.bottom >= work.bottom - kNearlyPx;
+bool IsFullSize(const RECT& window, const RECT& work) {
+    return window.right - window.left >= work.right - work.left - kNearlyPx &&
+           window.bottom - window.top >= work.bottom - work.top - kNearlyPx;
 }
 
 bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions) {
@@ -42,11 +42,16 @@ MaximizeStep FightGuard::Look(uintptr_t window, uint64_t nowMs, SIZE shrunk) {
     if (isShrunk && !m.shrunk && nowMs >= m.waitUntil) m.waitUntil = nowMs + kSettleMs;
     m.shrunk = isShrunk;
     if (nowMs < m.waitUntil) return MaximizeStep::LookLater;
-    if (isShrunk && shrunk.cx == m.before.cx && shrunk.cy == m.before.cy) {
-        gaveUp_.insert(window);
-        return MaximizeStep::Leave;
+    if (isShrunk) {
+        std::erase_if(m.tries, [&](uint64_t t) { return nowMs - t > 60000; });
+        const bool limited = shrunk.cx == m.before.cx && shrunk.cy == m.before.cy;
+        if (limited || m.tries.size() >= 3) {
+            gaveUp_.insert(window);
+            return MaximizeStep::Leave;
+        }
     }
     if (!Allow(window, nowMs)) return MaximizeStep::Leave;
+    if (isShrunk) m.tries.push_back(nowMs);
     m.waitUntil = nowMs + kSettleMs;
     m.before = shrunk;
     return MaximizeStep::Maximize;

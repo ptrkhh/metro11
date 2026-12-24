@@ -53,16 +53,17 @@ int main() {
     FightGuard spread;           // attempts spread out are fine
     CHECK(spread.Allow(7, 0) && spread.Allow(7, 6000) && spread.Allow(7, 12000) && spread.Allow(7, 18000));
 
-    // full size: the whole work area, give or take a few pixels
+    // full size: as big as the work area, give or take a few pixels, wherever it is
     const RECT work{0, 0, 1920, 1152};
-    CHECK(FillsWorkArea({-9, -9, 1929, 1161}, work));       // the frame overhangs
-    CHECK(FillsWorkArea(work, work));
-    CHECK(FillsWorkArea({0, 0, 1920, 1150}, work));         // a line left for a hidden taskbar
-    CHECK(!FillsWorkArea({717, 6, 1923, 1154}, work));      // 4K Video Downloader+'s saved size
-    CHECK(!FillsWorkArea({-9, -9, 1929, 1000}, work));      // each side counts
-    CHECK(!FillsWorkArea({-9, 100, 1929, 1161}, work));
-    CHECK(!FillsWorkArea({-9, -9, 1800, 1161}, work));
-    CHECK(FillsWorkArea({1911, 191, 3849, 1289}, {1920, 200, 3840, 1280}));   // another monitor
+    CHECK(IsFullSize({-9, -9, 1929, 1161}, work));       // the frame overhangs
+    CHECK(IsFullSize(work, work));
+    CHECK(IsFullSize({0, 0, 1920, 1150}, work));         // a line left for a hidden taskbar
+    CHECK(!IsFullSize({717, 6, 1923, 1154}, work));      // 4K Video Downloader+'s saved size
+    CHECK(!IsFullSize({-9, -9, 1929, 1000}, work));      // lower
+    CHECK(!IsFullSize({-9, 100, 1929, 1161}, work));
+    CHECK(!IsFullSize({-9, -9, 1800, 1161}, work));      // narrower
+    CHECK(IsFullSize({-9, -400, 1929, 809}, {0, 0, 1920, 1200}));   // slid up for the touch keyboard
+    CHECK(IsFullSize({1911, 191, 3849, 1289}, {1920, 200, 3840, 1280}));   // another monitor
 
     constexpr MaximizeStep Leave = MaximizeStep::Leave, Later = MaximizeStep::LookLater, Maximize = MaximizeStep::Maximize;
     const SIZE normalSize{}, saved{1206, 1148}, limit{800, 600};
@@ -110,5 +111,15 @@ int main() {
         CHECK(w.Look(1, 13100, saved) == Later && w.Look(1, 13400, saved) == Maximize);
         w.Full(1);
         CHECK(w.Look(1, 14300, saved) == Later && w.Look(1, 14600, saved) == Leave && w.GaveUp(1));
+    }
+    {   // shrunk again 2 s after every attempt: 3 attempts too
+        FightGuard w;
+        for (const uint64_t t : {10000, 13000, 16000}) {
+            CHECK(w.Look(1, t, saved) == Later && w.Look(1, t + 1000, saved) == Maximize);
+            w.Full(1);
+        }
+        CHECK(w.Look(1, 19000, saved) == Later && w.Look(1, 20000, saved) == Leave && w.GaveUp(1));
+        FightGuard plain;   // one that isn't shrunk: only 3 within 5 s count, as ever
+        for (const uint64_t t : {10000, 12000, 14000, 16000, 18000}) CHECK(plain.Look(1, t, normalSize) == Maximize);
     }
 }

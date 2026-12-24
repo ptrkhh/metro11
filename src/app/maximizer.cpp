@@ -49,7 +49,7 @@ WindowFacts Facts(HWND w) {
     RECT r{};
     const bool placed = GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) && GetWindowRect(w, &r);
     if (IsZoomed(w)) {
-        f.maximized = !placed || FillsWorkArea(r, mi.rcWork);
+        f.maximized = !placed || IsFullSize(r, mi.rcWork);
         if (!f.maximized) f.shrunk = {r.right - r.left, r.bottom - r.top};
     }
     f.coversMonitor = placed && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top &&
