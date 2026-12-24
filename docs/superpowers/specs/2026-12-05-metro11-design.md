@@ -72,7 +72,7 @@ Not in v1 [C]:
 - Crashing or hanging Explorer (taskbar, desktop).
 - Leaving Windows changed after exit, a crash loop, or removal: taskbar stuck on auto-hide, edge swipes stuck off.
 - A full-screen overlay of ours that stays up when our app hangs.
-- Launching apps as administrator. Start must run unelevated [P]. One exception: "Run as administrator" in an app's menu in All Apps, where Windows asks first [U, 2026-12-23].
+- Launching apps as administrator. Start must run unelevated [P]. One exception: "Run as administrator" in an app's menu in All Apps [U, 2026-12-23] and in a tile's menu [U, 2026-12-24], where Windows asks first.
 - Taking mouse, touchpad or pen clicks at screen edges: scrollbars at the right edge, browser tabs at the top, the close button in the top-right corner [C].
 - Motion that is "close enough" but visibly off from Windows 8.1 [U].
 - Shipping Microsoft's Windows 8 files: artwork, icons, sounds [P].
@@ -239,7 +239,7 @@ Three parts:
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
 - **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. Each tile has its own switch, "Always open a new window", in its menu; it is off for every tile at first [U, 2026-12-23].
 - **Desktop tile:** shows the desktop, like Win+D.
-- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", Unpin from Start [U, 2026-12-23]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
+- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", the same items for its app as in All Apps (Uninstall, and for desktop apps Open file location and Run as administrator) [U, 2026-12-24], Unpin from Start [U, 2026-12-23]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom); also Ctrl + mouse wheel and a "-" button at the bottom right. Tap a group to go to it, drag one to move it [U, 2026-12-23].
 - **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
@@ -252,7 +252,7 @@ Three parts:
 - Swipe up on Start, or tap the down arrow. Swipe down, or tap the up arrow, to return.
 - Lists every app in Windows' Apps folder: the same list Windows 11's Start shows, desktop and Store apps.
 - A–Z columns, sorted by name or by install date ("by name ⌄"). Pinch for an A–Z jump list.
-- Press-and-hold or right-click an app for its menu: Pin to Start or Unpin from Start, Uninstall, and for desktop apps Open file location and Run as administrator. Newly installed apps are marked "NEW", and Start says how many there are at the bottom left [U, 2026-12-23].
+- Press-and-hold or right-click an app for its menu: Pin to Start or Unpin from Start, Uninstall, and for desktop apps Open file location and Run as administrator. Open file location and Uninstall flip like an app that starts, so that File Explorer or Settings isn't seen opening [U, 2026-12-24]. Newly installed apps are marked "NEW", and Start says how many there are at the bottom left [U, 2026-12-23].
 - The search box opens Windows Search [C, follows the user's decision on Search].
 - Tapping an app behaves like tapping its tile [C].
 
@@ -290,6 +290,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 - Windows snapped by Windows 11 (halves, thirds, quarters, snap layouts) are left alone [U].
 - Apply the rule when a window appears, when it is restored, and when a move or resize ends without a snap.
 - Work from outside the apps, through window events [P]. Elevated windows only with the admin helper [P].
+- A window that is maximized, but was then made smaller by its app, is maximized again, after a second [U, 2026-12-24].
 - Never fight an app: give up on a window after a few failed attempts [C].
 - The settings file holds an exclusion list of apps. No UI for it in v1 [C].
 - Maximize on the monitor the window is on [C].

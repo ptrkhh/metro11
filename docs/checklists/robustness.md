@@ -129,10 +129,10 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | L5 | Pin an app; back to Start; restart metro11 | A medium tile at the end; still there after the restart. |  |
 | L6 | Unpin it from All Apps | Its tile is gone; an empty group goes with it. |  |
 | L7 | Uninstall, on a Store app and on a desktop app | Windows' page for it, or the list of apps. |  |
-| L8 | Open file location; Run as administrator, with Yes and with No | Its folder with the file marked; Windows' question comes to the front, not as a blinking taskbar button; No leaves Start open as it was. A web address or a document has neither item. |  |
+| L8 | Open file location; Run as administrator, with Yes and with No | Its folder with the file marked; Windows' question comes to the front, not as a blinking taskbar button; No leaves Start open as it was. A web address or a document has neither item. | 2026-12-24 (19de1e7): Run as administrator FAILED: OneDrive's add-on hung in the menu of a program inside the OneDrive folder, and every later request was refused; the folder opened, but seen opening and then maximized. Both changed; to test again |
 | L9 | Install an app from the Store and one with a setup program; open Start twice | "2 new apps installed"; both have NEW; opening one leaves "1 new app installed". |  |
 | L10 | Update a Store app | It isn't NEW, and keeps its place by date. (A setup program that makes a new shortcut can move its app by date.) |  |
-| L11 | By date, by name; restart metro11 | The order changes at once and is remembered. |  |
+| L11 | By date, by name; restart metro11 | The order changes at once and is remembered. | partly 2026-12-24 (19de1e7): by date, seen in the log. Open: by name, restart |
 | L12 | Pinch, tap a letter; the same by wheel, key and "-" | The heading is at the left margin. |  |
 | L13 | Type "Calculator" fast on Start, and on All Apps | Windows Search shows all of it, in order; no screenshot tool. | partly 2026-12-23 (27bb2a6), by hand (the user): Start, "works perfectly". Open: All Apps |
 | L14 | In mid-swipe and on All Apps: Win+C, Alt+Tab, rotate the screen, exit the mode | As on Start; nothing is left on the screen; the next opening shows the tiles. |  |
@@ -148,4 +148,10 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | L24 | Arrow keys and the Menu key on the rows, then the wheel | The frame moves and scrolls into view; the wheel drops it. |  |
 | L25 | With All Apps, then with the letters showing: another accent, wallpaper, scale; rotate; sleep and wake; a second monitor with another scale | Everything is redrawn, sharp, in the same place. |  |
 | L26 | Drag a tile, and zoomed out a group, to the top edge | The tile passes above the header, the group below it; both can be dropped. |  |
-| L27 | Memory of the app process with 188 tiles, after opening Start and scrolling All Apps to its end | Compare with 182-183 MB before this plan. |  |
+| L27 | Memory of the app process with 188 tiles, after opening Start and scrolling All Apps to its end | Compare with 182-183 MB before this plan. | 2026-12-24 (19de1e7): 153 MB |
+| L28 | The arrows at the bottom left, on both pages, with and without "N new apps installed" | They look and sit as in Windows 8.1: a thin ring, a bold arrow, as far from the bottom as in its screenshots. |  |
+| L29 | The menu of a tile: a desktop app, a Store app, the Desktop tile | Uninstall for both apps; Open file location and Run as administrator for the desktop app; none for Desktop. |  |
+| L30 | Open file location and Uninstall, from a tile and from All Apps; again with File Explorer open already; Esc during the flip | The tile or the icon flips; File Explorer or Settings is there, maximized, when the splash goes. |  |
+| L31 | Run as administrator on a program inside the OneDrive folder, then on another one | Windows asks for each. |  |
+| L32 | Open 4K Video Downloader+ (it makes its own window smaller) | It is maximized, at the latest after a second or two. |  |
+| L33 | Open the touch keyboard in maximized desktop apps; let the taskbar hide and show; rotate | No window flickers or changes its size by itself afterwards. |  |
