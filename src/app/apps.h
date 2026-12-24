@@ -15,6 +15,7 @@ struct App {
     std::wstring id;               // the item's ID: shell:AppsFolder\<id> launches it
     std::wstring name;
     std::wstring exe;              // the program it runs (System.Link.TargetParsingPath); empty for packaged apps
+    std::wstring arguments;        // what its shortcut gives that program (System.Link.Arguments); mostly empty
     std::wstring packageFullName;  // packaged apps only
     uint32_t tileColor = 0;        // 0xFFRRGGBB; 0: none of its own (or its icon isn't loaded yet), so Start uses the accent
     std::shared_ptr<const Pixels> icon;   // kIconPx square; null until loaded. The next lists share it

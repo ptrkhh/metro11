@@ -352,7 +352,7 @@ void OpenAppMenu(int row, bool keyboard) {
     }});
     if (const std::wstring type = std::filesystem::path(app->exe).extension(); SameText(type, L".exe") || SameText(type, L".msc")) {
         items.push_back({L"Open file location", [exe = app->exe, name = app->name] { ShowAppFolder(exe, name); }});
-        items.push_back({L"Run as administrator", [id = app->id, name = app->name] { RunAppAsAdmin(id, name); }});
+        items.push_back({L"Run as administrator", [app = *app] { RunAppAsAdmin(app); }});
     }
     const float scrolled = AppsScroller().Position();
     OpenMenu(StartMonitor(), ui::StartScale(),

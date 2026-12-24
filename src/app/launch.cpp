@@ -8,6 +8,7 @@
 #include <tlhelp32.h>
 #include <winrt/base.h>
 #include <algorithm>
+#include <filesystem>
 #include <string>
 #include <thread>
 #include <utility>
@@ -188,28 +189,34 @@ void ShowInFolder(std::wstring file, HWND notify, LPARAM request) {
     }).detach();
 }
 
-void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner) {
+void RunAsAdmin(App app, HWND owner, LPARAM request) {
+    Log("launch: asking Windows to start %ls as administrator", app.name.c_str());
     AllowSetForegroundWindow(ASFW_ANY);   // for a PC that doesn't ask
-    std::thread([target = L"shell:AppsFolder\\" + id, name = std::move(name), owner] {
+    std::thread([app = std::move(app), owner, request] {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         SHELLEXECUTEINFOW sei{sizeof sei};
         sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;   // it returns once the app runs, or won't. Windows' question shows all the same
         sei.hwnd = owner;
         sei.lpVerb = L"runas";
-        sei.lpFile = target.c_str();
-        sei.nShow = SW_SHOWNORMAL;
+        // The program, not its item in the Apps folder: for that one Windows builds the whole right-click menu, and an add-on in
+        // it can hang (OneDrive's does, for a program in its folder).
+        const std::wstring folder = std::filesystem::path(app.exe).parent_path();
+        sei.lpFile = app.exe.c_str();
+        sei.lpParameters = app.arguments.c_str();
+        sei.lpDirectory = folder.c_str();
+        sei.nShow = SW_SHOWMAXIMIZED;   // we can't maximize an elevated window, but the program can
         const bool started = ShellExecuteExW(&sei) != FALSE;
         const DWORD error = started ? 0 : GetLastError();
         if (started) {
             AllowSetForegroundWindow(ASFW_ANY);   // again: the answer to the question ended the first one
-            Log("launch: started %ls as administrator", name.c_str());
+            Log("launch: started %ls as administrator", app.name.c_str());
         } else if (error == ERROR_CANCELLED) {
-            Log("launch: %ls not started as administrator: the user said no", name.c_str());
+            Log("launch: %ls not started as administrator: the user said no", app.name.c_str());
         } else {
-            Log("launch: can't start %ls as administrator (error %lu)", name.c_str(), error);
+            Log("launch: can't start %ls as administrator (error %lu)", app.name.c_str(), error);
         }
         const AdminResult result = started ? AdminResult::Started : error == ERROR_CANCELLED ? AdminResult::SaidNo : AdminResult::Failed;
-        PostMessageW(owner, kAdminMessage, WPARAM(result), 0);
+        PostMessageW(owner, kAdminMessage, WPARAM(result), request);
         CoUninitialize();
     }).detach();
 }

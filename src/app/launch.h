@@ -23,8 +23,9 @@ void ShowInFolder(std::wstring file, HWND notify, LPARAM request);
 inline constexpr UINT kFolderMessage = WM_APP + 11;
 // "Run as administrator", only ever on the user's own tap: the one thing metro11 starts elevated. Windows asks the user first,
 // and the worker thread waits as long as that takes. `owner` must have the foreground, or Windows only asks by a blinking
-// button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam is an AdminResult.
-void RunAsAdmin(const std::wstring& id, std::wstring name, HWND owner);
+// button on the taskbar, which Start hides. It gets kAdminMessage when it is over: wParam is an AdminResult, lParam `request`.
+// That may never come: Windows can hang. Only for an app with an `exe`.
+void RunAsAdmin(App app, HWND owner, LPARAM request);
 enum class AdminResult : WPARAM { SaidNo, Started, Failed };
 inline constexpr UINT kAdminMessage = WM_APP + 10;
 // It is that question: a window on our desktop, on a PC that doesn't dim the screen for it. UI thread only. Takes 25 ms the

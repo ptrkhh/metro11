@@ -49,6 +49,7 @@ std::vector<App> List() {
         if (SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &s))) a.name = Take(s);
         if (const auto item2 = item.try_as<IShellItem2>()) {
             a.exe = StringProp(item2.get(), PKEY_Link_TargetParsingPath);
+            a.arguments = StringProp(item2.get(), PKEY_Link_Arguments);
             a.packageFullName = StringProp(item2.get(), packageKey);
         }
         if (a.exe.starts_with(L"::")) a.exe.clear();   // a shell folder (File Explorer), not a program

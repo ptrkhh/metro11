@@ -75,7 +75,12 @@ struct PinchState {                         // a second finger down: with g_pres
 PanVelocity g_velocity, g_velocityY;
 bool g_appsDue = false;                     // a new app list came while a pointer was down
 int g_newShown = 0;                         // how many new apps Start's page says there are
-struct { std::wstring id, name; } g_asked;  // the app of "Run as administrator" until that is over: Windows may be asking. Empty: none
+constexpr ULONGLONG kAskedMs = 150'000;     // "Run as administrator" without an answer is lost then: Windows' question gives up after 2 minutes
+struct Asked {                              // the last app of "Run as administrator", until that is over
+    std::wstring id, name;
+    LPARAM request = 0;                     // its answer brings this back
+    ULONGLONG ms = 0;                       // GetTickCount64 as it was asked
+} g_asked;                                  // empty: none
 struct Located { std::wstring name; unsigned generation; };   // an app of "Open file location"; g_generation then
 std::vector<Located> g_located;             // all of them: ShowInFolder's `request` is an index
 int g_focus = -1;                                // the keyboard's tile, or on All Apps its row, or -1
@@ -141,9 +146,11 @@ void PrepareRows() {   // PrepareAppsPage, which numbers the rows anew: the keyb
     ShowFocus(false);   // the page stays scrolled where it was
 }
 
+bool Asking() { return !g_asked.id.empty() && GetTickCount64() - g_asked.ms < kAskedMs; }   // Windows may be asking the user
+
 // Windows' own windows that Start stays open under: the touch keyboard and its like, and the question whether an app may run
 // as administrator.
-bool StaysUnder(HWND w) { return IsInputWindow(w) || (!g_asked.id.empty() && IsAdminQuestion(w)); }
+bool StaysUnder(HWND w) { return IsInputWindow(w) || (Asking() && IsAdminQuestion(w)); }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
@@ -529,8 +536,9 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
         PageScroller().ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
 }
 
-void OnAdminOver(AdminResult result) {   // Windows has its answer, or didn't ask
-    const auto app = std::exchange(g_asked, {});
+void OnAdminOver(AdminResult result, LPARAM request) {   // Windows has its answer, or didn't ask
+    if (!Asking() || request != g_asked.request) return;   // it had counted as lost: Start and a newer one go on
+    const Asked app = std::exchange(g_asked, {});
     if (result == AdminResult::Started) {
         NoteAppOpened(app.id);
         CloseStart(true);   // also one that was closed and opened again meanwhile: the "Yes" was the user's last word
@@ -551,7 +559,7 @@ void OnLocated(bool found, size_t request) {
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     if (TypingMessage(msg, wp)) return true;   // also once Start has closed, as Windows Search comes forward
     if (msg == kAdminMessage) {   // Start can have closed meanwhile
-        OnAdminOver(AdminResult(wp));
+        OnAdminOver(AdminResult(wp), lp);
         return true;
     }
     if (msg == kFolderMessage) {
@@ -713,14 +721,15 @@ void ShowAppFolder(const std::wstring& file, const std::wstring& name) {
     ShowInFolder(file, StartLayer()->Hwnd(), LPARAM(g_located.size() - 1));
 }
 
-void RunAppAsAdmin(const std::wstring& id, const std::wstring& name) {
-    if (!g_asked.id.empty()) {   // on a PC that doesn't dim the screen the user can get here; Windows' question lies over Start
-        Log("start: %ls not started as administrator: an earlier question is still open", name.c_str());
-        NotifyStart((L"Windows is still asking about " + g_asked.name + L". Answer that first, then try " + name + L" again.").c_str(), L"Start");
+void RunAppAsAdmin(const App& app) {
+    if (Asking()) {   // on a PC that doesn't dim the screen the user can get here; Windows' question lies over Start
+        Log("start: %ls not started as administrator: an earlier question is still open", app.name.c_str());
+        NotifyStart((L"Windows is still asking about " + g_asked.name + L". Answer that first, then try " + app.name + L" again.").c_str(), L"Start");
         return;
     }
-    g_asked = {id, name};
-    RunAsAdmin(id, name, StartLayer()->Hwnd());
+    static LPARAM last = 0;
+    g_asked = {app.id, app.name, ++last, GetTickCount64()};
+    RunAsAdmin(app, StartLayer()->Hwnd(), last);
 }
 
 void RelayoutStart() {

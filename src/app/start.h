@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <string>
+#include "apps.h"
 #include "start_layout.h"
 
 // The Start screen (spec 9.5): full screen on one monitor, over the taskbar, at Windows' scale times the tray's Start
@@ -24,5 +25,5 @@ void SortAllApps(bool byDate);        // the choice is saved, and All Apps begin
 void ShowAppFolder(const std::wstring& file, const std::wstring& name);
 // "Run as administrator" in an app's menu, see launch.h. Start stays open while Windows asks, and closes once the app has
 // started. A notification says when it can't be, or while an earlier question is still open.
-void RunAppAsAdmin(const std::wstring& id, const std::wstring& name);
+void RunAppAsAdmin(const App& app);
 bool ImportStartLayout(StartLayout layout);   // see ReplaceLayout; its apps' icons follow. Only while the mode is on
