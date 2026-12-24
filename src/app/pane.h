@@ -12,7 +12,7 @@ bool PaneKept();   // the pane waits for, or under, one of Windows' own panels: 
 bool IsInputWindow(HWND w);   // Windows' touch keyboard, emoji panel or input switcher: typing in Start's name box, not leaving it
 bool IsSearchWindow(HWND w);   // Windows Search
 
-// The Power menu (Sleep, Shut down, Restart), above the pane's Power button.
+// The Power menu (power.h), above the pane's Power button.
 void OpenPowerMenu();
 
 // Before one of Windows' own panels opens from the pane (Wi-Fi list, Quick Settings, the input switcher): the pane stays
