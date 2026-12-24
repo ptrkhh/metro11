@@ -7,6 +7,7 @@
 #include "crash_loop.h"
 #include "files.h"
 #include "mode.h"
+#include "search_look.h"
 #include "settings.h"
 
 namespace {
@@ -86,6 +87,7 @@ DWORD Supervise(const PROCESS_INFORMATION& app) {
 }
 
 void GiveUp() {
+    UnshareSearchLook();
     const bool restored = ExitMode(RealWindowsSettings(), BackupPath());
     LoadedSettings s = LoadSettings(SettingsPath());
     s.settings.mode = false;   // the next start comes back with the mode off

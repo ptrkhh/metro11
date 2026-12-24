@@ -19,6 +19,13 @@ target_sources(metro11_core PRIVATE stock.cpp mode.cpp)
 metro11_test(stock_test)
 metro11_test(mode_test)
 
+target_sources(metro11_core PRIVATE search_look.cpp)
+metro11_test(search_look_test)
+find_program(NODE node)   # the script inside the Windhawk mod: only where there is a Node.js, as on GitHub
+if(NODE)
+    add_test(NAME search_look_script_test COMMAND ${NODE} ${PROJECT_SOURCE_DIR}/src/mod/search-look.test.js)
+endif()
+
 target_sources(metro11_core PRIVATE system.cpp)
 add_executable(system_check system_check.cpp)
 target_link_libraries(system_check PRIVATE metro11_core)

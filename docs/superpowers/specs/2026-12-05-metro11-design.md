@@ -107,12 +107,13 @@ Why 1: the user wants robust and exact motion. Approach 1 keeps our crashes away
 
 ## 8. Architecture
 
-Three parts:
+Four parts:
 
 | Part | Runs as | Does |
 | --- | --- | --- |
 | **metro11 app** | normal user; native ARM64 or x64; one instance | All UI, gestures, hot corners, shortcuts, forced maximize, mode on/off, settings, tray icon |
 | **Start redirect mod** (Windhawk) | inside explorer.exe | Hands the Start button and Win key to our Start; nothing else |
+| **Search look mod** (Windhawk) | inside SearchHost.exe | Windows Search looks like Windows 8.1's Search pane; nothing else |
 | **Admin helper** (optional) | elevated; started at sign-in by a scheduled task | Maximizes elevated windows by the same rules; nothing else |
 
 **App and mod** [C]:
@@ -121,7 +122,13 @@ Three parts:
 - The mod never blocks Explorer waiting for the app. If the app doesn't confirm within a short timeout (about 300 ms; tune it), Windows' Start opens instead. A hung app never leaves the Win key dead.
 - Symbol hooks only. Candidates from prior art, in twinui.pcshell.dll: `XamlLauncher::ShowStartView`, `OnStartButtonPressed`, `OnHotkeyInvoke`, `Dismiss`, `HideStartAndCortana`. The Win8.1 Start Screen mod and swipe-for-10start hook these.
 - If a hook can't be resolved on some Windows build, the mod stays inactive and About shows "mod inactive".
-- Without the mod, the app still runs. The Win key and Start button then open Windows 11's Start, and the app explains once how to add the mod.
+- **Search look mod** [U, 2026-12-24], `src/mod/search-look.wh.cpp`: a full-height pane at the right edge that slides in from there, with Windows' own search and results. It is on only while the mode is on, in the colours of Start and the size of the charms.
+  - The app writes these into a small file in Search's own temporary folder, the only one that both can use, and removes it as the mode ends.
+  - Before anything is typed it lists what was used last, as Windows' own does [U]; Windows 8.1 showed nothing there.
+  - No "Everywhere" and no scrollbar [U]. The magnifier opens the selected result, as Enter does [C]. Up and Down skip what the look hides [U].
+  - If Search doesn't have the parts the mod knows, as in the new design that Microsoft is rolling out, or in high contrast, Search stays as Windows made it. The title is English only [C].
+  - The same window draws the search box of Windows' own Start menu, so the look goes on as Search opens and off as it closes.
+- Without the Start redirect mod, the app still runs. The Win key and Start button then open Windows 11's Start, and the app explains once how to add the mod.
 
 **Admin helper** [P helper; C details]:
 

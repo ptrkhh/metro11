@@ -21,6 +21,7 @@
 #include "mode.h"
 #include "new_apps.h"
 #include "pane.h"
+#include "search_look.h"
 #include "settings.h"
 #include "splash.h"
 #include "start.h"
@@ -98,11 +99,13 @@ void EnterModeNow() {
                       L"metro11 can't switch them off on this Windows version. "
                       L"Turn them off in Settings > Bluetooth & devices > Touch.");
     StartModeUi();
+    ShareSearchLook(g_settings);
 }
 
 void ExitModeNow() {
     StopModeUi();   // open windows stay maximized (spec 9.1)
     g_modeApplied = false;
+    UnshareSearchLook();
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
     std::error_code ec;
@@ -157,6 +160,7 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     SetRightStripWidth(g_settings.rightStripDip);
     ui::SetUiScale(g_settings.charmsScale);
     ui::SetStartScale(g_settings.startScale);
+    if (g_modeApplied) ShareSearchLook(g_settings);
 }
 
 void NotifyStart(const wchar_t* text, const wchar_t* title) {   // on a thread of its own: the call waits on Explorer, and Start is open
