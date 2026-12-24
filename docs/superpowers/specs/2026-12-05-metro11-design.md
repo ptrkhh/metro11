@@ -194,6 +194,7 @@ Four parts:
   - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP by default (narrowed from 6 on the device, 2026-12-12); the tray menu sets the right width, 2-8 DIP [U].
   - On the left and right, the finger position comes from pointer messages.
   - The top edge comes from the digitizer's Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) [U]. Windows swallows quick swipes from the top bezel before any window sees them, so a strip can't catch them, and no app reacts to them either.
+  - Slower drags from the top do reach the app and would move its window as well. So a strip lies along the top too, 12 DIP, as wide as the zone in which a swipe from the top may begin: it takes touches there and does nothing with them [U, 2026-12-25]. A tap in the topmost 12 DIP therefore does nothing; mouse, touchpad and pen reach the app.
 - **Mouse pass-through** [C]: an edge strip must never take a mouse, touchpad or pen click. One known approach: the strip turns click-through as soon as the mouse enters it, and comes back when the mouse leaves the edge or touch is used (any Raw Input contact). The prototype proved this. The touch that brings a strip back still goes to the app underneath; the next one is ours.
 - **Edge taps** [U]: a tap in the outermost few pixels goes to us, not to the app. That is accepted. Strips are as thin as the touchscreen allows; see the widths above.
 - **Scrollbars stay reachable** [U]: a strip stays well under a scrollbar's width. Scrollbars at the right edge of a maximized app can still be dragged by touch, and fully by mouse, touchpad and pen. Exception found on the device [U, 2026-12-12]: Windows 11's thin scrollbars that hug the edge (Notepad's, for one) sit under the strip at any width that still catches swipes, so they can't be dragged by touch while the mode is on; touchpad, mouse and pen still work, and a finger can pan the content.
@@ -211,7 +212,7 @@ Four parts:
 **Keyboard** [P]:
 
 - Win: Start. Win again: back to the last app.
-- Win+C: charms. Win+Tab: switcher. Win+I: Settings charm. Win+Q: Search.
+- Win+C: charms. Win+I: Settings charm. Win+Q: Search. Win+Tab stays Windows' own Task View [U, 2026-12-25].
 - These replace Windows 11's meanings only while the mode is on.
 - Known limit [C]: while an elevated app has focus, an unelevated app can't see these keys. The Win key isn't affected, because it goes through Explorer. Routing the other shortcuts through the mod too is the builder's call.
 
@@ -271,19 +272,21 @@ Four parts:
   - Let go past a threshold: switch to it.
   - A quick flick switches straight away.
   - Drag back to the edge: the switcher list opens.
+  - Swipes soon after each other go further back through the windows, as in Windows 8. After a few seconds in one window, the next swipe brings the one before it again [U, 2026-12-24].
+  - With two apps snapped side by side, it skips the one that is in sight already and brings the last one that isn't; so does the top-left corner. The list still has it [U, 2026-12-24].
   - If no other window is open, the swipe does nothing.
-- **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. Start sits at the bottom.
+- **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. The window in front isn't in it [U, 2026-12-24]. Start sits at the bottom.
   - When the windows don't fit the screen's height, the list scrolls vertically with momentum, by touch, mouse wheel and touchpad [U, 2026-12-19]. Start stays fixed at the bottom of the screen while the windows above it scroll [U, 2026-12-19].
 - **In the list:**
   - Tap a thumbnail to switch to it.
-  - Drag a thumbnail out to switch, or drop it at a side of the screen to snap it.
+  - Drag a thumbnail out [U, 2026-12-24]: dropped in the middle, its window opens full screen; at the right side or just beside the list, it snaps there; back on the list, or with Esc, nothing changes. The list stays while dragging, and an outline shows where the window would go; over the list there is none.
   - Press-and-hold: Snap left, Snap right, Close.
-- **Mouse:** top-left corner, then slide down the edge. **Keyboard:** Win+Tab.
+- **Mouse:** top-left corner, then slide down the edge. **Keyboard:** none; Win+Tab stays Windows' own [U, 2026-12-25].
 - Windows from all monitors appear in one list [C].
 
 ### 9.7 Top-edge snap [U yes; P mechanics]
 
-- Drag down from the top edge: the current app shrinks to a card under the finger, as in Windows 8.
+- Drag down from the top edge: the current app shrinks to a card under the finger, as in Windows 8. With two apps side by side it is the one under the finger, also if the other is in use [U, 2026-12-24].
 - Drop it at the left or right side: it snaps there.
 - Drop it anywhere else: it goes back to maximized. It never closes the app [U].
 
@@ -340,7 +343,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
   - The user's eye, on the 2-in-1, is the final judge.
 - Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window flips the same way, to a picture of that window as it is; where a picture is difficult, a minimized or protected window say, to the icon. Pictures stay in memory and go with the splash [U, 2026-12-23].
-- Animations run on the system compositor, so they stay smooth when our UI thread is busy [P].
+- Animations run on the system compositor, so they stay smooth when our UI thread is busy [P]. Except live pictures of windows: the compositor can't move those, so metro11 does, once per frame (measured 2026-12-24).
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.
   - Start starts animating within 100 ms of the Win key or tap.
