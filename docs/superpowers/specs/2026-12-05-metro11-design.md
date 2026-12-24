@@ -220,7 +220,7 @@ Three parts:
     - Volume (level): Quick Settings [P].
     - Screen: Quick Settings [P].
     - Notifications: Notification Center [P].
-    - Power: our own menu with Sleep, Shut down and Restart [P]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C]. On a PC with only Modern Standby, Sleep turns the display off, which enters standby and locks the PC as Windows' own Sleep does [C; tried on the 2-in-1, 2026-12-11].
+    - Power: our own menu with Sleep, Shut down and Restart [P], and Hibernate where Windows' own menu shows it [U, 2026-12-24]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C]. On a PC with only Modern Standby, Sleep turns the display off, which enters standby and locks the PC as Windows' own Sleep does [C; tried on the 2-in-1, 2026-12-11].
     - Keyboard (input language): Windows' input switcher, through Win+Space [U]. It switches to the next keyboard at once; Windows 11 can't show its list without switching.
   - "Change PC settings": opens the Settings app [P].
 - **Close a pane or the bar:** tap outside it, swipe it back to the right, or press Esc. The tap outside also reaches what it lands on [U]: the bar and panes are windows only as big as they look, so a hung app never leaves a screen-wide layer behind.
@@ -232,7 +232,7 @@ Three parts:
 - **Layout:** full screen, over the taskbar. Header "Start". Tiles in named groups scroll sideways with momentum (touch, mouse wheel, touchpad).
 - **Top right:** as in Windows 8.1 Update:
   - User name and picture, with a menu: Lock, Sign out.
-  - Power: Sleep, Shut down, Restart.
+  - Power: Sleep, Hibernate (as in the Power charm) [U, 2026-12-24], Shut down, Restart.
   - Search: opens Windows Search.
 - **Tiles:** small, medium, wide and large. Static: icon and name [U].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
