@@ -1,6 +1,7 @@
 #include "keys.h"
 #include "files.h"
 #include "key_hold.h"
+#include <atomic>
 
 namespace {
 HWND g_target = nullptr;
@@ -8,6 +9,7 @@ HANDLE g_thread = nullptr;
 DWORD g_threadId = 0;
 DWORD g_swallowed = 0;   // hook thread only: the key whose press we took, so its release goes too
 KeyHold g_hold;
+std::atomic<ULONGLONG> g_leaveMs = 0;
 constexpr UINT kHoldMessage = WM_APP;   // to the hook's thread: a holding began, so look after its time limit
 
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -45,6 +47,7 @@ bool EndOldHold(ULONGLONG now) {
 LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
     const auto* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {   // injected: MaskWin, our actions, or another tool
+        if (!(k->flags & LLKHF_UP) && (k->vkCode == VK_ESCAPE || (k->vkCode == 'S' && (Held(VK_LWIN) || Held(VK_RWIN))))) g_leaveMs = GetTickCount64();
         // First: while keys are held, our own Win + S makes Win look down below.
         if (g_hold.OnKey({WORD(k->vkCode), WORD(k->scanCode), (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_UP) != 0}, GetTickCount64())) return 1;
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
@@ -99,6 +102,8 @@ void StopKeys() {
     CloseHandle(g_thread);
     g_thread = nullptr;
 }
+
+ULONGLONG LastLeaveKey() { return g_leaveMs; }
 
 bool HoldKeys() {
     if (!g_thread) return false;

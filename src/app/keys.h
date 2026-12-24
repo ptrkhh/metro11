@@ -10,6 +10,7 @@ enum class Shortcut : WPARAM { Charms = 1, Settings = 2 };
 // delays anyone's typing. Keys meant for an elevated app never reach it: the spec's known limit.
 void StartKeys(HWND target);
 void StopKeys();
+ULONGLONG LastLeaveKey();   // GetTickCount64 of the last press of Esc or Win+S: they close Windows Search with nothing opened
 
 // For typing on Start (typing.h): from HoldKeys on, every real press and release is kept back, in order, except Win and what
 // is pressed with it. Injected keys, so also those of the touch keyboard, pass. To end it without a later key overtaking
