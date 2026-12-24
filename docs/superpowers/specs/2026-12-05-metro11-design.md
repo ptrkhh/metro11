@@ -170,6 +170,8 @@ Three parts:
 
 - Use Windows' own auto-hide (`SHAppBarMessage` with `ABM_SETSTATE`) [U]. Swiping up from the bottom, or moving the mouse to the bottom edge, shows it. That is Windows' own behaviour [U].
 - We never touch the bottom edge. Don't use the `AllowEdgeSwipe` policy: it turns off all edges, probably including the bottom swipe [P].
+- **Later, after the switcher:** hide the taskbar completely, once metro11 does all that it does [U, idea of 2026-12-24]: running apps at the left edge (9.6), and the tray icons near the battery and signal icons of the charms bar. Not designed yet.
+- Until then, Windows shows the taskbar over Start while Windows Search is open. It lifts the taskbar to a level (window band 6) that a normal program's window can't lie above; measured on 2026-12-24. No workaround before the step above [C].
 
 ### 9.3 Input
 
@@ -244,7 +246,7 @@ Three parts:
 - **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
 - **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
-- **Typing on Start:** opens Windows Search and passes the typed text on [P; C details]. Tried first: 10 of 10 words arrived whole and in order, 2026-12-23.
+- **Typing on Start:** opens Windows Search and passes the typed text on [P; C details]. Tried first: 10 of 10 words arrived whole and in order, 2026-12-23. Start stays open under Windows Search, however it was opened [U, 2026-12-24]. What is opened from it comes up behind the flip, as from a tile [U, 2026-12-24]: the app's logo flips out of the place where Search was [C]. A window of no known app comes up without a flip.
 - **Keyboard:** arrow keys move between tiles; Enter launches; Esc or Win returns to the last app [C].
 
 **All Apps** [P]:

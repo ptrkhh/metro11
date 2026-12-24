@@ -50,6 +50,9 @@ constexpr float kMouseSlop = 4;             // the mouse drags a tile or group o
 constexpr UINT_PTR kDragTimer = 2;          // while a tile or group is dragged
 constexpr UINT_PTR kAnswerTimer = 3;        // Windows' question has gone, and its answer is on its way
 constexpr UINT kAnswerMs = 500;             // so long at most: measured 3 to 60 ms
+constexpr UINT_PTR kSearchTimer = 4;        // while Windows Search is over Start, or what was opened from it isn't known yet
+constexpr UINT kSearchMs = 50;
+constexpr ULONGLONG kOpenedMs = 1000;       // how long a window that comes up may keep its app to itself [C]
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
@@ -154,16 +157,36 @@ void PrepareRows() {   // PrepareAppsPage, which numbers the rows anew: the keyb
 
 bool Asking() { return !g_asked.id.empty() && GetTickCount64() - g_asked.ms < kAskedMs; }   // Windows may be asking the user
 
-// Windows' own windows that Start stays open under: the touch keyboard and its like, and the question whether an app may run
-// as administrator.
-bool StaysUnder(HWND w) { return IsInputWindow(w) || (Asking() && IsAdminQuestion(w)); }
+// Windows' own windows that Start stays open under: the touch keyboard and its like, Windows Search [U], and the question
+// whether an app may run as administrator.
+bool StaysUnder(HWND w) { return IsInputWindow(w) || IsSearchWindow(w) || (Asking() && IsAdminQuestion(w)); }
+
+struct SearchState {
+    bool on = false;          // Windows Search was over Start, and nothing was done on Start since
+    RECT at{};                // where its window was last, in pixels
+    ULONGLONG openedMs = 0;   // since when another program's window has had the foreground instead
+} g_search;
+
+bool FlipFromSearch(HWND w);
 
 // The foreground is another program's: Start goes. But when Windows' question goes, the app from before Start comes forward,
 // and only then comes the answer, which decides: it has a moment.
 void LostTo(HWND w) {
     if (StaysUnder(w)) return;
     if (Asking()) SetTimer(StartLayer()->Hwnd(), kAnswerTimer, kAnswerMs, nullptr);
-    else CloseStart(true);
+    else if (!FlipFromSearch(w)) CloseStart(true);
+}
+
+void OnSearchTimer() {
+    const HWND w = GetForegroundWindow();
+    if (!IsSearchWindow(w)) {
+        KillTimer(StartLayer()->Hwnd(), kSearchTimer);
+        if (!w || ui::IsOurs(w)) g_search.openedMs = 0;
+        StartForeground(w);
+        return;
+    }
+    g_search.on = true;   // also after a key from before Search that came late
+    GetWindowRect(w, &g_search.at);
 }
 
 void OnAnswerTimer() {   // still another app's: the user went on to it, or Start was refused the foreground after a "No"
@@ -249,6 +272,8 @@ std::function<void()> Leave(bool animate) {
     g_open = false;
     g_active = false;
     KillTimer(StartLayer()->Hwnd(), kAnswerTimer);
+    KillTimer(StartLayer()->Hwnd(), kSearchTimer);
+    g_search = {};
     Unpress();
     CloseMenu(animate);
     CloseNameBox();   // nothing is saved
@@ -270,6 +295,34 @@ void OpenApp(const App& app, const std::shared_ptr<const std::vector<App>>& apps
     const float scrolled = ui::Snap(PageScroller().Position(), StartMon().scale);
     OpenSplash(StartMonitor(), app, apps, window, {at.left - scrolled, at.top, at.right - scrolled, at.bottom}, face,
                hide, open, faceColor);   // Start's background stays until the card covers it
+}
+
+// What was opened from Windows Search comes up under Start: its app's logo turns into its splash from where Search was, and
+// covers that. No: Search wasn't it, or the window is no known app's.
+bool FlipFromSearch(HWND w) {
+    if (!g_search.on) return false;
+    const auto apps = Apps();
+    w = GetAncestor(w, GA_ROOT);   // a Store app's own window lies in a frame
+    const App* app = AppOfWindow(w, *apps);
+    if (!app) {   // Windows' own on the way from one to the other, or a Store app's frame that has no app yet
+        const ULONGLONG now = GetTickCount64();
+        if (!g_search.openedMs) g_search.openedMs = now;
+        if (now - g_search.openedMs >= kOpenedMs) {
+            Log("start: after Windows Search came a window of no known app");
+            return false;
+        }
+        SetTimer(StartLayer()->Hwnd(), kSearchTimer, kSearchMs, nullptr);
+        return true;
+    }
+    Log("start: %ls came up from Windows Search", app->name.c_str());
+    const D2D1_POINT_2F a = StartLayer()->ToDip({g_search.at.left, g_search.at.top}), b = StartLayer()->ToDip({g_search.at.right, g_search.at.bottom});
+    constexpr float half = look::kAppPlate / 2;
+    const float x = std::clamp((a.x + b.x) / 2, half, StartMon().w - half) + PageScroller().Position();
+    const float y = std::clamp((a.y + b.y) / 2, half, StartMon().h - half);   // Search can be on another display
+    NoteAppOpened(app->id);
+    OpenApp(*app, apps, w, {x - half, y - half, x + half, y + half}, nullptr, AppPlate(*app), [](HWND, WPARAM) {},
+            app->tileColor ? app->tileColor : CurrentSettings().startAccent);
+    return true;
 }
 
 void InvokeRow(int i) {
@@ -581,7 +634,9 @@ void OnLocated(bool found, size_t request) {
 }
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
-    if (TypingMessage(msg, wp)) return true;   // also once Start has closed, as Windows Search comes forward
+    const bool key = (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(HIWORD(lp) & KF_REPEAT);
+    if (key || msg == WM_POINTERDOWN) g_search.on = false;   // what comes forward now wasn't opened from Search
+    if (TypingMessage(msg, wp)) return true;   // also once Start has closed: the rest of the word may still be coming
     if (msg == kAdminMessage) {   // Start can have closed meanwhile
         OnAdminOver(AdminResult(wp), lp);
         return true;
@@ -642,6 +697,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         if (wp == kHoldTimer) OnHold();
         else if (wp == kDragTimer) OnDragTimer();
         else if (wp == kAnswerTimer) OnAnswerTimer();
+        else if (wp == kSearchTimer) OnSearchTimer();
         else return false;
         return true;
     case WM_ACTIVATE: {   // another app came forward (Alt+Tab, Windows' Start, a click on the taskbar): Start goes
@@ -866,5 +922,20 @@ void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
-    if (g_open && !g_active && w && !ui::IsOurs(w) && !PaneKept()) LostTo(w);
+    if (!w || !g_open) return;
+    if (IsSearchWindow(w)) {
+        g_search = {.on = true};
+        GetWindowRect(w, &g_search.at);
+        SetTimer(StartLayer()->Hwnd(), kSearchTimer, kSearchMs, nullptr);
+        return;
+    }
+    if (g_active || ui::IsOurs(w) || PaneKept()) return;
+    // Esc in Search can bring the app from before Start forward: Windows' choice, not the user's, so Start takes over again.
+    // ponytail: also if the user searched for that very app; a later look at its window could tell them apart.
+    if (g_search.on && w == ui::PreviousForeground()) {
+        Log("start: Windows Search closed; back to Start");
+        ui::Activate(StartLayer()->Hwnd());
+        return;
+    }
+    LostTo(w);
 }

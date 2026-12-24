@@ -14,6 +14,7 @@
 // has covered the monitor, or as the splash closes before that.
 // With `open`, `app` neither starts nor is switched to: `open` runs instead and opens something in it (a folder in File
 // Explorer), and tells a failure to the window `splash` as ShellOpen does. `face` is another app's then, on `faceColor`.
+// With both, `window` is coming up by itself: the splash only covers it until it fills the screen, and leaves it the foreground.
 void OpenSplash(HMONITOR monitor, const App& app, std::shared_ptr<const std::vector<App>> apps, HWND window, D2D1_RECT_F tile,
                 const ui::wuc::SpriteVisual& face, std::function<void()> covered,
                 const std::function<void(HWND splash, WPARAM launch)>& open = nullptr, uint32_t faceColor = 0);

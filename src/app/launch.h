@@ -6,6 +6,8 @@
 // Spec 9.5's tap: the app's most recent window comes forward if it has one, else the app is started; splash.h does both.
 // Its most recent top-level window, or null. `apps` is the list the window checks compare against.
 HWND FindAppWindow(const App& app, const std::vector<App>& apps);
+// The one of `apps` that a window is of. Null: none, or it can't be told, maybe not yet.
+const App* AppOfWindow(HWND window, const std::vector<App>& apps);
 // Restores that window if it is minimized, and brings it forward; never waits for it. No: it is minimized and not ours to
 // restore, so the app is to be started. Refused: it stays behind. `name` is for the log.
 enum class Switched { No, Refused, Yes };

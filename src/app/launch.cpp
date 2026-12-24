@@ -37,8 +37,11 @@ std::wstring WindowAumid(HWND w) {   // an explicit AppUserModelID on the window
 struct ProcessFacts {
     std::wstring aumid, path;   // a packaged process's AUMID; the image path
 };
-ProcessFacts FactsOf(DWORD pid) {
+ProcessFacts FactsOf(HWND w) {
     ProcessFacts f;
+    const HWND core = IsClass(w, L"ApplicationFrameWindow") ? FindWindowExW(w, nullptr, L"Windows.UI.Core.CoreWindow", nullptr) : nullptr;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(core ? core : w, &pid);
     const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!p) return f;
     wchar_t aumid[APPLICATION_USER_MODEL_ID_MAX_LENGTH] = L"";
@@ -63,10 +66,7 @@ bool Candidate(HWND w) {   // a window the user could switch to
 bool Belongs(HWND w, const App& app, const std::vector<App>& apps) {
     if (SameText(app.id, L"Microsoft.Windows.Explorer")) return IsClass(w, L"CabinetWClass");   // answers none of the rest
     if (const std::wstring id = WindowAumid(w); !id.empty() && FindApp(apps, id)) return SameText(id, app.id);
-    const HWND core = IsClass(w, L"ApplicationFrameWindow") ? FindWindowExW(w, nullptr, L"Windows.UI.Core.CoreWindow", nullptr) : nullptr;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(core ? core : w, &pid);
-    const ProcessFacts f = FactsOf(pid);
+    const ProcessFacts f = FactsOf(w);
     if (!f.aumid.empty() && FindApp(apps, f.aumid)) return SameText(f.aumid, app.id);
     return !f.path.empty() && SameText(f.path, app.exe);   // no path (unreadable process) matches no app without an exe
 }
@@ -91,6 +91,22 @@ HWND FindAppWindow(const App& app, const std::vector<App>& apps) {
         },
         reinterpret_cast<LPARAM>(&search));
     return search.found ? search.found : search.topmost;
+}
+
+const App* AppOfWindow(HWND w, const std::vector<App>& apps) {
+    if (IsClass(w, L"CabinetWClass")) return FindApp(apps, L"Microsoft.Windows.Explorer");
+    if (const App* app = FindApp(apps, WindowAumid(w))) return app;
+    const ProcessFacts f = FactsOf(w);
+    if (const App* app = FindApp(apps, f.aumid)) return app;
+    const std::wstring_view program = std::wstring_view(f.path).substr(f.path.rfind(L'\\') + 1);
+    if (program.empty() || SameText(program, L"explorer.exe")) return nullptr;   // also runs the taskbar and the desktop
+    const App* found = nullptr;
+    for (const App& app : apps) {
+        if (!SameText(f.path, app.exe)) continue;
+        if (found) return nullptr;   // several run that program (cmd.exe): which one, it doesn't say
+        found = &app;
+    }
+    return found;
 }
 
 Switched SwitchTo(HWND w, const std::wstring& name) {

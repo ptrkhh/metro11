@@ -262,7 +262,8 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     root.Children().RemoveAll();
     ui::JumpOpacity(root, 1);
     g_layer->Place(m, {0, 0, mon.w, mon.h}, ui::StartScale());
-    if (window) TakePicture(window, g_layer->Hwnd(), generation);   // before SwitchTo restores it
+    const bool came = window && open;
+    if (window && !came) TakePicture(window, g_layer->Hwnd(), generation);   // before SwitchTo restores it
     const uint32_t color = app.tileColor ? app.tileColor : CurrentSettings().startAccent;
     ui::Then([&] { g_launch.picture = Flip(root, mon, tile, face, app.icon, color, open ? faceColor : color); },
              [generation] {
@@ -270,7 +271,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
                  g_launch.flipped = true;
                  Covered();
              });
-    if (!g_layer->Show(true)) {   // the keyboard for Esc, and the right to let the app come forward
+    if (!g_layer->Show(!came)) {   // the keyboard for Esc, and the right to let the app come forward
         g_launch.front = GetForegroundWindow();
         Log("splash: Windows refused it the keyboard");
     }
@@ -281,6 +282,10 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
     if (open) {   // the user didn't open `app` itself: it stays new
         g_launch.opens = true;
+        if (came) {
+            std::erase(g_launch.before, window);
+            g_launch.window = g_launch.came = window;
+        }
         open(g_layer->Hwnd(), generation);
         return;
     }
