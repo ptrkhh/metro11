@@ -86,3 +86,12 @@ metro11_test(page_swipe_test)
 
 target_sources(metro11_core PRIVATE seen_apps.cpp)
 metro11_test(seen_apps_test)
+
+target_sources(metro11_core PRIVATE recent_windows.cpp)
+metro11_test(recent_windows_test)
+
+target_sources(metro11_core PRIVATE drop_place.cpp)
+metro11_test(drop_place_test)
+
+target_sources(metro11_core PRIVATE glide.cpp)
+metro11_test(glide_test)
