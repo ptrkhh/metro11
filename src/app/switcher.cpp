@@ -558,8 +558,10 @@ void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, o
             if (const int i = IndexOf(w); i >= 0) Choose(i, place);
         };
     };
-    if (CanSnap(e.window) && g_mon.h > g_mon.w) items = {{L"Snap top", snap(DropPlace::Top)}, {L"Snap bottom", snap(DropPlace::Bottom)}};
-    else if (CanSnap(e.window)) items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
+    if (CanSnap(e.window)) {
+        if (g_mon.h > g_mon.w) items = {{L"Snap top", snap(DropPlace::Top)}, {L"Snap bottom", snap(DropPlace::Bottom)}};
+        else items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
+    }
     items.push_back({L"Close", [w = e.window] { AskToClose(w); }});
     const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = g_wide + 8;
     OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, std::move(items),   // a menu keeps 8 DIP from its anchor
