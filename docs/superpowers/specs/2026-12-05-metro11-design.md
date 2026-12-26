@@ -244,7 +244,7 @@ Four parts:
 - **Top right:** as in Windows 8.1 Update:
   - User name and picture, with a menu: Lock, Sign out.
   - Power: Sleep, Hibernate (as in the Power charm) [U, 2026-12-24], Shut down, Restart.
-  - Search: opens Windows Search.
+  - Search: opens Windows Search, over Start, which stays open as with the Search charm [U, 2026-12-27].
 - **Tiles:** small, medium, wide and large. Static: icon and name [U].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.

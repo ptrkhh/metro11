@@ -114,10 +114,8 @@ void AddTopRight() {   // spec 9.5: the user's name and picture (Lock, Sign out)
     const float searchLeft = g_mon.w - look::kStartButtonsRight - b, powerLeft = searchLeft - gap - b;
     const float pictureLeft = powerLeft - look::kAccountGap - b;
     const HMONITOR m = g_monitor;
-    AddButton(Button::Always, {searchLeft, top, searchLeft + b, top + b}, [m] {
-        CloseStart(true);
-        Do(Action::Search, m);
-    }, [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kSearch, 20, {0, 0, b, b}, look::kText); });
+    AddButton(Button::Always, {searchLeft, top, searchLeft + b, top + b}, [m] { Do(Action::Search, m); },   // over Start, which stays [U]
+              [b](ID2D1DeviceContext* dc) { ui::Glyph(dc, glyph::kSearch, 20, {0, 0, b, b}, look::kText); });
     const D2D1_RECT_F power{powerLeft, top, powerLeft + b, top + b};
     AddButton(Button::Always, power, [m, power] {
         const HWND start = g_layer->Hwnd();
