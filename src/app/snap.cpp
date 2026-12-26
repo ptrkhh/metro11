@@ -110,7 +110,9 @@ void SnapWindow(HWND w, bool left, std::function<void(bool)> done) {
     if (!g_timer) Fail("there is no timer");
 }
 
+void EndSnap() { End(false); }
+
 void StopSnap() {
-    End(false);
+    EndSnap();
     g_toldAdmin = g_toldOther = false;
 }

@@ -100,7 +100,8 @@ struct Press {              // the one pointer down on it
     bool right = false;     // for a menu
     bool panning = false;
     bool over = false;      // it opened or closed the menu, or took a picture out: it does nothing more
-    bool mouse = false;
+    bool mouse = false;     // the strip has captured it
+    int missed = 0;         // so many looks in a row found its button up (ReleaseMissed)
 } g_press;
 struct Drag {               // the picture that is out, as the card (card.h)
     HWND window = nullptr;  // null: there is none
@@ -280,6 +281,19 @@ void Scrolled() {   // where the list is by now, if it runs by itself
     }
 }
 
+bool ReleaseMissed() {   // the pressed pointer has gone, and its release will never come
+    if (g_press.mouse) {   // another window can have got it: then GetPointerInfo doesn't tell
+        const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+        // The button is up a moment before its release gets here: so not at the first look, and not with input waiting.
+        g_press.missed = held || PointerInputWaiting() ? 0 : g_press.missed + 1;
+        return g_press.missed > 1;
+    }
+    POINTER_INFO pi{};
+    if (GetPointerInfo(g_press.id, &pi)) return !(pi.pointerFlags & POINTER_FLAG_INCONTACT);
+    const DWORD error = GetLastError();
+    return error == ERROR_INVALID_PARAMETER || error == ERROR_ACCESS_DENIED;   // the latter: it is another thread's now
+}
+
 void Carry() {   // the card is where the pointer has it, or on its way back
     if (!g_drag.window) return;
     if (!CardOpen()) return EndDrag();   // it has arrived, or its window has closed
@@ -310,6 +324,10 @@ bool Frame() {   // one frame of whatever moves. False: nothing does any more
     }
     Scrolled();
     const bool more = Fill();
+    if (g_drag.window && !g_drag.back && ReleaseMissed()) {   // Look would be late: the card covers the screen
+        EndDrag();
+        Unpress();
+    }
     Carry();
     Place();
     g_stepMs = std::max(g_stepMs, MsSince(start));
@@ -332,9 +350,7 @@ std::wstring TitleOf(HWND w) {
 void Add(HWND w) { g_entries.push_back({.window = w, .title = TitleOf(w)}); }
 
 void Look() {   // what has opened, closed, or changed its title since
-    POINTER_INFO pi{};
-    if (g_press.down && (GetPointerInfo(g_press.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT) : GetLastError() == ERROR_INVALID_PARAMETER))
-        Unpress();   // the pointer has gone, and its release never came
+    if (g_press.down && ReleaseMissed()) Unpress();
     if (MenuOpen()) {   // it is beside its picture, so nothing moves until it closes; the next look comes right then
         if (SwitchableOf(g_menuOf) != g_menuOf) CloseMenu(true);   // its window has gone
         return;
@@ -392,9 +408,14 @@ void Choose(int i, DropPlace place = DropPlace::Full) {
         return;
     }
     // Its picture grows as the card does, from where it is, and the strip goes once the card covers that place.
-    const Entry& e = g_entries[size_t(i)];
+    Entry& e = g_entries[size_t(i)];
     // Without a card, losing the foreground closes it.
     if (!GoWithCard(g_monitor, e.window, OnScreenAt(e), place) || !CardOpen()) return;
+    if (place != DropPlace::Full) {   // the card leaves that place: the strip slides out, as after a drop
+        SetAway(e, true);
+        CloseSwitcher(true);
+        return;
+    }
     if (g_state == State::Open) Leave();   // else losing the foreground has closed it
     SlideTo(g_x);   // it stays where it is
     g_under = kUnderCard;

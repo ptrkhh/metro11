@@ -27,7 +27,7 @@ DropPlace AimCard(LONG x, LONG strip = 0);
 bool LandCard(DropPlace place = DropPlace::Full);
 void LeaveCard(const RECT& to, int ms);   // slides there and goes
 // All of it for a tap, a click or a menu: the window goes to its place, and its picture there from `from`; without a card if
-// there is none. False: Windows refused at once, and all is as it was.
+// there is none. False: Windows refused at once (see GoTo and SnapWindow), and no card is left.
 bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from, DropPlace place = DropPlace::Full);
 bool CardOpen();                 // also while it lands or leaves
 void CloseCard();                // at once (mode exit, display change)

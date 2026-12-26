@@ -122,3 +122,5 @@ bool EveryFrame(std::function<bool(double ms)> step) {
     SetEvent(g_wanted);
     return true;
 }
+
+bool PointerInputWaiting() { return HIWORD(GetQueueStatus(QS_MOUSE | QS_TOUCH | QS_POINTER)) != 0; }

@@ -6,7 +6,9 @@
 // would press them. The keys are only ever sent to that window, while it has the foreground. UI thread only.
 bool CanSnap(HWND w);   // resizable, with a maximize box, and no dialog open: that one would get the keys
 // Has Windows snap it on its monitor. `done` gets whether it is snapped now, after 1.5 s at the latest, and once in any case;
-// before this returns if Windows refuses at once: then all is as it was. If it fails later, the window stays maximized. The
-// user is told of each of the two kinds of failure once per start of the mode. One at a time: a new one ends the last one.
+// before this returns if Windows refuses at once. An administrator's window refuses first of all, and stays as it was; one that
+// may not come to the front was asked to maximize before that. If it fails later, the window stays maximized. The user is told
+// of each of the two kinds of failure once per start of the mode. One at a time: a new one ends the last one, as EndSnap does.
 void SnapWindow(HWND w, bool left, std::function<void(bool)> done);
-void StopSnap();   // mode exit: ends the one under way, and what the user was told may be said again
+void EndSnap();    // the one under way, if any: no keys are sent any more, and the user isn't told
+void StopSnap();   // mode exit: that, and what the user was told may be said again

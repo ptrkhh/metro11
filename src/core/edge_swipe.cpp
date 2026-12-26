@@ -1,5 +1,6 @@
 #include "edge_swipe.h"
 #include <algorithm>
+#include <cmath>
 
 EdgeSwipe::EdgeSwipe(SwipeParams p) : p_(p) {}
 
@@ -36,3 +37,19 @@ SwipeResult EdgeSwipe::Up(float inwardDip, uint64_t ms) {
 
 bool EdgeSwipe::Engaged() const { return engaged_; }
 float EdgeSwipe::MaxInward() const { return maxInward_; }
+
+void SwipePause::Move(float x, float y, uint64_t ms) {
+    constexpr float edge = SwipeParams{}.backDip;
+    if (x <= edge || x_ <= edge || std::hypot(x - restX_, y - restY_) > 12) {   // at the edge, or just out of it, it begins anew
+        restX_ = x;
+        restY_ = y;
+        since_ = ms;
+    }
+    x_ = x;
+    y_ = y;
+}
+
+bool SwipePause::Look(uint64_t ms, bool inputWaiting) {
+    paused_ = paused_ || (!inputWaiting && x_ > SwipeParams{}.backDip && ms - since_ >= 300);
+    return paused_;
+}

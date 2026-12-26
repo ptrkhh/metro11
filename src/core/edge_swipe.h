@@ -38,3 +38,18 @@ private:
     float maxInward_ = 0;
     bool engaged_ = false;
 };
+
+// When a finger that swiped in has paused: from then on the place where it lets go decides, and no longer how it moved. It
+// has when it stays within 12 DIP for 300 ms, further in than SwipeParams' backDip: resting at the edge first is no pause.
+class SwipePause {
+public:
+    void Move(float x, float y, uint64_t ms);   // DIPs from the edge, and down
+    // Often: a finger at rest says nothing. inputWaiting: it may have moved on already, so nothing is decided. True: it has paused
+    bool Look(uint64_t ms, bool inputWaiting);
+    bool Paused() const { return paused_; }
+
+private:
+    float x_ = 0, y_ = 0, restX_ = 0, restY_ = 0;   // where it is; where it has been near since since_
+    uint64_t since_ = 0;
+    bool paused_ = false;
+};

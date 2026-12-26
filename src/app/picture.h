@@ -25,3 +25,6 @@ private:
 // can't move, live pictures, moves this way. Several can run at once, and a step may call this. Without any it costs nothing.
 // False: there is no clock, so it never runs; once it was true, it always is.
 bool EveryFrame(std::function<bool(double ms)> step);
+// A step runs before input that has come earlier, as posted messages go first. True: there is such input, of a finger, pen or
+// mouse, so what is known of those is old.
+bool PointerInputWaiting();

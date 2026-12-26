@@ -30,8 +30,6 @@ constexpr double kLandMs = 250;    // it grows for so long
 constexpr double kLandedMs = 300;  // and is gone by then, counted from letting go, also if its window isn't there
 constexpr double kFrameMs = 17;    // about one frame
 constexpr int kBackMs = 167;       // back out at the edge
-constexpr double kPauseMs = 300;   // a finger that stays within so many DIPs for so long has paused
-constexpr float kPauseDip = 12;
 constexpr float kOutline = 3;      // its line, in Start's accent, on a fill of 20% of that
 constexpr uint32_t kOutlineFill = 0x33000000;
 constexpr int kOutlineMs = 167;    // from one place to the next
@@ -56,10 +54,9 @@ struct Card {
     bool held = false;       // until it lands or leaves
     DropPlace aim = DropPlace::Cancel;   // what the outline marks; Cancel: there is none
     struct {                 // of the finger that swiped it in from the left edge
-        bool on = false, paused = false;
-        D2D1_POINT_2F at{};              // DIPs
-        D2D1_POINT_2F rest{};            // it has been near this place since then
-        Clock::time_point since;
+        bool on = false;
+        float x = 0;         // where it is, in DIPs
+        SwipePause pause;
     } swipe;
     // once it lands
     DropPlace place = DropPlace::Full;
@@ -154,9 +151,9 @@ void Outline(DropPlace place, LONG strip = 0) {   // what is under the strip is 
 }
 
 void AimSwipe() {   // once the finger has paused, the place decides and no longer how it moved
-    if (!g_card.swipe.paused) return;
-    if (g_card.swipe.at.x <= SwipeParams{}.backDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip
-    else AimCard(std::lround(g_card.swipe.at.x * g_card.mon.scale));
+    if (!g_card.swipe.pause.Paused()) return;
+    if (g_card.swipe.x <= SwipeParams{}.backDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip
+    else AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
 }
 
 bool Hold(double ms) {
@@ -167,16 +164,14 @@ bool Hold(double ms) {
     ++g_card.frames;
     g_card.gapMs = std::max(g_card.gapMs, ms - g_card.heldMs);
     g_card.heldMs = ms;
-    if (g_card.swipe.on && !g_card.swipe.paused && MsSince(g_card.swipe.since) >= kPauseMs) {   // here: a finger at rest says nothing
-        g_card.swipe.paused = true;
-        AimSwipe();
-    }
+    if (g_card.swipe.on && g_card.swipe.pause.Look(GetTickCount64(), PointerInputWaiting())) AimSwipe();
     Show(g_card.at);
     return true;
 }
 
 bool Send(HWND window, DropPlace place, Sent& sent) {   // to the front, to its place. False: refused at once
     if (place == DropPlace::Full) {
+        EndSnap();   // the last window's: it would fail now, and the user be told so
         sent.maximize = MaximizeAnyway(window);
         return GoTo(window, !sent.maximize);
     }
@@ -342,7 +337,6 @@ bool CardSwipeBegin(HMONITOR monitor) {
     if (!OpenCard(monitor, window)) return false;
     g_card.openMs = MsSince(start);   // all that the finger waited for
     g_card.swipe.on = true;           // its first place comes right after this
-    g_card.swipe.since = Clock::now();
     return true;
 }
 
@@ -350,12 +344,8 @@ void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its m
     const SIZE size = g_card.size;
     const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
     MoveCard({right - size.cx, top, right, top + size.cy});
-    auto& swipe = g_card.swipe;
-    swipe.at = finger;
-    if (std::hypot(finger.x - swipe.rest.x, finger.y - swipe.rest.y) > kPauseDip) {
-        swipe.rest = finger;
-        swipe.since = Clock::now();
-    }
+    g_card.swipe.x = finger.x;
+    g_card.swipe.pause.Move(finger.x, finger.y, GetTickCount64());
     AimSwipe();
 }
 
@@ -367,8 +357,8 @@ void CardSwipeEnd(SwipeResult result) {
     if (!g_card.held) return;   // it closed under the finger
     const HWND window = g_card.window;
     DropPlace place = result == SwipeResult::Commit ? DropPlace::Full : DropPlace::Cancel;
-    if (g_card.swipe.paused && (result == SwipeResult::Commit || result == SwipeResult::Cancel))   // not if the touch was lost
-        place = AimCard(std::lround(g_card.swipe.at.x * g_card.mon.scale));
+    if (g_card.swipe.pause.Paused() && (result == SwipeResult::Commit || result == SwipeResult::Cancel))   // not if the touch was lost
+        place = AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
     if (LandCard(place)) {
         Recent().Went(uintptr_t(window), GetTickCount64());
         return;

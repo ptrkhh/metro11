@@ -29,4 +29,32 @@ int main() {
         CHECK(s.Up(3, 400) == SwipeResult::Cancel);
         CHECK(!s.Engaged());
     }
+    {   // a finger that rests has paused after 300 ms, and that stays so
+        SwipePause p; p.Move(200, 400, 1000);
+        CHECK(!p.Look(1290, false));
+        p.Move(205, 408, 1295);   // 9 DIP away is still the same place
+        CHECK(p.Look(1300, false));
+        p.Move(900, 400, 1310);
+        CHECK(p.Look(1311, false) && p.Paused());
+    }
+    {   // one that moves on, along the edge too, hasn't
+        SwipePause p; p.Move(200, 400, 1000); p.Move(200, 413, 1200);
+        CHECK(!p.Look(1400, false));
+        CHECK(p.Look(1500, false));
+    }
+    {   // resting at the edge before the swipe is no pause, however long
+        SwipePause p; p.Move(15, 400, 1000);
+        CHECK(!p.Look(3000, false));
+        p.Move(26, 400, 3010);   // only 11 DIP on
+        CHECK(!p.Look(3011, false));
+        p.Move(300, 400, 3100);
+        CHECK(!p.Look(3390, false));
+        CHECK(p.Look(3400, false));
+    }
+    {   // the UI thread stalled: the finger may have moved on, and what it did is still waiting
+        SwipePause p; p.Move(200, 400, 1000);
+        CHECK(!p.Look(1600, true));
+        p.Move(700, 400, 1600);
+        CHECK(!p.Look(1601, false));
+    }
 }
