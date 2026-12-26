@@ -47,7 +47,7 @@ Calls of this plan's own (each a [C] for the user to check on the device):
 - **Snap areas:** a quarter of the free width at each side.
 - **A pause** is 300 ms in which the finger stays within 12 DIP. The outline shows then, and from then on the place counts, not the speed.
 - **"A few seconds"** is 3. A window that was only passed on the way doesn't count as used; the one where the swipes end does, also if the user then chooses another at once.
-- **The strip:** 216 DIP wide, black, with a size of its own (Task 6b). Pictures 184 DIP wide with the window's title below, 16 DIP apart. All are the same size, whatever the window's: its picture fills the width and is cut off at the bottom, as in Windows 8 [U, 2026-12-26]. Start's button at the bottom is the same square, in the same place, as the bottom-left corner's [U, 2026-12-26].
+- **The strip:** Windows 8's measures (Task 7b), with a size of its own (Task 6b). All are the same size, whatever the window's: its picture fills the width and is cut off at the bottom, as in Windows 8 [U, 2026-12-26]. Start's button at the bottom is the same square, in the same place, as the bottom-left corner's [U, 2026-12-26].
 - **The mouse:** the top-left corner shows a picture of the previous window; a click switches, each further click goes further back. 24 DIP down along the edge, the strip opens.
 - **The menu** of a picture (hold, or right-click): Snap left, Snap right, Close.
 - **Only this desktop:** windows on other virtual desktops aren't in the strip.
@@ -309,6 +309,26 @@ void SnapWindow(HWND w, bool left, std::function<void(bool)> done);
 - **Replacing one of two:** C dropped on A's side of A and B leaves B where it is, in sight, and Windows' Snap Assist has nothing to offer.
 
 - [ ] **Step 1:** Build it. All tests pass. Commit: `feat: snap from the switcher`.
+
+### Task 7b: The strip as Windows 8 had it
+
+From the user, 2026-12-26, asked whether to add smaller sizes: "No, just keep faithful to Windows 8/8.1" [U]. So its measures were taken from screenshots: Windows 8 (October 2012) at 1920x1080, and the Consumer Preview at 1920x1080 and 1280x800, all at 100%.
+
+| | Windows 8 | before this task |
+| --- | --- | --- |
+| Picture | 94 high, as wide as the screen's proportions make it: 168 on 16:9, 150 on 16:10 | 184 x 115 on 16:10 |
+| Gap between pictures, and margin around them | 10 to 11 | 16 |
+| Strip | 188 on 16:9, 172 on 16:10 | 216 |
+| Name | on a dark band over the picture's bottom, 30 high; white, 13, left, 10 from the edge | below the picture |
+| Strip's colour | #111111 | black |
+
+**Files:** `src/app/switcher.*`, `look.h`, `corners.cpp`.
+
+- The strip and the corner's picture take these values, in DIP at the Switcher size, 100% as Windows 8's. The name stays the window's title.
+- The band and the name lie over a live picture, so they are in a window of their own above the strip, which lets all input through. They move in the same step as the pictures, and are cut off where Start's row begins.
+- In portrait the picture keeps the landscape proportions, as before.
+
+- [ ] **Step 1:** Build it. All tests pass. Compare pictures of the harness with the screenshot. Commit: `feat: the strip has Windows 8's measures`.
 
 ### Task 8: The top edge
 
