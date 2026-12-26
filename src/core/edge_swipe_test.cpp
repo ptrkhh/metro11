@@ -54,32 +54,54 @@ int main() {
     }
     {   // the strip comes as the finger turns back: none of it at its own width from the edge, all of it at 24 DIP
         SwipeReturn r;
-        for (const float x : {12.0f, 100.0f, 300.0f, 293.0f}) r.Move(x);   // 7 DIP back is no turn yet
+        for (const float x : {12.0f, 100.0f, 300.0f, 289.0f}) r.Move(x, false);   // 11 DIP back is no turn yet
         CHECK(!r.Turned() && r.Share(172) == 0);
-        const struct { float x, share; } list[] = {{292, 0}, {172, 0}, {135, 0.25f}, {98, 0.5f}, {24, 1}, {0, 1}, {61, 0.75f}, {171, 1.0f / 148}, {400, 0}, {98, 0.5f}};
+        const struct { float x, share; } list[] = {{288, 0}, {172, 0}, {135, 0.25f}, {98, 0.5f}, {24, 1}, {0, 1}, {61, 0.75f}, {171, 1.0f / 148}, {400, 0}, {98, 0.5f}};
         for (const auto& [x, share] : list) {   // and out again, as often as it turns
-            r.Move(x);
+            r.Move(x, false);
             CHECK(r.Turned() && std::abs(r.Share(172) - share) < 0.001f);
         }
         CHECK(std::abs(r.Share(240) - 142.0f / 216) < 0.001f);   // a wider strip
     }
-    {   // a swipe that never got 80 DIP in shows nothing of it, and ends as it would without
-        SwipeReturn r;
-        for (const float x : {12.0f, 79.0f, 40.0f}) r.Move(x);
-        CHECK(!r.Turned() && r.Share(172) == 0);
-        for (const SwipeResult result : {SwipeResult::Commit, SwipeResult::Back, SwipeResult::Cancel, SwipeResult::Lost}) CHECK(r.Up(result) == result);
+    {   // a swipe that never got 80 DIP in shows nothing of it, and ends as it would without, also after a pause
+        for (const bool paused : {false, true}) {
+            SwipeReturn r;
+            for (const float x : {12.0f, 79.0f, 40.0f}) r.Move(x, paused);
+            CHECK(!r.Turned() && r.Share(172) == 0);
+            for (const SwipeResult result : {SwipeResult::Commit, SwipeResult::Back, SwipeResult::Cancel, SwipeResult::Lost}) CHECK(r.Up(result) == result);
+        }
     }
     {   // let go after a turn: nearer than 80 DIP it opens the strip, also in a flick; from there on it does what it would without
         SwipeReturn r;
-        for (const float x : {12.0f, 80.0f, 72.0f}) r.Move(x);
+        for (const float x : {12.0f, 80.0f, 68.0f}) r.Move(x, false);
         CHECK(r.Turned() && r.Up(SwipeResult::Cancel) == SwipeResult::Back && r.Up(SwipeResult::Commit) == SwipeResult::Back);
-        r.Move(10);
+        r.Move(10, false);
         CHECK(r.Up(SwipeResult::Back) == SwipeResult::Back);
         CHECK(r.Up(SwipeResult::Lost) == SwipeResult::Lost);   // nobody let go
-        r.Move(79.9f);
+        r.Move(79.9f, false);
         CHECK(r.Up(SwipeResult::Cancel) == SwipeResult::Back);
-        r.Move(80);
+        r.Move(80, false);
         CHECK(r.Up(SwipeResult::Commit) == SwipeResult::Commit);
+    }
+    {   // once it has paused the place decides: from 80 DIP on the outline shows and nothing of the strip, nearer the strip alone
+        SwipeReturn r;
+        for (const float x : {12.0f, 300.0f, 98.0f}) r.Move(x, false);
+        CHECK(r.Share(172) == 0.5f);
+        r.Move(98, true);   // it rests there
+        CHECK(r.Share(172) == 0 && r.Up(SwipeResult::Commit) == SwipeResult::Commit);
+        r.Move(80, true);
+        CHECK(r.Share(172) == 0 && r.Up(SwipeResult::Cancel) == SwipeResult::Cancel);
+        r.Move(79, true);
+        CHECK(std::abs(r.Share(172) - 93.0f / 148) < 0.001f && r.Up(SwipeResult::Cancel) == SwipeResult::Back);
+        r.Move(120, true);
+        CHECK(r.Share(172) == 0);
+    }
+    {   // so a few DIP over that line are enough then
+        SwipeReturn r;
+        for (const float x : {12.0f, 84.0f, 78.0f}) r.Move(x, false);
+        CHECK(!r.Turned() && r.Share(172) == 0 && r.Up(SwipeResult::Cancel) == SwipeResult::Cancel);
+        r.Move(78, true);
+        CHECK(r.Share(172) > 0 && r.Up(SwipeResult::Cancel) == SwipeResult::Back);
     }
     {   // the UI thread stalled: the finger may have moved on, and what it did is still waiting
         SwipePause p; p.Move(200, 400, 1000);

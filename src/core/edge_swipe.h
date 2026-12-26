@@ -45,14 +45,17 @@ inline constexpr float kCardCommitDip = 80;   // from the left edge: let go so f
 // of it shows, both ways, as often as the finger turns.
 class SwipeReturn {
 public:
-    void Move(float x);   // DIPs from the edge
-    bool Turned() const { return turned_; }   // it has been kCardCommitDip in, and then come back by 8 DIP: the strip comes from here on
-    float Share(float strip) const;   // how much of a strip so wide shows: none at its own width from the edge, all of it at SwipeParams' backDip
+    void Move(float x, bool paused);   // DIPs from the edge; whether it has paused (SwipePause)
+    // It has been kCardCommitDip in, and then come back by 12 DIP, or paused nearer than that: the strip comes from here on.
+    bool Turned() const { return turned_; }
+    // How much of a strip so wide shows: none at its own width from the edge, all of it at SwipeParams' backDip. After a pause
+    // none from kCardCommitDip on: the window goes to its place from there, and the outline says so.
+    float Share(float strip) const;
     SwipeResult Up(SwipeResult result) const;   // what letting go there does, instead of `result`: once turned, nearer than kCardCommitDip is Back
 
 private:
     float x_ = 0, max_ = 0;
-    bool turned_ = false;
+    bool turned_ = false, paused_ = false;
 };
 
 // When a finger that swiped in has paused: from then on the place where it lets go decides, and no longer how it moved. It

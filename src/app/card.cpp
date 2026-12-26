@@ -177,10 +177,14 @@ void Outline(DropPlace place) {
     ui::Fade(g_outline, 1, motion::kPopupFadeMs);
 }
 
-void AimSwipe() {   // once the finger has paused, the place decides and no longer how it moved
-    if (!g_card.swipe.pause.Paused()) return;
-    if (g_card.swipe.x < kCardCommitDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip, or goes back
-    else AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
+void AimSwipe() {   // the switcher's strip and the outline. Once the finger has paused, only the one that letting go here brings
+    const float x = g_card.swipe.x;
+    const bool paused = g_card.swipe.pause.Paused();
+    g_finger.way.Move(x, paused);
+    if (g_finger.strip > 0 && g_finger.way.Turned() && !PeekSwitcher(g_finger.monitor, g_finger.way.Share(g_finger.strip))) g_finger.strip = 0;
+    if (!paused) return;   // how it moves decides, not only the place
+    if (x < kCardCommitDip) Outline(DropPlace::Cancel);
+    else AimCard(std::lround(x * g_card.mon.scale));
 }
 
 bool Hold(double ms) {
@@ -381,8 +385,6 @@ bool CardSwipeBegin(HMONITOR monitor) {
 }
 
 void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its middle stay at the finger
-    g_finger.way.Move(finger.x);
-    if (g_finger.strip > 0 && g_finger.way.Turned() && !PeekSwitcher(g_finger.monitor, g_finger.way.Share(g_finger.strip))) g_finger.strip = 0;
     const SIZE size = g_card.size;
     const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
     MoveCard({right - size.cx, top, right, top + size.cy});

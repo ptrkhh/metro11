@@ -7,7 +7,8 @@
 // Nothing if it is open, or no other window is. byMouse: from its corner, which closes it when the cursor leaves it (corners.cpp).
 void OpenSwitcher(HMONITOR monitor, bool byMouse = false);
 // It comes with a finger that swiped in from the left and turns back (card.cpp): `share` of it shows, 0 to 1. The first call
-// settles what is in it, and its windows and pictures follow, a few per frame. It has no keyboard, and nothing can be chosen,
+// settles what is in it, and its windows and pictures follow, a few per frame. If much more or less of it is to show than at the
+// last call, it slides there. It has no keyboard, takes no input while none of it shows, and nothing can be chosen,
 // until OpenSwitcher, which goes on from there; else EndPeek, once. False: there is nothing to list, or it is open.
 bool PeekSwitcher(HMONITOR monitor, float share);
 void EndPeek(bool animate);             // the finger has gone without opening it. Nothing if it isn't there that way

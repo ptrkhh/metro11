@@ -38,7 +38,8 @@ enum class State { Hidden, Open, Leaving, Coming };   // the last: with a finger
 constexpr UINT_PTR kLookTimer = 1, kHoldTimer = 2;   // on the strip's window
 constexpr UINT kLookMs = 250;            // how often it looks at what is open, and at the titles
 constexpr double kFillMs = 3;            // new pictures and titles take so long per frame at most, and one more
-constexpr double kComesMs = 167;         // with a finger that turned back close to the edge it comes to its place so fast
+constexpr double kComesMs = 167;         // with a finger that turned back close to the edge, or paused, it comes to its place so fast
+constexpr float kJump = 0.4f;            // of its width, from one update to the next: that is a pause (SwipeReturn::Share), no finger
 constexpr int kUnderCard = 2;            // so many frames it stays under the card of the chosen window: that shows with its first
 constexpr ULONGLONG kTouchpadMs = 500;   // after a touchpad's fine step, a whole notch is the touchpad's too
 constexpr int kNothing = -1, kStart = -2;   // under a pointer, instead of an entry
@@ -201,8 +202,19 @@ void Unpress() {
     ShowLit();
 }
 
+// Beside the monitor the windows of the strip take no input. The names' never does.
+void SetAside(bool aside) {
+    for (const ui::Layer* layer : {g_layer.get(), g_row.get()}) {
+        RECT r{};
+        GetWindowRect(layer->Hwnd(), &r);
+        const LONG x = g_mon.px.left - (aside ? r.right - r.left : 0);
+        if (r.left != x) SetWindowPos(layer->Hwnd(), nullptr, x, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+    }
+}
+
 void Place() {   // everything that moves, at once
     const LONG x = Px(g_x), y = Px(g_scroll);
+    if (g_state == State::Coming || g_state == State::Leaving) SetAside(x <= -Px(g_wide));   // then nothing of it shows
     g_panel.Offset({Dip(x), 0, 0});
     g_namesPanel.Offset({Dip(x), 0, 0});
     g_rowPanel.Offset({float(x) / g_rowScale, 0, 0});
@@ -272,6 +284,11 @@ bool Fill() {   // pictures and titles for what is in the sight or half a screen
     return false;
 }
 
+void Empty() {
+    for (Entry& e : g_entries) DropLabel(e);
+    g_entries.clear();   // their pictures too
+}
+
 void Hide() {
     const auto start = Clock::now();
     EndDrag();
@@ -280,8 +297,7 @@ void Hide() {
     g_names->Hide();   // first: it would show without what it lies on
     g_layer->Hide();
     g_row->Hide();
-    for (Entry& e : g_entries) DropLabel(e);
-    g_entries.clear();   // their pictures too
+    Empty();
     g_x = -g_wide;   // the next opening shows nothing before its first frame
     Place();
     g_stepMs = std::max(g_stepMs, MsSince(start));
@@ -379,6 +395,7 @@ bool Frame() {   // one frame of whatever moves. False: nothing does any more
     const bool coming = g_state == State::Coming;
     if (coming && g_ready < kPrepared) {   // one per frame, under the finger
         Prepare();
+        SetAside(true);
         SlideTo(g_x);   // only now: it comes from there
         g_stepMs = std::max(g_stepMs, MsSince(start));
         return true;
@@ -386,9 +403,17 @@ bool Frame() {   // one frame of whatever moves. False: nothing does any more
     const float t = float(MsSince(g_slide.start) / (coming ? kComesMs : double(motion::kEdgeUiMs)));
     const float to = coming ? g_wide * (g_share - 1) : g_slide.to;
     g_x = t < 1 ? g_slide.from + (to - g_slide.from) * MainCurveAt(t) : to;
-    if (g_state == State::Leaving && (t >= 1 || g_slide.from == g_slide.to)) {   // the latter: nothing of it had come yet
-        Hide();
-        return false;
+    if (g_state == State::Leaving && g_under == 0 && (t >= 1 || g_slide.from == g_slide.to)) {   // the latter: nothing of it had come yet
+        // One window per frame, as in Prepare: each takes a ms or more, and the next finger may be swiping by now.
+        ui::Layer* const next = IsWindowVisible(g_layer->Hwnd()) ? g_layer.get() : IsWindowVisible(g_row->Hwnd()) ? g_row.get() : nullptr;
+        if (!next) {
+            Hide();   // the names, and it is over
+            return false;
+        }
+        next->Hide();
+        if (next == g_row.get()) Empty();
+        g_stepMs = std::max(g_stepMs, MsSince(start));
+        return true;
     }
     Scrolled();
     const bool more = Fill();
@@ -842,20 +867,31 @@ void Create() {
     g_light = ui::Fill(1, 1, look::kHover);
 }
 
-// What is in it, and where. Then it is coming, with none of it to be seen. False: there is nothing to list.
-bool Settle(HMONITOR monitor) {
-    const HWND front = WindowInFront();   // before one of ours changes that
+std::vector<uintptr_t> Others(HWND front) {   // what it lists
     std::vector<uintptr_t> open;
     for (const HWND w : SwitchableWindows())
         if (w != front && HasPicture(w)) open.push_back(uintptr_t(w));
+    return open;
+}
+
+void List(HWND front, const std::vector<uintptr_t>& open) {   // the last used first
+    Empty();
+    g_front = front;
+    for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
+    Arrange();
+    g_scroll = 0;
+}
+
+// What is in it, and where. Then it is coming, with none of it to be seen. False: there is nothing to list.
+bool Settle(HMONITOR monitor) {
+    const HWND front = WindowInFront();   // before one of ours changes that
+    const std::vector<uintptr_t> open = Others(front);
     if (open.empty()) return false;
     Create();
-    if (g_state == State::Leaving) Hide();
     if (!Kick()) return false;   // nothing would ever move it
     CloseCharms(true);     // and any menu
     ResetStartCorner();    // nor is the corner's tip up with it
     DropHint();
-    g_front = front;
     g_monitor = monitor;
     g_mon = ui::MonitorOf(monitor, SwitcherScale());
     g_wide = Dip(WidePx(g_mon));
@@ -864,11 +900,10 @@ bool Settle(HMONITOR monitor) {
     g_rowPx = StartTipSide(monitor);
     g_background.Size({g_wide, g_mon.h});
     g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
-    for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
-    Arrange();
-    g_scroll = 0;
+    List(front, open);
+    g_under = 0;
     g_stepMs = 0;
-    g_ready = 0;
+    g_ready = 0;   // also for one that was on its way out: its windows stay up, out of sight, as hiding them would hold up the finger
     Place();
     g_state = State::Coming;
     return true;
@@ -905,7 +940,12 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     const auto start = Clock::now();
     const bool came = g_state == State::Coming;
     if (!came && !Settle(monitor)) return;
+    if (came) {   // the finger turned some time ago
+        CloseCharms(true);
+        if (const HWND front = WindowInFront(); front != g_front) List(front, Others(front));
+    }
     while (g_ready < kPrepared) Prepare();
+    SetAside(false);
     if (!byMouse) ResetSwitcherCorner();   // the cursor doesn't matter
     ui::RememberForeground();
     g_state = State::Open;
@@ -920,7 +960,13 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
 bool PeekSwitcher(HMONITOR monitor, float share) {
     if (g_state == State::Open) return false;
     const auto start = Clock::now();
-    if (g_state != State::Coming && !Settle(monitor)) return false;
+    if (g_state != State::Coming) {
+        const bool charms = CharmsShowing();   // no card has closed them (CardSwipeBegin)
+        if (!Settle(monitor)) return false;
+        if (charms) ui::RestoreForeground();
+    } else if (std::abs(share - g_share) > kJump) {
+        SlideTo(g_x);
+    }
     g_share = share;
     g_stepMs = std::max(g_stepMs, MsSince(start));
     return Kick();

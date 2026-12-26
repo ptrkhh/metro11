@@ -29,7 +29,7 @@ inline constexpr uint32_t kClockColor = 0xE0000000;
 // The switcher's strip: at the left edge, full height, as wide as a picture and its margins. As Windows 8's [U], measured on
 // screenshots. Its Start button is as the corner's tip (kStartTip) [U].
 inline constexpr float kSwitcherPicture = 94, kSwitcherGap = 10.5f;   // a picture's height; between two, and around them
-inline constexpr float kSwitcherBand = 30, kSwitcherName = 13, kSwitcherNamePad = 10;   // the band over a picture's bottom; the name on it: its size; from the band's left and right
+inline constexpr float kSwitcherBand = 30, kSwitcherName = 12, kSwitcherNamePad = 10;   // the band over a picture's bottom; the name on it: its size; from the band's left and right
 inline constexpr uint32_t kSwitcherBandColor = 0xF2333333;   // 95%
 inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer [C]
 inline constexpr uint32_t kSwitcherColor = 0xFF111111;

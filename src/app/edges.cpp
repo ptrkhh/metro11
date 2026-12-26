@@ -118,24 +118,30 @@ void Down(int strip, UINT32 id, POINT at, uint64_t ms) {
     g_gesture.swipe.Down(g_gesture.lastDip, ms);
 }
 
+D2D1_POINT_2F OnItsMonitor(const Strip& s, POINT p) {   // in DIPs from the top left
+    return {float(p.x - s.monitorRect.left) * 96.0f / float(s.dpi), float(p.y - s.monitorRect.top) * 96.0f / float(s.dpi)};
+}
+
+void Track() {   // the edge's taker hears of the last sample
+    const Strip& s = g_strips[size_t(g_gesture.strip)];
+    if (g_gesture.taken) kTakers[int(s.edge)].track(OnItsMonitor(s, g_gesture.at));
+}
+
 void Follow() {   // the finger has moved to the last sample
     Gesture& g = g_gesture;
     const Strip s = g_strips[size_t(g.strip)];   // a copy: they can be rebuilt within begin
     const Taker& taker = kTakers[int(s.edge)];
-    const auto dip = [&s](POINT p) {
-        return D2D1_POINT_2F{float(p.x - s.monitorRect.left) * 96.0f / float(s.dpi), float(p.y - s.monitorRect.top) * 96.0f / float(s.dpi)};
-    };
     g.swipe.Move(g.lastDip, g.lastMs);
     if (g.swipe.Engaged() && !g.begun) {
         g.begun = true;
-        const bool taken = taker.begin(s.monitor, dip(g.down));
+        const bool taken = taker.begin(s.monitor, OnItsMonitor(s, g.down));
         if (g.strip < 0) {   // the strips were refreshed meanwhile, so the gesture ended
             if (taken) taker.end(SwipeResult::Lost);
             return;
         }
         g.taken = taken;
     }
-    if (g.taken) taker.track(dip(g.at));
+    Track();
 }
 
 void OnPointer(Strip& s, UINT msg, WPARAM wp) {
@@ -180,6 +186,8 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         if (!mine) return;
         // Windows took the touch away (Win+L, for one): nothing is done, wherever the finger was.
         const bool lost = msg == WM_POINTERCAPTURECHANGED || IS_POINTER_CANCELED_WPARAM(wp);
+        if (!lost) Track();   // it can lift further on than the last update said
+        if (g.strip < 0) return;   // refreshed meanwhile
         EndGesture(lost ? SwipeResult::Lost : g.swipe.Up(g.lastDip, g.lastMs));
     }
 }
