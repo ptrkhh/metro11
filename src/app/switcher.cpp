@@ -341,15 +341,8 @@ void Choose(int i) {
     const Entry& e = g_entries[size_t(i)];
     RECT at = e.at;
     OffsetRect(&at, Px(g_x), -Px(g_scroll));
-    if (!OpenCard(g_monitor, e.window)) {   // Windows gives no picture of it
-        GoTo(e.window);   // losing the foreground closes the strip
-        return;
-    }
-    MoveCard(at);
-    if (!LandCard()) {   // Windows refused: all stays
-        LeaveCard(at, 0);
-        return;
-    }
+    // Without a card, losing the foreground closes it.
+    if (!GoWithCard(g_monitor, e.window, at) || !CardOpen()) return;
     if (g_state == State::Open) Leave();   // else losing the foreground has closed it
     SlideTo(g_x);   // it stays where it is
     g_under = kUnderCard;
@@ -552,7 +545,7 @@ void DropHint() {
     g_hint = {};
 }
 
-void LookAtHint() {
+void LookAtHint(POINT cursor) {
     if (!g_hint.monitor) return;
     if (SplashOpen() || Dragging()) {
         CloseSwitcher(true);
@@ -564,22 +557,17 @@ void LookAtHint() {
         else g_hint.went = nullptr;
     }
     const HWND w = PreviousWindow();
-    if (w != g_hint.window) SetHint(w);
-    else if (g_hint.picture) g_hint.picture->Place(HintAt());   // as in Look
+    const RECT corner = ui::MonitorOf(g_hint.monitor, 1).px;
+    if (w == g_hint.window) {
+        if (g_hint.picture) g_hint.picture->Place(HintAt());   // as in Look
+    } else if (g_hint.picture || (cursor.x == corner.left && cursor.y == corner.top)) {   // with nothing there, the cursor may be on its way elsewhere
+        SetHint(w);
+    }
 }
 
 void TakeHint() {
     const HWND w = g_hint.window;
-    const RECT at = HintAt();
-    if (OpenCard(g_hint.monitor, w)) {
-        MoveCard(at);
-        if (!LandCard()) {   // Windows refused: all stays
-            LeaveCard(at, 0);
-            return;
-        }
-    } else if (!GoTo(w)) {
-        return;
-    }
+    if (!GoWithCard(g_hint.monitor, w, HintAt())) return;
     Recent().Went(uintptr_t(w), GetTickCount64());   // as by a swipe: the next click goes further back
     g_hint.went = w;
     g_hint.wentAt = Clock::now();
@@ -665,7 +653,7 @@ bool SwitcherHint(HMONITOR monitor) {
 }
 
 void PollSwitcher(POINT cursor) {
-    LookAtHint();
+    LookAtHint(cursor);
     // The hidden taskbar comes up over it when the mouse reaches the bottom edge. As the corner's tip, it is shown after that.
     RECT row{};
     if (g_state == State::Open && GetWindowRect(g_row->Hwnd(), &row) && PtInRect(&row, cursor)) g_row->Show(false);

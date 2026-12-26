@@ -20,5 +20,9 @@ void MoveCard(const RECT& at);   // it is there with the next frame
 // this call at the latest. False: Windows refused (see GoTo), and the card is as it was.
 bool LandCard();
 void LeaveCard(const RECT& to, int ms);   // slides there and goes
+// All of it for a tap or a click: the window comes to the front, its picture growing from `from`; without a card if there is
+// none. False: Windows refused, and all is as it was.
+bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from);
+bool CardOpen();                 // also while it lands or leaves
 void CloseCard();                // at once (mode exit, display change)
 void WarmCard();                 // mode start: its window, which would take too long under a finger

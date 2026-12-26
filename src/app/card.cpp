@@ -196,6 +196,16 @@ void LeaveCard(const RECT& to, int ms) {
     });
 }
 
+bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from) {
+    if (!OpenCard(monitor, window)) return GoTo(window);
+    MoveCard(from);
+    if (LandCard()) return true;
+    LeaveCard(from, 0);
+    return false;
+}
+
+bool CardOpen() { return g_card.window != nullptr; }
+
 void CloseCard() {
     if (!g_card.window) return;
     ++g_generation;

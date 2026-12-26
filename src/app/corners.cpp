@@ -15,23 +15,34 @@ namespace {
 HotCorner g_corner, g_left;   // the right ones; the top-left one
 float g_cornerScale = 0, g_leftScale = 0;   // the sizes they were made for: their columns are the bar's and the strip's width in Windows' DIPs
 HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
+bool g_afterMenu = false;   // the strip has had its menu open, and the cursor hasn't been back on the strip since
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 
+float SwitcherColumn() { return look::kSwitcherWidth * g_leftScale + 24; }   // Windows' DIPs from the left edge: further out, the hint or the strip goes
+
 // The window used before; sliding down from there, the switcher's strip, which goes when the cursor leaves it.
 void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool held) {
-    if (SwitcherOpen() && MenuOpen()) return;   // the strip stays with its menu, wherever the cursor is
+    // The strip stays with its menu, wherever the cursor is. That lies beside the strip, so after it too, until the cursor
+    // has been back: several apps can be closed in a row.
+    if (RECT strip{}; g_afterMenu && !MenuOpen() && GetWindowRect(SwitcherWindow(), &strip) && PtInRect(&strip, c)) g_afterMenu = false;
+    if (g_afterMenu) return;
     const bool away = g_left.Active() && m != g_leftMonitor;   // it left for another monitor
     g_leftMonitor = m;
+    const float fromEdge = away ? std::numeric_limits<float>::max() : float(c.x - r.left) / scale;
+    if (held && !SwitcherOpen()) {   // a drag shows and opens nothing, but the hint goes with the cursor all the same
+        if (g_left.Active() && fromEdge > SwitcherColumn()) CloseSwitcher(true);
+        return;
+    }
     const bool outer = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
                        !MonitorFromPoint({c.x, r.top - 1}, MONITOR_DEFAULTTONULL);
-    switch (g_left.Update(away ? std::numeric_limits<float>::max() : float(c.x - r.left) / scale, float(c.y - r.top) / scale,
-                          float(r.bottom - r.top) / scale, outer && !held)) {
+    switch (g_left.Update(fromEdge, float(c.y - r.top) / scale, float(r.bottom - r.top) / scale, outer && !held)) {
     case CornerEvent::Hint:
         if (!SwitcherHint(m)) g_left.Reset();
         break;
     case CornerEvent::Open:
         OpenSwitcher(m, true);
+        if (!SwitcherOpen()) CloseSwitcher(true);   // there is no window for it: the corner begins anew once the cursor has left it
         break;
     case CornerEvent::Hide:
         CloseSwitcher(true);
@@ -44,6 +55,7 @@ void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool he
 
 void PollCorners(POINT c) {
     PollSwitcher(c);
+    g_afterMenu = SwitcherOpen() && (g_afterMenu || MenuOpen());   // here, so that also a menu right after a touch is seen
     if (TouchedLately()) {   // a touch moved the cursor: corners are for pointing, not touch [C]
         ResetStartCorner();  // no tip stays up, and a tap on the corner's pixel shows none later
         if (!SwitcherOpen()) {   // the same for the top-left corner
@@ -52,10 +64,17 @@ void PollCorners(POINT c) {
         }
         return;
     }
+    const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof mi};
+    UINT dpiX = 96, dpiY = 96;
+    if (!GetMonitorInfoW(m, &mi) || FAILED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return;
+    const float scale = float(dpiX) / 96.0f;
+    const RECT& r = mi.rcMonitor;
     const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
     if (held && !g_corner.Active()) {   // dragging a window, scrollbar or file into a corner shows nothing [U]
         g_corner.Reset();               // nor does letting go there: the corner counts again once the cursor has left it
-        if (!g_left.Active()) g_left.Reset();   // a press on the hint, or in the strip and out of it, goes on
+        if (!g_left.Active()) g_left.Reset();
+        else if (!SwitcherOpen()) PollSwitcherCorner(c, m, r, scale, held);   // a press in the strip and out of it goes on
         if (!g_tip.Showing()) g_tip.Reset();   // a press on the tip itself goes on
         return;
     }
@@ -65,9 +84,8 @@ void PollCorners(POINT c) {
     }
     if (SwitcherScale() != g_leftScale) {
         g_leftScale = SwitcherScale();
-        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = look::kSwitcherWidth * g_leftScale + 24, .bottom = false}};   // only the corner's own pixel
+        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = SwitcherColumn(), .bottom = false}};   // only the corner's own pixel
     }
-    const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     if (m != g_monitor) {   // the cursor went to another monitor
         if (g_corner.Active()) CharmsMouseLeave();
         g_corner.Reset();
@@ -75,11 +93,6 @@ void PollCorners(POINT c) {
         g_tip.Reset();
         g_monitor = m;
     }
-    MONITORINFO mi{sizeof mi};
-    UINT dpiX = 96, dpiY = 96;
-    if (!GetMonitorInfoW(m, &mi) || FAILED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return;
-    const float scale = float(dpiX) / 96.0f;
-    const RECT& r = mi.rcMonitor;
     PollSwitcherCorner(c, m, r, scale, held);   // before the others: what it shows goes before theirs comes
     const bool outer = !MonitorFromPoint({r.right, c.y}, MONITOR_DEFAULTTONULL);   // no monitor beyond this edge
     // The bottom-left corner: Start's tip. Its pixel counts only on outer edges, as the right corners do.
