@@ -13,7 +13,7 @@
 
 namespace {
 HotCorner g_corner, g_left;   // the right ones; the top-left one
-float g_cornerScale = 0;   // the charms size they were made for: their column is the bar's or strip's width in Windows' DIPs
+float g_cornerScale = 0, g_leftScale = 0;   // the sizes they were made for: their columns are the bar's and the strip's width in Windows' DIPs
 HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
@@ -59,10 +59,13 @@ void PollCorners(POINT c) {
         if (!g_tip.Showing()) g_tip.Reset();   // a press on the tip itself goes on
         return;
     }
-    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the columns are wider or narrower now
+    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
         g_cornerScale = ui::UiScale();
         g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
-        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = look::kSwitcherWidth * g_cornerScale + 24, .bottom = false}};   // only the corner's own pixel
+    }
+    if (SwitcherScale() != g_leftScale) {
+        g_leftScale = SwitcherScale();
+        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = look::kSwitcherWidth * g_leftScale + 24, .bottom = false}};   // only the corner's own pixel
     }
     const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     if (m != g_monitor) {   // the cursor went to another monitor

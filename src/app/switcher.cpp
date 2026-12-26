@@ -53,7 +53,6 @@ wuc::SpriteVisual g_background{nullptr}, g_frameColor{nullptr}, g_frameInside{nu
 struct Entry {
     HWND window = nullptr;
     std::wstring title;
-    SIZE source{};   // the window's visible frame: the picture has its proportions
     RECT at{};       // the picture, in pixels from the list's top left
     wuc::SpriteVisual label{nullptr};       // the title. It and the picture are only there in the sight and near it
     std::unique_ptr<LivePicture> picture;   // null with a label: Windows gives none
@@ -105,13 +104,17 @@ struct Hint {
     HWND pressed = nullptr;       // what it showed as the first button went down on it
     HWND went = nullptr;          // where the last click went
     std::unique_ptr<LivePicture> picture;
-    SIZE size{};                  // in pixels
+    SIZE size{};                  // Box's
     Clock::time_point start, wentAt;   // as it began to slide in; ... and of that click
 } g_hint;
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 LONG Px(float dip) { return std::lround(dip * g_mon.scale); }
 float Dip(LONG px) { return float(px) / g_mon.scale; }
+SIZE Box(const ui::Monitor& mon) {   // every picture's, in pixels: the monitor's proportions in landscape, also in portrait
+    const float wide = look::kSwitcherPicture * mon.scale;
+    return {std::lround(wide), std::lround(wide * std::min(mon.w, mon.h) / std::max(mon.w, mon.h))};
+}
 LONG Below(const Entry& e) { return e.at.bottom + Px(look::kSwitcherTitleTop) + Px(look::kSwitcherTitleBox); }   // where its title ends
 
 int At(D2D1_POINT_2F p) {   // DIPs from the monitor's top left. An entry reaches halfway to the next
@@ -181,19 +184,12 @@ void MakeLabel(Entry& e) {
     PlaceLabel(e);
 }
 
-SIZE Fit(SIZE s, LONG side) {   // a picture's: as wide as `side`, and no higher than that
-    const float scale = float(side) / float(std::max(s.cx, s.cy));
-    return {std::max(1L, std::lround(float(s.cx) * scale)), std::max(1L, std::lround(float(s.cy) * scale))};
-}
-
 void Arrange() {   // where each picture belongs, one below the other
-    const LONG side = Px(look::kSwitcherPicture), gap = Px(look::kSwitcherGap);
+    const SIZE box = Box(g_mon);
+    const LONG gap = Px(look::kSwitcherGap), x = (Px(look::kSwitcherWidth) - box.cx) / 2;
     LONG y = gap;
     for (Entry& e : g_entries) {
-        const SIZE s = e.source.cx > 0 && e.source.cy > 0 ? e.source : SIZE{g_mon.px.right - g_mon.px.left, g_mon.px.bottom - g_mon.px.top};
-        const auto [w, h] = Fit(s, side);
-        const LONG x = (Px(look::kSwitcherWidth) - w) / 2;
-        e.at = {x, y, x + w, y + h};
+        e.at = {x, y, x + box.cx, y + box.cy};
         PlaceLabel(e);
         y = Below(e) + gap;
     }
@@ -280,9 +276,9 @@ std::wstring TitleOf(HWND w) {
     return title;
 }
 
-void Add(HWND w) { g_entries.push_back({.window = w, .title = TitleOf(w), .source = LivePicture(g_layer->Hwnd(), w).Source()}); }
+void Add(HWND w) { g_entries.push_back({.window = w, .title = TitleOf(w)}); }
 
-void Look() {   // what has opened, closed, or changed its title or its proportions since
+void Look() {   // what has opened, closed, or changed its title since
     POINTER_INFO pi{};
     if (g_press.down && (GetPointerInfo(g_press.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT) : GetLastError() == ERROR_INVALID_PARAMETER))
         Unpress();   // the pointer has gone, and its release never came
@@ -304,11 +300,6 @@ void Look() {   // what has opened, closed, or changed its title or its proporti
             e.title = std::move(title);
             if (e.label) MakeLabel(e);
         }
-        const SIZE now = e.picture ? e.picture->Source() : SIZE{};
-        if (now.cx > 0 && (now.cx != e.source.cx || now.cy != e.source.cy)) {
-            e.source = now;
-            other = true;
-        }
     }
     std::erase_if(g_entries, [](const Entry& e) { return !e.window; });
     for (const HWND w : open) {
@@ -324,7 +315,7 @@ void Look() {   // what has opened, closed, or changed its title or its proporti
         if (was) g_scroll += Dip(top->at.top - was);
         g_scroll = std::clamp(g_scroll, 0.0f, g_end);
     }
-    Kick();   // also for a picture whose window came back from minimized (LivePicture::Place)
+    Kick();   // also for a picture whose window has another size now, or came back from minimized (LivePicture::Place)
 }
 
 void Leave() {   // what every way of closing begins with; what moves is the caller's
@@ -378,7 +369,7 @@ void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, o
     g_run = {};   // it stays beside it
     g_menuOf = e.window;
     const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = look::kSwitcherWidth + 8;
-    OpenMenu(g_monitor, ui::UiScale(), {x, bottom + 8, x, top - 8}, true, {{L"Close", [w = e.window] { AskToClose(w); }}},   // a menu keeps 8 DIP from its anchor
+    OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, {{L"Close", [w = e.window] { AskToClose(w); }}},   // a menu keeps 8 DIP from its anchor
              g_layer->Hwnd(), [] { CloseSwitcher(true); });
     ShowLit();
 }
@@ -546,11 +537,11 @@ void SetHint(HWND w) {
         g_hint.picture.reset();
         return;
     }
-    const float scale = ui::MonitorOf(g_hint.monitor).scale;
-    g_hint.size = Fit(source, std::lround(look::kSwitcherPicture * scale));
+    const ui::Monitor mon = ui::MonitorOf(g_hint.monitor, SwitcherScale());
+    g_hint.size = Box(mon);
     picture->Place(HintAt());
     std::swap(g_hint.picture, picture);   // the old one goes only now
-    g_hintLayer->Place(g_hint.monitor, {0, 0, float(g_hint.size.cx) / scale, float(g_hint.size.cy) / scale});
+    g_hintLayer->Place(g_hint.monitor, {0, 0, float(g_hint.size.cx) / mon.scale, float(g_hint.size.cy) / mon.scale}, SwitcherScale());
     g_hintLayer->Show(false);   // also over the card of the last click, which grows out from under it
     RaiseEdges();
 }
@@ -574,7 +565,7 @@ void LookAtHint() {
     }
     const HWND w = PreviousWindow();
     if (w != g_hint.window) SetHint(w);
-    else if (g_hint.picture) g_hint.picture->Place(HintAt());   // its window may have come back from minimized (LivePicture::Place)
+    else if (g_hint.picture) g_hint.picture->Place(HintAt());   // as in Look
 }
 
 void TakeHint() {
@@ -698,7 +689,7 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     ui::RememberForeground();
     g_front = front;
     g_monitor = monitor;
-    g_mon = ui::MonitorOf(monitor);
+    g_mon = ui::MonitorOf(monitor, SwitcherScale());
     g_background.Size({look::kSwitcherWidth, g_mon.h});
     g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
     PrepareRow();
@@ -707,7 +698,7 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     g_scroll = 0;
     g_stepMs = 0;
     Place();
-    g_layer->Place(monitor, {0, 0, look::kSwitcherWidth, g_mon.h});
+    g_layer->Place(monitor, {0, 0, look::kSwitcherWidth, g_mon.h}, SwitcherScale());
     g_state = State::Open;
     g_active = g_layer->Show(true);
     g_row->Show(false);
@@ -731,6 +722,7 @@ void CloseSwitcher(bool animate) {
     Hide();
 }
 
+float SwitcherScale() { return ui::UiScale(); }
 bool SwitcherOpen() { return g_state == State::Open; }
 HWND SwitcherWindow() { return g_state == State::Open ? g_layer->Hwnd() : nullptr; }
 

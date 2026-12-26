@@ -10,7 +10,8 @@ public:
     ~LivePicture();
     LivePicture(const LivePicture&) = delete;
     LivePicture& operator=(const LivePicture&) = delete;
-    // Its visible frame fills `px`, in the layer's client pixels. It covers whatever else the layer shows there.
+    // Its visible frame fills `px`, in the layer's client pixels, from its top left and never squeezed: what is too high is
+    // cut off at the bottom, what is too wide at the right. It covers whatever else the layer shows there.
     void Place(const RECT& px, BYTE opacity = 255);
     SIZE Source() const;   // the visible frame's, in pixels; a minimized window's is that from before. 0 x 0: there is no picture
 

@@ -28,7 +28,7 @@ inline constexpr uint32_t kClockColor = 0xE0000000;
 
 // The switcher's strip: at the left edge, full height. Its Start button is as the corner's tip (kStartTip) [U]. Its width, the
 // pictures' and the gap are the plan's, the rest [C].
-inline constexpr float kSwitcherWidth = 216, kSwitcherPicture = 184, kSwitcherGap = 16;   // a picture's width, and its height at most
+inline constexpr float kSwitcherWidth = 216, kSwitcherPicture = 184, kSwitcherGap = 16;   // a picture's width; it has the monitor's proportions in landscape [U]
 inline constexpr float kSwitcherTitle = 14.67f, kSwitcherTitleTop = 5, kSwitcherTitleBox = 22;   // from the picture down to the title's box
 inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer
 inline constexpr uint32_t kSwitcherColor = 0xFF000000;

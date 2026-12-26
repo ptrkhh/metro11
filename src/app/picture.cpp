@@ -1,7 +1,9 @@
 #include "picture.h"
 #include <dcomp.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <thread>
 #include <utility>
@@ -60,6 +62,7 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     // The size is the visible frame's, but the source rectangle counts from the window's own corner, which is further out by
     // its invisible borders. Without one, a maximized window that draws its own frame (Edge) is off by its borders (measured).
     const SIZE size = Source();
+    if (size.cx <= 0 || size.cy <= 0) return;   // the source has closed, and the picture has gone with it
     RECT window{};
     WINDOWPLACEMENT placement{sizeof placement};
     GetWindowRect(source_, &window);
@@ -91,7 +94,9 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     p.fVisible = TRUE;
     p.opacity = opacity;
     p.rcDestination = px;
-    p.rcSource = {from.x, from.y, from.x + size.cx, from.y + size.cy};
+    const float w = float(px.right - px.left), h = float(px.bottom - px.top);
+    const float scale = std::max(w / float(size.cx), h / float(size.cy));
+    p.rcSource = {from.x, from.y, from.x + std::min(size.cx, std::lround(w / scale)), from.y + std::min(size.cy, std::lround(h / scale))};
     DwmUpdateThumbnailProperties(thumbnail_, &p);   // fails once the source has closed: the picture is gone then
     if (old) DwmUnregisterThumbnail(old);
 }
