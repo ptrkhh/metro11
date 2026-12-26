@@ -11,6 +11,7 @@
 #include "app.h"
 #include "card.h"
 #include "charms.h"
+#include "corners.h"
 #include "edges.h"
 #include "files.h"
 #include "glide.h"
@@ -21,6 +22,7 @@
 #include "pan_velocity.h"
 #include "picture.h"
 #include "start.h"
+#include "start_tip.h"
 #include "turn.h"
 #include "ui.h"
 #include "windows.h"
@@ -38,12 +40,12 @@ constexpr ULONGLONG kTouchpadMs = 500;   // after a touchpad's fine step, a whol
 constexpr int kNothing = -1, kStart = -2;   // under a pointer, instead of an entry
 
 // The pictures lie over all else in their window, and only the UI thread can move them. So it moves the titles and the frame
-// too, in the same step for each frame, and Start's cell is a window of its own, over them.
-std::unique_ptr<ui::Layer> g_layer, g_cell;
-wuc::ContainerVisual g_panel{nullptr}, g_cellPanel{nullptr};   // the content of the two; Offset.x slides them in and out
+// too, in the same step for each frame, and the row with Start's button is a window of its own, over them.
+std::unique_ptr<ui::Layer> g_layer, g_row;
+wuc::ContainerVisual g_panel{nullptr}, g_rowPanel{nullptr};   // the content of the two; Offset.x slides them in and out
 wuc::ContainerVisual g_list{nullptr};    // the frame and the titles; its Offset.y scrolls them
 wuc::ContainerVisual g_frame{nullptr};   // around the picture under the pointer: Start's accent, and black where the picture is
-wuc::SpriteVisual g_background{nullptr}, g_frameColor{nullptr}, g_frameInside{nullptr}, g_cellLight{nullptr}, g_logo{nullptr};
+wuc::SpriteVisual g_background{nullptr}, g_frameColor{nullptr}, g_frameInside{nullptr}, g_light{nullptr};   // the last: over Start's button
 
 struct Entry {
     HWND window = nullptr;
@@ -60,6 +62,8 @@ bool g_active = false;      // it has the foreground (see SwitcherForeground)
 bool g_told = false;        // that Windows doesn't let us close an administrator's app
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
+float g_rowScale = 1;       // Windows' own: the button is as the corner's tip, whatever the Charms size
+LONG g_rowPx = 0;           // the row's height, which is the button's side
 
 bool g_moving = false;      // Frame runs
 float g_x = 0;              // the panels' place
@@ -97,7 +101,7 @@ LONG Below(const Entry& e) { return e.at.bottom + Px(look::kSwitcherTitleTop) + 
 
 int At(D2D1_POINT_2F p) {   // DIPs from the monitor's top left. An entry reaches halfway to the next
     if (p.x < 0 || p.x >= look::kSwitcherWidth) return kNothing;
-    if (p.y >= g_mon.h - look::kSwitcherStart) return kStart;
+    if (Px(p.y) >= g_mon.px.bottom - g_mon.px.top - g_rowPx) return kStart;   // all of the row
     const LONG y = Px(p.y) + Px(g_scroll), half = Px(look::kSwitcherGap / 2);
     for (size_t i = 0; i < g_entries.size(); ++i)
         if (y >= g_entries[i].at.top - half && y < Below(g_entries[i]) + half) return int(i);
@@ -106,8 +110,8 @@ int At(D2D1_POINT_2F p) {   // DIPs from the monitor's top left. An entry reache
 
 void ShowLit() {   // what a release would choose, or the mouse is over
     const int i = g_press.down ? g_press.on : g_mouse ? At(*g_mouse) : kNothing;
-    g_cellLight.IsVisible(i == kStart);
-    if (i == kStart) g_cellLight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(g_press.down ? look::kPressed : look::kHover));
+    g_light.IsVisible(i == kStart);
+    if (i == kStart) g_light.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(g_press.down ? look::kPressed : look::kHover));
     g_frame.IsVisible(i >= 0);
     if (i < 0) return;
     const RECT& r = g_entries[size_t(i)].at;
@@ -127,7 +131,7 @@ void Unpress() {
 void Place() {   // everything that moves, at once
     const LONG x = Px(g_x), y = Px(g_scroll);
     g_panel.Offset({Dip(x), 0, 0});
-    g_cellPanel.Offset({Dip(x), 0, 0});
+    g_rowPanel.Offset({float(x) / g_rowScale, 0, 0});
     g_list.Offset({0, Dip(-y), 0});
     for (const Entry& e : g_entries) {
         if (!e.picture) continue;
@@ -169,7 +173,7 @@ void Arrange() {   // where each picture belongs, one below the other
         PlaceLabel(e);
         y = Below(e) + gap;
     }
-    g_end = std::max(0.0f, Dip(y - (g_mon.px.bottom - g_mon.px.top)) + look::kSwitcherStart);   // the last one can come out from under Start's cell
+    g_end = std::max(0.0f, Dip(y - (g_mon.px.bottom - g_mon.px.top - g_rowPx)));   // the last one can come out from under Start's row
 }
 
 bool Fill() {   // pictures and titles for what is in the sight or half a screen from it, none for what is far. True: there is more to do
@@ -196,7 +200,7 @@ void Hide() {
     g_state = State::Hidden;
     g_under = 0;
     g_layer->Hide();
-    g_cell->Hide();
+    g_row->Hide();
     for (Entry& e : g_entries) DropLabel(e);
     g_entries.clear();   // their pictures too
     g_x = -look::kSwitcherWidth;   // the next opening shows nothing before its first frame
@@ -483,7 +487,7 @@ bool StripMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {   // both w
         else if (wp == kHoldTimer) OnHold();
         else return false;
         return true;
-    case WM_ACTIVATE:   // Start's cell never gets it. A tap or click outside made something else active: it closes, and the tap goes through
+    case WM_ACTIVATE:   // Start's row never gets it. A tap or click outside made something else active: it closes, and the tap goes through
         g_active = LOWORD(wp) != WA_INACTIVE;
         if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseSwitcher(true);
         return false;
@@ -494,8 +498,8 @@ bool StripMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {   // both w
 void Create() {
     if (g_layer) return;
     g_layer = std::make_unique<ui::Layer>(0, StripMessage);
-    g_cell = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, StripMessage);
-    SetWindowLongPtrW(g_cell->Hwnd(), GWLP_HWNDPARENT, LONG_PTR(g_layer->Hwnd()));   // so it stays over the strip when that is activated
+    g_row = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, StripMessage);
+    SetWindowLongPtrW(g_row->Hwnd(), GWLP_HWNDPARENT, LONG_PTR(g_layer->Hwnd()));   // so it stays over the strip when that is activated
     const auto c = ui::Compositor();
     g_panel = c.CreateContainerVisual();
     g_layer->Root().Children().InsertAtTop(g_panel);
@@ -509,22 +513,27 @@ void Create() {
     g_frame.Children().InsertAtTop(g_frameColor);
     g_frameInside = ui::Fill(1, 1, look::kSwitcherColor);
     g_frame.Children().InsertAtTop(g_frameInside);
-    g_cellPanel = c.CreateContainerVisual();
-    g_cell->Root().Children().InsertAtTop(g_cellPanel);
+    g_rowPanel = c.CreateContainerVisual();
+    g_row->Root().Children().InsertAtTop(g_rowPanel);
     g_x = -look::kSwitcherWidth;
 }
 
-void PrepareCell() {   // drawn on every opening, as the charms are: a new graphics device or DPI never leaves it blank
-    const float w = look::kSwitcherWidth, h = look::kSwitcherStart;
-    g_cellPanel.Children().RemoveAll();
-    const wuc::SpriteVisual back = ui::Fill(w, h, look::kSwitcherColor);
-    g_cellLight = ui::Fill(w, h, look::kHover);
-    g_logo = ui::Sprite(w, h, g_mon.scale, [w, h](ID2D1DeviceContext* dc) { ui::StartLogo(dc, {0, 0, w, h}, look::kCharmIcon, look::kText); });
-    const float top = ui::Snap(g_mon.h - h, g_mon.scale);
-    for (const wuc::SpriteVisual& v : {back, g_cellLight, g_logo}) {
+void PrepareRow() {   // drawn on every opening, as the charms are: a new graphics device or DPI never leaves it blank
+    const ui::Monitor mon = ui::MonitorOf(g_monitor, 1);
+    g_rowScale = mon.scale;
+    g_rowPx = StartTipSide(g_monitor);
+    const float side = float(g_rowPx) / mon.scale, wide = float(Px(look::kSwitcherWidth)) / mon.scale, top = ui::Snap(mon.h - side, mon.scale);
+    const wuc::SpriteVisual back = ui::Fill(wide, side, look::kSwitcherColor);
+    g_light = ui::Fill(side, side, look::kHover);
+    const wuc::SpriteVisual logo = ui::Sprite(side, side, mon.scale, [side](ID2D1DeviceContext* dc) {
+        ui::StartLogo(dc, {0, 0, side, side}, side * look::kStartTipLogo, look::kText);
+    });
+    g_rowPanel.Children().RemoveAll();
+    for (const wuc::SpriteVisual& v : {back, g_light, logo}) {
         v.Offset({0, top, 0});
-        g_cellPanel.Children().InsertAtTop(v);
+        g_rowPanel.Children().InsertAtTop(v);
     }
+    g_row->Place(g_monitor, {0, top, wide, mon.h}, 1);
 }
 }   // namespace
 
@@ -545,23 +554,23 @@ void OpenSwitcher(HMONITOR monitor) {
     if (g_state == State::Leaving) Hide();
     if (!Kick()) return;   // nothing would ever move it
     CloseCharms(true);     // and any menu
+    ResetStartCorner();    // nor is the corner's tip up with it
     ui::RememberForeground();
     g_front = front;
     g_monitor = monitor;
     g_mon = ui::MonitorOf(monitor);
     g_background.Size({look::kSwitcherWidth, g_mon.h});
     g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
-    PrepareCell();
+    PrepareRow();
     for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
     Arrange();
     g_scroll = 0;
     g_stepMs = 0;
     Place();
     g_layer->Place(monitor, {0, 0, look::kSwitcherWidth, g_mon.h});
-    g_cell->Place(monitor, {0, g_mon.h - look::kSwitcherStart, look::kSwitcherWidth, g_mon.h});
     g_state = State::Open;
     g_active = g_layer->Show(true);
-    g_cell->Show(false);
+    g_row->Show(false);
     RaiseEdges();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
     SlideTo(0);

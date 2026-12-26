@@ -6,6 +6,7 @@
 #include "look.h"
 #include "start_corner.h"
 #include "start_tip.h"
+#include "switcher.h"
 #include "ui.h"
 
 namespace {
@@ -50,7 +51,9 @@ void PollCorners(POINT c) {
                            !MonitorFromPoint({c.x, r.bottom}, MONITOR_DEFAULTTONULL);
     const bool inLeftCorner = leftOuter && c.x == r.left && c.y == r.bottom - 1;
     const bool onTip = c.x >= r.left && c.x < r.left + g_tipPx && c.y >= r.bottom - g_tipPx && c.y < r.bottom;
-    switch (g_tip.Update(inLeftCorner, onTip)) {
+    if (SwitcherOpen()) {
+        ResetStartCorner();   // its own Start button is there; no tip comes later either, before the cursor has left
+    } else switch (g_tip.Update(inLeftCorner, onTip)) {
     case TipEvent::Show:
         g_tipPx = ShowStartTip(m);
         break;

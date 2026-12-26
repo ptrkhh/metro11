@@ -47,11 +47,13 @@ bool TipMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {
 }
 }   // namespace
 
+LONG StartTipSide(HMONITOR m) { return std::lround(TaskbarHeight() * ui::MonitorOf(m, 1).scale); }
+
 LONG ShowStartTip(HMONITOR m) {
     if (!g_tip) g_tip = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, TipMessage);
     g_tipMonitor = m;
     const ui::Monitor mon = ui::MonitorOf(m, 1);   // Windows' DIPs, like the corner zones
-    const LONG px = std::lround(TaskbarHeight() * mon.scale);
+    const LONG px = StartTipSide(m);
     const float s = float(px) / mon.scale, logo = s * look::kStartTipLogo, pad = (s - logo) / 2;
     const uint32_t accent = CurrentSettings().startAccent;
     g_tip->Root().Children().RemoveAll();
