@@ -245,6 +245,8 @@ void CloseMenu(bool animate) {
     Hide(animate);
 }
 
+bool MenuOpen() { return g_open; }
+
 bool MenuClosedBy(HWND owner, POINT at, bool* secondTap) {
     // A message has the time of its input, on GetTickCount's clock, which moves in steps of 16 ms: hence the 30, too short
     // for another tap. The other bound is far beyond any delay; without one, a menu from 25 days ago would count.

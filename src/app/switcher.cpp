@@ -57,6 +57,7 @@ struct Entry {
 };
 std::vector<Entry> g_entries;
 HWND g_front = nullptr;     // the one that was in front as it opened: not in the list
+HWND g_menuOf = nullptr;    // the one whose menu is open: it keeps its place and the frame
 State g_state = State::Hidden;
 bool g_active = false;      // it has the foreground (see SwitcherForeground)
 bool g_told = false;        // that Windows doesn't let us close an administrator's app
@@ -89,7 +90,7 @@ struct Press {              // the one pointer down on it
     int on = kNothing;      // what a release would choose
     bool right = false;     // for a menu
     bool panning = false;
-    bool over = false;      // it closed the menu: it does nothing more
+    bool over = false;      // it opened or closed the menu: it does nothing more
 } g_press;
 PanVelocity g_velocity;
 std::optional<D2D1_POINT_2F> g_mouse;   // while it is over the strip
@@ -108,8 +109,13 @@ int At(D2D1_POINT_2F p) {   // DIPs from the monitor's top left. An entry reache
     return kNothing;
 }
 
-void ShowLit() {   // what a release would choose, or the mouse is over
-    const int i = g_press.down ? g_press.on : g_mouse ? At(*g_mouse) : kNothing;
+int IndexOf(HWND w) {
+    const auto i = std::find_if(g_entries.begin(), g_entries.end(), [w](const Entry& e) { return e.window == w; });
+    return i == g_entries.end() ? kNothing : int(i - g_entries.begin());
+}
+
+void ShowLit() {   // the picture whose menu is open; else what a release would choose, or the mouse is over
+    const int i = MenuOpen() ? IndexOf(g_menuOf) : g_press.down ? g_press.on : g_mouse ? At(*g_mouse) : kNothing;
     g_light.IsVisible(i == kStart);
     if (i == kStart) g_light.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(g_press.down ? look::kPressed : look::kHover));
     g_frame.IsVisible(i >= 0);
@@ -197,6 +203,7 @@ bool Fill() {   // pictures and titles for what is in the sight or half a screen
 }
 
 void Hide() {
+    const auto start = Clock::now();
     g_state = State::Hidden;
     g_under = 0;
     g_layer->Hide();
@@ -205,6 +212,7 @@ void Hide() {
     g_entries.clear();   // their pictures too
     g_x = -look::kSwitcherWidth;   // the next opening shows nothing before its first frame
     Place();
+    g_stepMs = std::max(g_stepMs, MsSince(start));
     Log("switcher: closed, the longest step %.1f ms", g_stepMs);
 }
 
@@ -256,15 +264,14 @@ std::wstring TitleOf(HWND w) {
 
 void Add(HWND w) { g_entries.push_back({.window = w, .title = TitleOf(w), .source = LivePicture(g_layer->Hwnd(), w).Source()}); }
 
-const Entry* Find(HWND w) {
-    const auto i = std::find_if(g_entries.begin(), g_entries.end(), [w](const Entry& e) { return e.window == w; });
-    return i == g_entries.end() ? nullptr : &*i;
-}
-
 void Look() {   // what has opened, closed, or changed its title or its proportions since
     POINTER_INFO pi{};
     if (g_press.down && (GetPointerInfo(g_press.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT) : GetLastError() == ERROR_INVALID_PARAMETER))
         Unpress();   // the pointer has gone, and its release never came
+    if (MenuOpen()) {   // it is beside its picture, so nothing moves until it closes; the next look comes right then
+        if (SwitchableOf(g_menuOf) != g_menuOf) CloseMenu(true);   // its window has gone
+        return;
+    }
     if (g_press.down || g_moving) return;   // nothing jumps under a finger, or in a scroll: the next look
     const std::vector<HWND> open = SwitchableWindows();
     bool other = false;
@@ -287,7 +294,7 @@ void Look() {   // what has opened, closed, or changed its title or its proporti
     }
     std::erase_if(g_entries, [](const Entry& e) { return !e.window; });
     for (const HWND w : open) {
-        if (w == g_front || Find(w) || !HasPicture(w)) continue;
+        if (w == g_front || IndexOf(w) != kNothing || !HasPicture(w)) continue;
         Add(w);
         other = true;
     }
@@ -339,7 +346,7 @@ void Choose(int i) {
 }
 
 void AskToClose(HWND w) {   // its entry goes when it has gone: an app can ask "Save?" first
-    if (!Find(w) || PostMessageW(w, WM_CLOSE, 0, 0)) return;
+    if (IndexOf(w) == kNothing || PostMessageW(w, WM_CLOSE, 0, 0)) return;
     const DWORD error = GetLastError();
     Log("switcher: Windows refused to close %ls (error %lu)", ExeName(w).c_str(), error);
     if (error == ERROR_ACCESS_DENIED && !std::exchange(g_told, true))
@@ -348,9 +355,12 @@ void AskToClose(HWND w) {   // its entry goes when it has gone: an app can ask "
 
 void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, or with its bottom if there is no room below
     const Entry& e = g_entries[size_t(i)];
+    g_run = {};   // it stays beside it
+    g_menuOf = e.window;
     const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = look::kSwitcherWidth + 8;
     OpenMenu(g_monitor, ui::UiScale(), {x, bottom + 8, x, top - 8}, true, {{L"Close", [w = e.window] { AskToClose(w); }}},   // a menu keeps 8 DIP from its anchor
              g_layer->Hwnd(), [] { CloseSwitcher(true); });
+    ShowLit();
 }
 
 void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
@@ -362,7 +372,9 @@ void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     const D2D1_POINT_2F p = g_layer->ToDip(pi.ptPixelLocation);
     g_press.on = kNothing;   // this late, lifting never chooses
     ShowLit();
-    if (down && std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) < look::kTapSlop) OpenItsMenu(i);
+    if (!down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= look::kTapSlop) return;
+    g_press.over = true;   // moving on doesn't scroll the picture away from its menu
+    OpenItsMenu(i);
 }
 
 void OnPointer(UINT msg, WPARAM wp) {
@@ -489,6 +501,10 @@ bool StripMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {   // both w
         return true;
     case WM_ACTIVATE:   // Start's row never gets it. A tap or click outside made something else active: it closes, and the tap goes through
         g_active = LOWORD(wp) != WA_INACTIVE;
+        if (g_active && !MenuOpen() && std::exchange(g_menuOf, nullptr)) {   // its menu has closed
+            ShowLit();
+            Look();
+        }
         if (!g_active && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CloseSwitcher(true);
         return false;
     }
@@ -584,7 +600,9 @@ void CloseSwitcher(bool animate) {
         SlideTo(-look::kSwitcherWidth);
         Kick();
     }
-    if (!animate) Hide();
+    if (animate) return;
+    CloseMenu(false);   // also if it is still fading
+    Hide();
 }
 
 bool SwitcherOpen() { return g_state == State::Open; }

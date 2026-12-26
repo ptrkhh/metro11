@@ -23,6 +23,7 @@ void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std:
 // Gives the foreground back to `owner` first, if the menu has it. Choosing an item closes the menu this way, at once,
 // before the item runs; so does Esc.
 void CloseMenu(bool animate);
+bool MenuOpen();   // not once it is fading
 // For `owner`, as it handles a press on itself, at `at` (screen pixels), and has closed the menu, if it was still open:
 // whether the press does no more than that. It doesn't if the menu was open when it was made: usually Windows made `owner`
 // active before the press arrived, and so closed the menu. That is true only once for each menu, so a second tap counts,
