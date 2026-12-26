@@ -59,7 +59,7 @@ struct Card {
     DropPlace aim = DropPlace::Cancel;   // what the outline marks; Cancel: there is none
     struct {                 // of the finger that swiped it in from the left edge
         bool on = false;
-        float x = 0;         // where it is, in DIPs
+        float x = 0, y = 0;  // where it is, in DIPs
         SwipePause pause;
     } swipe;
     struct {                 // of the finger that drags it down from the top edge
@@ -126,9 +126,11 @@ RECT PartOf(DropPlace place) {   // of the monitor's work area
     GetMonitorInfoW(g_card.monitor, &mi);
     RECT r = mi.rcWork;
     OffsetRect(&r, -g_card.mon.px.left, -g_card.mon.px.top);
-    const LONG middle = (r.left + r.right) / 2;
-    if (place == DropPlace::Left) r.right = middle;
-    if (place == DropPlace::Right) r.left = middle;
+    const LONG across = (r.left + r.right) / 2, down = (r.top + r.bottom) / 2;
+    if (place == DropPlace::Left) r.right = across;
+    if (place == DropPlace::Right) r.left = across;
+    if (place == DropPlace::Top) r.bottom = down;
+    if (place == DropPlace::Bottom) r.top = down;
     return r;
 }
 
@@ -139,7 +141,8 @@ RECT Destination() {
     RECT r = VisibleFrame(g_card.window);
     // Else it is minimized, or was just restored or resized, and still has the rectangle of its icon or the old one.
     const bool real = !IsIconic(g_card.window) && std::abs(r.right - r.left - size.cx) <= 2 && std::abs(r.bottom - r.top - size.cy) <= 2;
-    // It is maximized on its way to a half, which isn't where it is going. The half itself can be shorter: over the touch keyboard.
+    // On its way to a half it is maximized, and to the bottom also at the top: neither is where it is going. The half itself can
+    // be shorter: over the touch keyboard.
     if (g_card.place != DropPlace::Full && (*g_card.sent.snapping || !real)) return PartOf(g_card.place);
     if (WillMaximize(g_card.window) || (g_card.sent.maximize && !(real && IsZoomed(g_card.window)))) return work;
     OffsetRect(&r, -g_card.mon.px.left, -g_card.mon.px.top);
@@ -163,19 +166,21 @@ void Outline(DropPlace place) {
         return;
     }
     const RECT r = PartOf(place);
-    const float scale = g_card.mon.scale, left = float(r.left) / scale, wide = float(r.right - r.left) / scale;
+    const float scale = g_card.mon.scale, left = float(r.left) / scale, top = float(r.top) / scale, wide = float(r.right - r.left) / scale,
+                high = float(r.bottom - r.top) / scale;
+    const std::pair<const wchar_t*, float> sides[] = {{L"Offset.X", left}, {L"Offset.Y", top}, {L"Size.X", wide}, {L"Size.Y", high}};
     if (was != DropPlace::Cancel) {
-        ui::Move(g_outline, L"Offset.X", left, kOutlineMs);
-        ui::Move(g_outline, L"Size.X", wide, kOutlineMs);
+        for (const auto& [side, to] : sides) ui::Move(g_outline, side, to, kOutlineMs);
         return;
     }
     ShowBelow();
-    g_outline.StopAnimation(L"Offset.X");
-    g_outline.StopAnimation(L"Size.X");
-    g_outline.Offset({left, float(r.top) / scale, 0});
-    g_outline.Size({wide, float(r.bottom - r.top) / scale});
+    for (const auto& [side, to] : sides) g_outline.StopAnimation(side);
+    g_outline.Offset({left, top, 0});
+    g_outline.Size({wide, high});
     ui::Fade(g_outline, 1, motion::kPopupFadeMs);
 }
+
+DropPlace AimAtSwipe() { return AimCard({std::lround(g_card.swipe.x * g_card.mon.scale), std::lround(g_card.swipe.y * g_card.mon.scale)}); }
 
 void AimSwipe() {   // the switcher's strip and the outline. Once the finger has paused, only the one that letting go here brings
     const float x = g_card.swipe.x;
@@ -184,7 +189,7 @@ void AimSwipe() {   // the switcher's strip and the outline. Once the finger has
     if (g_finger.strip > 0 && g_finger.way.Turned() && !PeekSwitcher(g_finger.monitor, g_finger.way.Share(g_finger.strip))) g_finger.strip = 0;
     if (!paused) return;   // how it moves decides, not only the place
     if (x < kCardCommitDip) Outline(DropPlace::Cancel);
-    else AimCard(std::lround(x * g_card.mon.scale));
+    else AimAtSwipe();
 }
 
 bool Hold(double ms) {
@@ -207,7 +212,7 @@ bool Send(HWND window, DropPlace place, Sent& sent) {   // to the front, to its 
         return GoTo(window, !sent.maximize);
     }
     *sent.snapping = true;
-    SnapWindow(window, place == DropPlace::Left, [snapping = sent.snapping](bool) { *snapping = false; });
+    SnapWindow(window, place, [snapping = sent.snapping](bool) { *snapping = false; });
     return *sent.snapping;
 }
 }   // namespace
@@ -275,9 +280,10 @@ void MoveCard(const RECT& at) {
     if (g_card.held) g_card.at = at;
 }
 
-DropPlace AimCard(LONG x, LONG strip) {
+DropPlace AimCard(POINT at, LONG strip) {
     if (!g_card.held) return DropPlace::Cancel;
-    const DropPlace place = PlaceAt(float(x), float(g_card.mon.px.right - g_card.mon.px.left), float(strip), CanSnap(g_card.window));
+    const RECT& mon = g_card.mon.px;   // as the card opened: so is which way it counts
+    const DropPlace place = PlaceAt(float(at.x), float(at.y), float(mon.right - mon.left), float(mon.bottom - mon.top), float(strip), CanSnap(g_card.window));
     Outline(place);
     return place;
 }
@@ -294,7 +300,8 @@ bool LandCard(DropPlace place) {
     g_card.held = false;
     g_card.place = place;
     g_card.sent = std::move(sent);
-    g_card.end = place == DropPlace::Left ? "dropped left" : place == DropPlace::Right ? "dropped right" : "landed";
+    g_card.end = place == DropPlace::Left ? "dropped left" : place == DropPlace::Right ? "dropped right" : place == DropPlace::Top ? "dropped at the top" :
+                 place == DropPlace::Bottom ? "dropped at the bottom" : "landed";
     if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != g_card.monitor) {   // it is in front, but not here
         CloseCard();
         return true;
@@ -389,6 +396,7 @@ void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its m
     const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
     MoveCard({right - size.cx, top, right, top + size.cy});
     g_card.swipe.x = finger.x;
+    g_card.swipe.y = finger.y;
     g_card.swipe.pause.Move(finger.x, finger.y, GetTickCount64());
     AimSwipe();
 }
@@ -404,7 +412,7 @@ void CardSwipeEnd(SwipeResult result) {
     const HWND window = g_card.window;
     DropPlace place = result == SwipeResult::Commit ? DropPlace::Full : DropPlace::Cancel;
     if (g_card.swipe.pause.Paused() && (result == SwipeResult::Commit || result == SwipeResult::Cancel))   // not if the touch was lost
-        place = g_card.swipe.x < kCardCommitDip ? DropPlace::Cancel : AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
+        place = g_card.swipe.x < kCardCommitDip ? DropPlace::Cancel : AimAtSwipe();
     if (LandCard(place)) {
         Recent().Went(uintptr_t(window), GetTickCount64());
         EndPeek(true);
@@ -445,7 +453,7 @@ void TopSwipeTrack(D2D1_POINT_2F finger) {
     const LONG x = std::lround(finger.x * g_card.mon.scale), y = std::lround(finger.y * g_card.mon.scale), left = x - g_card.size.cx / 2;
     const RECT card{left, y, left + g_card.size.cx, y + g_card.size.cy};
     MoveCard(Mix(top.window, card, std::clamp((finger.y - top.from) / kShrinkDip, 0.0f, 1.0f)));
-    if (finger.y >= SwipeParams{}.commitDip) AimCard(x);
+    if (finger.y >= SwipeParams{}.commitDip) AimCard({x, y});
     else Outline(DropPlace::Cancel);   // let go here, it goes back
 }
 

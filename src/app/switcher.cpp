@@ -348,7 +348,7 @@ void Carry() {   // the card is where the pointer has it, or on its way back
     const LONG wide = from.cx + std::lround(float(to.cx - from.cx) * grown), high = from.cy + std::lround(float(to.cy - from.cy) * grown);
     const LONG left = Px(g_drag.at.x) - std::lround(g_drag.x * float(wide)), top = Px(g_drag.at.y) - std::lround(g_drag.y * float(high));
     MoveCard({left, top, left + wide, top + high});
-    AimCard(Px(g_drag.at.x), Px(g_wide));
+    AimCard({Px(g_drag.at.x), Px(g_drag.at.y)}, Px(g_wide));
 }
 
 void SlideTo(float x) { g_slide = {g_x, x, Clock::now()}; }
@@ -532,7 +532,7 @@ void Lift(D2D1_POINT_2F p) {   // the pressed picture comes out, and the pointer
 
 bool Drop(D2D1_POINT_2F p) {   // false: let go over the strip, or Windows refused at once
     const HWND w = std::exchange(g_drag.window, nullptr);   // it is on its own from here: the strip closing doesn't take it along
-    if (LandCard(AimCard(Px(p.x), Px(g_wide)))) {
+    if (LandCard(AimCard({Px(p.x), Px(p.y)}, Px(g_wide)))) {
         CloseSwitcher(true);   // losing the foreground has, if it had it
         return true;
     }
@@ -558,7 +558,8 @@ void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, o
             if (const int i = IndexOf(w); i >= 0) Choose(i, place);
         };
     };
-    if (CanSnap(e.window)) items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
+    if (CanSnap(e.window) && g_mon.h > g_mon.w) items = {{L"Snap top", snap(DropPlace::Top)}, {L"Snap bottom", snap(DropPlace::Bottom)}};
+    else if (CanSnap(e.window)) items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
     items.push_back({L"Close", [w = e.window] { AskToClose(w); }});
     const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = g_wide + 8;
     OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, std::move(items),   // a menu keeps 8 DIP from its anchor
