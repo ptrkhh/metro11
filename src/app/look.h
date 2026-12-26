@@ -34,12 +34,12 @@ inline constexpr uint32_t kSwitcherBandColor = 0xF2333333;   // 95%
 inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer [C]
 inline constexpr uint32_t kSwitcherColor = 0xFF111111;
 
-// Settings pane: at the right edge, full height.
+// Settings pane: at the right edge, full height, in Start's background colour.
 inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBottom = 32;
 inline constexpr float kPaneTitle = 26.67f, kPaneSubtitle = 14.67f, kPaneItem = 18.67f, kPaneSmall = 12;
 inline constexpr float kPaneItemHeight = 40;
 inline constexpr float kQuickHeight = 72, kQuickGap = 6, kQuickIcon = 24, kQuickValue = 12;
-inline constexpr uint32_t kPaneColor = 0xFF1D1D1D, kQuickColor = 0xFF2E2E2E;
+inline constexpr uint32_t kQuickColor = 0x21FFFFFF;   // a quick tile or a button, over that colour: 13% white
 
 // Popup menus (Power, account, a tile's): white, as Windows 8.1's.
 inline constexpr float kMenuWidth = 180, kMenuItemHeight = 40, kMenuPadX = 16, kMenuPadY = 8, kMenuText = 14.67f;

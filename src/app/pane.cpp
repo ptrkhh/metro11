@@ -247,10 +247,10 @@ void BuildPersonalize() {
                 ChangeSettings([c, accent](Settings& t) { (accent ? t.startAccent : t.startBackground) = c; });
                 RedrawStart();
                 OpenPane(m, Page::Personalize);   // redraw the page: the frame moves
-            }, [c, chosen, cell](ID2D1DeviceContext* dc) {
+            }, [c, chosen, cell, background = s.startBackground](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, cell, cell}, c);
                 if (chosen) Frame(dc, cell, cell, 2, look::kText);
-                else if (c == look::kPaneColor) Frame(dc, cell, cell, 1, look::kDimText);   // else it is a hole in the grid
+                else if (c == background) Frame(dc, cell, cell, 1, look::kDimText);   // the pane's own colour: else a hole in the grid
             });
         }
         return y + 4 * cell + 3 * gap;
@@ -268,7 +268,7 @@ void BuildPersonalize() {
         ui::Text(dc, L"Show my desktop background on Start", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL,
                  {8, 0, w - 8, 36}, look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         ui::FillRect(dc, {8, 44, 52, 64}, on ? look::kText : look::kDimText);
-        ui::FillRect(dc, {on ? 40.0f : 8.0f, 42, on ? 52.0f : 20.0f, 66}, look::kQuickColor);   // the thumb
+        ui::FillRect(dc, {on ? 40.0f : 8.0f, 42, on ? 52.0f : 20.0f, 66}, 0xFF000000);   // the thumb, black as Windows 8.1's
         ui::Text(dc, on ? L"On" : L"Off", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {64, 40, w - 8, 68}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
@@ -289,7 +289,7 @@ void BuildOptions() {
         for (const Choice& c : choices) {
             AddItem({x, y, x + w, y + h}, c.choose, [&](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, w, h}, c.chosen ? accent : look::kQuickColor);
-                if (c.chosen && accent == kStartSchemes[1].accent) Frame(dc, w, h, 2, look::kText);   // that grey is the other buttons'
+                if (c.chosen) Frame(dc, w, h, 2, look::kText);   // the accent can be the pane's colour, or close to it
                 ui::Text(dc, c.name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, c.chosen ? ButtonTextColor(accent) : look::kText,
                          DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             });
@@ -423,7 +423,7 @@ void OpenPane(HMONITOR m, Page page) {
     g_pointer.reset();   // the items are made anew
     g_panel.Children().RemoveAll();
     g_items.clear();
-    g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, look::kPaneColor));
+    g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, CurrentSettings().startBackground));
     if (page == Page::Settings) BuildSettings();
     else if (page == Page::About) BuildAbout();
     else if (page == Page::Personalize) BuildPersonalize();
