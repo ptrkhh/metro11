@@ -27,6 +27,7 @@
 #include "splash.h"
 #include "start.h"
 #include "start_background.h"
+#include "switcher.h"
 #include "tray.h"
 #include "ui.h"
 
@@ -74,12 +75,14 @@ void StartModeUi() {
     WarmCharms();
     WarmStart(g_hwnd);
     WarmCard();
+    WarmSwitcher();
     StartEdges(g_hwnd);
     SetTimer(g_hwnd, kPollTimer, 50, nullptr);   // ponytail: a 20 Hz poll; event-driven if battery life suffers
 }
 
 void StopModeUi() {
     CloseCard();
+    CloseSwitcher(false);
     CloseCharms(false);
     CloseStart(false);
     ResetStartCorner();   // CloseStart leaves a showing tip when Start is closed
@@ -127,6 +130,7 @@ void AddTrayIcon(HWND hwnd) {
 // A display, or its scale, changed. Nothing here waits on Explorer.
 void OnDisplayChange() {
     CloseCard();
+    CloseSwitcher(false);
     CloseSplash(false);
     // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
     // the app coming forward would make them close themselves, animated.
@@ -255,6 +259,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         Log("app: Explorer restarted");
         CloseCard();   // the calls below wait on the new Explorer: it would stay over the whole screen for that long
+        CloseSwitcher(false);
         CloseStart(false);   // and with Start open the watchdog allows 2-3 s
         AddTrayIcon(hwnd);
         const WindowsSettings w = RealWindowsSettings();

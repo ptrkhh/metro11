@@ -17,6 +17,7 @@
 #include "pane.h"
 #include "splash.h"
 #include "status.h"
+#include "switcher.h"
 #include "ui.h"
 
 namespace {
@@ -168,6 +169,7 @@ bool Appear(HMONITOR m, bool activate) {
     g_byMouse = false;
     ui::JumpOpacity(g_clockPanel, 0);
     const bool keyboard = g_bar->Show(activate);
+    CloseSwitcher(true);   // only now: it gives the foreground back if the bar didn't take it
     g_clock->Show(false);
     RaiseEdges();   // our strips stay above the bar, for the next swipe (edge-spike findings, problem 7)
     ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
@@ -332,6 +334,7 @@ bool CharmsHint(HMONITOR m) {
 
 void CharmsMouseOpen() {
     if (g_state != State::Hint) return;
+    CloseSwitcher(true);
     PrepareClock();
     g_bar->Place(g_monitor, {RestX(), 0, g_mon.w, g_mon.h});
     ui::Fade(g_background, 1, motion::kFadeInMs);

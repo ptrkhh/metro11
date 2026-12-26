@@ -13,6 +13,7 @@
 #include "splash.h"
 #include "start.h"
 #include "start_edit.h"
+#include "switcher.h"
 #include "turn.h"
 #include "ui.h"
 #include "windows.h"
@@ -204,7 +205,7 @@ void CloseCard() {
 }
 
 bool CardSwipeBegin(HMONITOR monitor) {
-    if (SplashOpen() || Dragging()) return false;
+    if (SplashOpen() || Dragging() || SwitcherOpen()) return false;
     const auto start = Clock::now();
     const HWND window = PreviousWindow();
     if (!window) return false;
@@ -230,5 +231,7 @@ void CardSwipeEnd(SwipeResult result) {
         return;
     }
     const RECT at = g_card.at;
+    const HMONITOR monitor = g_card.monitor;
     LeaveCard({at.left - at.right, at.top, 0, at.bottom}, kBackMs);
+    if (result == SwipeResult::Back) OpenSwitcher(monitor);
 }

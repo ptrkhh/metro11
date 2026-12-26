@@ -23,6 +23,7 @@
 #include "start_background.h"
 #include "start_palette.h"
 #include "status.h"
+#include "switcher.h"
 #include "ui.h"
 
 namespace {
@@ -393,6 +394,7 @@ void OpenPane(HMONITOR m, Page page) {
     if (!redraw) ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
     const bool keyboard = g_layer->Show(true);
     g_paneActive = keyboard;   // its WM_ACTIVATE came before g_open, so PaneMessage skipped it
+    CloseSwitcher(true);
     RaiseEdges();
     if (!redraw) ui::Move(g_panel, L"Offset.X", PanelX(), motion::kPanelMs);
     g_open = true;

@@ -33,6 +33,7 @@
 #include "start_layout.h"
 #include "start_view.h"
 #include "start_zoom.h"
+#include "switcher.h"
 #include "typing.h"
 #include "ui.h"
 
@@ -44,9 +45,7 @@ bool g_firstRun = false;
 bool g_open = false, g_active = false;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 
-constexpr float kTapSlop = 8;               // a press that moved less is a tap or a hold; more is a pan [C]
 constexpr UINT_PTR kHoldTimer = 1;          // on Start's window, while a finger or pen may become a hold
-constexpr UINT kHoldMs = 500;               // down this long on a tile, a group or a group's name: its menu
 constexpr float kMouseSlop = 4;             // the mouse drags a tile or group once it has moved this far [C]
 constexpr UINT_PTR kDragTimer = 2;          // while a tile or group is dragged
 constexpr UINT_PTR kAnswerTimer = 3;        // Windows' question has gone, and its answer is on its way
@@ -57,7 +56,6 @@ constexpr ULONGLONG kLeftMs = 1000;         // how long after Esc or Win+S a win
 constexpr ULONGLONG kOpenedMs = 1000;       // how long a window that comes up may keep its app to itself [C]
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
-constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
 struct Target {                             // what lies under a pointer
     enum Kind { Nothing, Tile, Group, Button, Row, Letter } kind = Nothing;   // a group: zoomed out all of it, else its name's line
@@ -393,12 +391,12 @@ void OnHold() {   // a finger or pen has been down for kHoldMs, maybe
     KillTimer(StartLayer()->Hwnd(), kHoldTimer);
     if (!g_press.down || g_press.held || g_press.panning) return;
     if (g_press.on.kind == Target::Nothing) return;
-    // No menu if the bar or a pane came up over it meanwhile, or the finger isn't on its tile, group or row any more. The press
-    // ends then: this late, lifting never launches.
+    // No menu if the bar, a pane or the switcher came up over it meanwhile, or the finger isn't on its tile, group or row any
+    // more. The press ends then: this late, lifting never launches.
     POINTER_INFO pi{};
     const bool down = GetPointerInfo(g_press.id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT);
     const D2D1_POINT_2F p = StartLayer()->ToDip(pi.ptPixelLocation);
-    if (CharmsShowing() || !down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= kTapSlop || !StillAt(g_press.on, p)) {
+    if (CharmsShowing() || SwitcherOpen() || !down || std::hypot(p.x - g_press.at.x, p.y - g_press.at.y) >= look::kTapSlop || !StillAt(g_press.on, p)) {
         Unpress();
         return;
     }
@@ -461,6 +459,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
     switch (msg) {
     case WM_POINTERDOWN: {
         CloseCharms(true);   // a press outside the bar, pane or menu closes it (spec 9.4); Start is ours, so they don't see it themselves
+        CloseSwitcher(true);
         if (SaveNameBox()) {   // a press beside the name box only closes it: what lies there does nothing
             if (!g_press.down) g_press.down = g_press.held = true, g_press.id = id;
             return true;
@@ -501,7 +500,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (g_press.on.kind == Target::Nothing) return true;
         ShowPressed(g_press.on, true);
         if (g_press.on.kind == Target::Letter) return true;   // it has no menu: held long, it is still a tap
-        if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, kHoldMs, nullptr);
+        if (finger && !right) SetTimer(StartLayer()->Hwnd(), kHoldTimer, look::kHoldMs, nullptr);
         return true;
     }
     case WM_POINTERUPDATE: {
@@ -518,8 +517,8 @@ bool OnPointer(UINT msg, WPARAM wp) {
         }
         const float moved = std::hypot(p.x - g_press.at.x, p.y - g_press.at.y);
         if (g_press.held) {   // from the menu it opened on to a drag
-            if (!CanLift() || moved < kTapSlop) return true;
-            if (g_active || CharmsShowing() || NameBoxOpen()) {   // the open menu has the foreground: it has been used, or closed
+            if (!CanLift() || moved < look::kTapSlop) return true;
+            if (g_active || CharmsShowing() || SwitcherOpen() || NameBoxOpen()) {   // the open menu has the foreground: it has been used, or closed
                 g_press.on = {};
                 return true;
             }
@@ -534,7 +533,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
         if (g_press.on.kind == Target::Button || g_press.right) return true;   // nor does a press on a button, or for a menu
         g_velocity.Add(p.x, pi.dwTime);
         g_velocityY.Add(p.y, pi.dwTime);
-        if (!g_press.panning && moved >= kTapSlop) {
+        if (!g_press.panning && moved >= look::kTapSlop) {
             g_press.panning = true;
             if (!g_press.swiping && !ZoomedOut() && std::abs(p.y - g_press.at.y) > std::abs(p.x - g_press.at.x)) {
                 CloseOverTiles();   // the keyboard can have opened one, or its frame, since the finger went down
@@ -566,7 +565,7 @@ bool OnPointer(UINT msg, WPARAM wp) {
             return true;
         }
         // A finger or pen can lift past the slop with no update having reported it.
-        const bool moved = finger && std::hypot(p.x - press.at.x, p.y - press.at.y) >= kTapSlop;
+        const bool moved = finger && std::hypot(p.x - press.at.x, p.y - press.at.y) >= look::kTapSlop;
         if (press.panning) {
             if (SmallView()) return true;   // it doesn't scroll
             if (info) g_velocity.Add(p.x, pi.dwTime);   // a finger that stopped before lifting doesn't fling
@@ -610,7 +609,7 @@ void OnWheel(UINT msg, WPARAM wp, LPARAM lp) {   // WM_POINTERWHEEL / HWHEEL (an
     if (delta % WHEEL_DELTA == 0)
         PageScroller().ScrollBy(sign * float(delta / WHEEL_DELTA) * kWheelVelocity);
     else
-        PageScroller().ScrollStep(sign * float(delta) * kTouchpadDip);   // a touchpad's fine steps
+        PageScroller().ScrollStep(sign * float(delta) * look::kTouchpadDip);   // a touchpad's fine steps
 }
 
 void OnAdminOver(AdminResult result, LPARAM request) {   // Windows has its answer, or didn't ask
@@ -651,7 +650,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     switch (msg) {
     case WM_CHAR:   // not Space, which starts the framed tile, nor a repeat: maybe a key still held from before Start
         if (wp <= L' ' || wp == 0x7F || (HIWORD(lp) & KF_REPEAT)) return true;
-        if (g_press.down || CharmsShowing() || NameBoxOpen()) SkipWord();   // a pan, pinch or drag is a press too
+        if (g_press.down || CharmsShowing() || SwitcherOpen() || NameBoxOpen()) SkipWord();   // a pan, pinch or drag is a press too
         else TypeToSearch(StartLayer()->Hwnd(), wchar_t(wp));
         return true;
     case WM_KEYDOWN: {
@@ -813,6 +812,7 @@ void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const w
     };
     const auto flip = [&](D2D1_RECT_F at, const wuc::SpriteVisual& chosen, const wuc::SpriteVisual& face) {
         CloseCharms(true);   // as a tap on it does
+        CloseSwitcher(true);
         OpenApp(*opener, apps, nullptr, at, chosen, face, open, app->tileColor ? app->tileColor : CurrentSettings().startAccent);
     };
     if (app && opener && tile) {
@@ -877,6 +877,7 @@ void OpenStart(HMONITOR m) {
     const bool keyboard = StartLayer()->Show(true);
     g_active = keyboard;   // its WM_ACTIVATE came before g_open, so StartMessage skipped it
     ui::SetForegroundHome(StartLayer()->Hwnd());
+    CloseSwitcher(true);   // only now: it would give the foreground back to the app first
     RaiseEdges();
     g_open = true;
     CloseSplash(false);   // now that Start covers it: hidden with the foreground, it would let an app come forward
@@ -913,6 +914,7 @@ bool StartPressed() { return g_press.down; }
 
 void StartToggle(HMONITOR monitor) {
     if (g_open) {
+        CloseSwitcher(true);
         CloseStart(true);
         ui::RestoreForeground();
     } else {

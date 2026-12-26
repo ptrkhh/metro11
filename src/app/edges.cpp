@@ -13,6 +13,7 @@
 #include "look.h"
 #include "mode.h"
 #include "start.h"
+#include "switcher.h"
 #include "ui.h"
 #include "windows.h"
 
@@ -240,7 +241,7 @@ void StartEdges(HWND app) {
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); CharmsForeground(w); StartForeground(w); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); CharmsForeground(w); SwitcherForeground(w); StartForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
     if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());
     Recent() = {};   // without the hook nobody saw what was in front since: the Z order knows better

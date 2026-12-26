@@ -10,6 +10,10 @@ inline constexpr wchar_t kSymbolFont[] = L"Segoe UI Symbol";     // still has Wi
 inline constexpr uint32_t kText = 0xFFFFFFFF, kDimText = 0x99FFFFFF;
 inline constexpr uint32_t kHover = 0x26FFFFFF, kPressed = 0x4DFFFFFF;   // laid over an item
 inline constexpr float kSwipeBackDip = 30;   // a drag this far to the right closes the bar or a pane
+// On Start and in the switcher:
+inline constexpr float kTapSlop = 8;               // a press that moved less is a tap or a hold; more is a pan [C]
+inline constexpr unsigned kHoldMs = 500;           // down this long on what has a menu: it opens
+inline constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
 // Charms bar: solid black, full height, three charms around the middle.
 inline constexpr float kBarWidth = 86, kCharmPitch = 100;
@@ -21,6 +25,13 @@ inline constexpr uint32_t kBarColor = 0xFF111111;
 inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, kClockPadX = 24, kClockGap = 16;
 inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22;
 inline constexpr uint32_t kClockColor = 0xE0000000;
+
+// The switcher's strip: at the left edge, full height. Its width, the pictures' and the gap are the plan's, the rest [C].
+inline constexpr float kSwitcherWidth = 216, kSwitcherPicture = 184, kSwitcherGap = 16;   // a picture's width, and its height at most
+inline constexpr float kSwitcherTitle = 14.67f, kSwitcherTitleTop = 5, kSwitcherTitleBox = 22;   // from the picture down to the title's box
+inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer
+inline constexpr float kSwitcherStart = 72;   // the height of Start's cell at the bottom
+inline constexpr uint32_t kSwitcherColor = 0xFF000000;
 
 // Settings pane: at the right edge, full height.
 inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBottom = 32;

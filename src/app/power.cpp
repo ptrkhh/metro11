@@ -4,6 +4,7 @@
 #include "charms.h"
 #include "files.h"
 #include "start.h"
+#include "switcher.h"
 
 namespace {
 bool IsOn(const wchar_t* key, const wchar_t* name) {   // one of Windows' own settings
@@ -41,6 +42,7 @@ void Suspend(bool hibernate) {
 
 void CloseEverything() {   // nothing of ours stays on screen
     CloseCharms(false);
+    CloseSwitcher(false);
     CloseStart(false);
 }
 }   // namespace
