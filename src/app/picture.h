@@ -16,7 +16,7 @@ public:
 
 private:
     HWND layer_, source_;
-    bool icon_ = false;   // the source was minimized, or not wholly back yet, when it was last placed
+    int renew_ = 0;   // for so many more frames it takes a new thumbnail: the source was minimized
     HTHUMBNAIL thumbnail_ = nullptr;
 };
 

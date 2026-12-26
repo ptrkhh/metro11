@@ -2,6 +2,7 @@
 #include <dcomp.h>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@ HWND g_window = nullptr;    // gets one message per frame
 HANDLE g_wanted = nullptr;  // set while anything runs; the thread sleeps otherwise
 std::atomic<bool> g_posted = false;   // the message is on its way, or being handled: no second one
 constexpr UINT kFrameMessage = WM_APP;
+constexpr int kRenewFrames = 6;   // about 100 ms
 
 void WaitForFrames() {   // on a thread of its own, for as long as the app
     for (;;) {
@@ -66,7 +68,7 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     POINT from{frame.left - window.left, frame.top - window.top};
     // A minimized window's rectangles, which it keeps for a moment after it is restored, are those of its icon. The borders
     // are the same all the same, but for a maximized one: that sticks out of the screen by all of them.
-    const bool icon = IsIconic(source_) || frame.right - frame.left != size.cx || frame.bottom - frame.top != size.cy;
+    const bool icon = IsIconic(source_) || std::abs(frame.right - frame.left - size.cx) > 2 || std::abs(frame.bottom - frame.top - size.cy) > 2;
     if (icon && (IsZoomed(source_) || (IsIconic(source_) && (placement.flags & WPF_RESTORETOMAXIMIZED)))) {
         // ponytail: in the window's own DPI, so 1-2 px off for a program that Windows scales, until it is restored
         RECT border{};
@@ -74,11 +76,16 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
                                  DWORD(GetWindowLongPtrW(source_, GWL_EXSTYLE)), GetDpiForWindow(source_));
         from = {-border.left, -border.left};
     }
-    // A thumbnail made of a minimized window stays where it is once the window is back, though DWM still answers S_OK (measured
-    // with ordinary frames): then it takes a new one, but not before the window has its size again. The old one goes last.
+    // A thumbnail made of a minimized window, or in the first moments after it is restored, stays where it is, though DWM still
+    // answers S_OK (measured with ordinary frames). When DWM is done shows nowhere: so there is a new one in each of the first
+    // frames. The old one goes last.
     HTHUMBNAIL old = nullptr, fresh = nullptr;
-    if (icon_ && !icon && SUCCEEDED(DwmRegisterThumbnail(layer_, source_, &fresh))) old = std::exchange(thumbnail_, fresh);
-    icon_ = icon;
+    if (icon) {
+        renew_ = kRenewFrames;
+    } else if (renew_ > 0) {
+        --renew_;
+        if (SUCCEEDED(DwmRegisterThumbnail(layer_, source_, &fresh))) old = std::exchange(thumbnail_, fresh);
+    }
     DWM_THUMBNAIL_PROPERTIES p{};
     p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE;
     p.fVisible = TRUE;
