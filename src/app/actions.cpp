@@ -1,5 +1,4 @@
 #include "actions.h"
-#include <initializer_list>
 #include <iterator>
 #include <vector>
 #include "app.h"
@@ -10,15 +9,6 @@
 #include "start.h"
 
 namespace {
-// Presses the keys in order, then lets go in reverse. Our keyboard hook ignores injected keys.
-void SendKeys(std::initializer_list<WORD> keys) {
-    std::vector<INPUT> in;
-    for (const WORD vk : keys) in.push_back(KeyInput(vk, false));
-    for (auto it = std::rbegin(keys); it != std::rend(keys); ++it) in.push_back(KeyInput(*it, true));
-    if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size())
-        Log("actions: Windows didn't take the keys (error %lu)", GetLastError());
-}
-
 constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
                                   "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop", "Personalize", "Options"};
 }   // namespace
@@ -30,6 +20,17 @@ INPUT KeyInput(WORD vk, bool up) {
     in.ki.wVk = vk;
     in.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
     return in;
+}
+
+bool SendKeys(std::initializer_list<WORD> keys) {   // our keyboard hook ignores injected keys
+    std::vector<INPUT> in;
+    for (const WORD vk : keys) in.push_back(KeyInput(vk, false));
+    for (auto it = std::rbegin(keys); it != std::rend(keys); ++it) in.push_back(KeyInput(*it, true));
+    const UINT all = UINT(in.size()), sent = SendInput(all, in.data(), sizeof(INPUT));
+    if (sent == all) return true;
+    Log("actions: Windows took %u of %u keys (error %lu)", sent, all, GetLastError());
+    if (sent) SendInput(all / 2, in.data() + all / 2, sizeof(INPUT));   // the releases, whatever got through
+    return false;
 }
 
 void Do(Action action, HMONITOR monitor) {

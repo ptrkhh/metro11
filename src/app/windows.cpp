@@ -72,13 +72,18 @@ std::vector<HWND> OutOfSight() {
     return all;
 }
 
-bool WindowsViewAt(POINT at) {
-    const HWND front = GetForegroundWindow();
-    if (!front || SwitchableOf(front)) return false;
+bool IsView(HWND w) {
+    if (!w || SwitchableOf(w)) return false;
     wchar_t name[32] = L"";
-    GetClassNameW(front, name, int(std::size(name)));
+    GetClassNameW(w, name, int(std::size(name)));
     for (const wchar_t* c : {L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
         if (wcscmp(name, c) == 0) return false;
+    return true;
+}
+
+bool WindowsViewAt(POINT at) {
+    const HWND front = GetForegroundWindow();
+    if (!IsView(front)) return false;
     const RECT r = VisibleFrame(front);
     return PtInRect(&r, at) != FALSE;
 }

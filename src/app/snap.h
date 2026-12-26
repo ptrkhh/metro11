@@ -4,14 +4,18 @@
 #include "drop_place.h"
 
 // Windows has no call that snaps another app's window (spec 9.7), so Windows is asked with Win+Left or Win+Right, as the user
-// would press them. Win+Alt+Up is the top half; the bottom is that and Win+Alt+Down right after it, which alone does nothing to
-// a maximized window. The keys are only ever sent to that window, while it has the foreground. UI thread only.
+// would press them. Win+Alt+Up is the top half; the bottom is that and then Win+Alt+Down, which would restore a maximized window.
+// The keys are only ever sent to that window, while it has the foreground. UI thread only.
 bool CanSnap(HWND w);   // resizable, with a maximize box, and no dialog open: that one would get the keys
-// Has Windows snap it on its monitor, to Left, Right, Top or Bottom. `done` gets whether it is snapped now, after 1.5 s at the
+// Has Windows snap it on its monitor, to Left, Right, Top or Bottom. `done` gets whether it is snapped now, after 2.5 s at the
 // latest, and once in any case; before this returns if Windows refuses at once. An administrator's window refuses first of all,
 // and stays as it was; one that may not come to the front was asked to maximize before that. If it fails later, the window
-// stays maximized, or at the top if that was on its way to the bottom. The user is told of each of the two kinds of failure
-// once per start of the mode. One at a time: a new one ends the last one, as EndSnap does.
+// stays maximized, or at the top if that was on its way to the bottom.
+// There is a second try, once: if something of Windows' own, like Snap Assist, takes the foreground, the window is brought back to
+// the front; and if nothing comes of the keys, they are sent again. If another app or one of ours takes it, that is the end.
+// The user is told of each of the two kinds of failure once per start of the mode. One at a time: a new one ends the last one, as
+// EndSnap does.
 void SnapWindow(HWND w, DropPlace half, std::function<void(bool)> done);
+HWND Snapping();   // the window under way. Null: none
 void EndSnap();    // the one under way, if any: no keys are sent any more, and the user isn't told
 void StopSnap();   // mode exit: that, and what the user was told may be said again
