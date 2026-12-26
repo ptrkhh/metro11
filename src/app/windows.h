@@ -14,6 +14,9 @@ HWND SwitchableOf(HWND w);   // the one that w belongs to: w itself, or the wind
 // or always on top. With Start open there is none
 HWND WindowInFront();
 std::vector<HWND> OutOfSight();   // SwitchableWindows without the snapped ones in sight beside the one in front
+// A view of Windows' own is in front there (Search, Task View, the snipping overlay): the foreground window belongs to no
+// window the user can switch to, and isn't the desktop or the taskbar. `at` is on the screen.
+bool WindowsViewAt(POINT at);
 bool HasPicture(HWND w);          // some programs have a window with a title but of size 0: there is nothing to show of it
 RECT VisibleFrame(HWND w);        // on the screen: GetWindowRect has invisible borders, and sticks out of it when maximized
 

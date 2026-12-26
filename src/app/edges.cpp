@@ -68,7 +68,7 @@ struct Gesture {   // the one touch swipe in progress; strip < 0 when there is n
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
 constexpr size_t kTrackMost = 60;
-constexpr uint64_t kSilentMs = 300;   // a contact the touchscreen says nothing of for so long has gone: a finger at rest is reported too
+constexpr uint64_t kSilentMs = 200;   // a contact the touchscreen says nothing of for so long has gone: a finger at rest is reported too
 std::map<UINT32, uint64_t> g_contacts;   // the touchscreen's that are down, and when it last said so
 
 void SetPassthrough(Strip& s, bool on) {
@@ -190,35 +190,40 @@ bool ScreenLocked() {
     return !GetCursorPos(&cursor) || ExeName(GetForegroundWindow()) == L"LockApp.exe";
 }
 
-void OnContact(const Contact& c, uint64_t now) {
-    const bool known = now - std::exchange(g_contacts[c.id], now) <= kSilentMs;   // it was down before
-    if (!c.down) g_contacts.erase(c.id);
-    const auto s = std::find_if(g_strips.begin(), g_strips.end(), [](const Strip& t) { return t.edge == Edge::Top; });
-    if (s == g_strips.end()) return;
+// Where a contact is on the screen. False: that can't be told, as the display is going.
+bool Where(const Contact& c, POINT& at) {
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof mi;
     DEVMODEW mode{};
     mode.dmSize = sizeof mode;
-    // Read each time, which takes 0.01 ms: when the display turns upside down, its rectangle stays the same.
-    if (!GetMonitorInfoW(s->monitor, &mi) || !EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return;
-    const POINT at = OnMonitor(c.x, c.y, mode.dmDisplayOrientation, mi.rcMonitor);
+    // The orientation is read each time, which takes 0.01 ms: when the display turns upside down, its rectangle stays the same.
+    if (!GetMonitorInfoW(g_strips.front().monitor, &mi) || !EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return false;
+    at = OnMonitor(c.x, c.y, mode.dmDisplayOrientation, mi.rcMonitor);
+    return true;
+}
+
+// Only while there is a strip at the top, which is the first one then. through: it was click-through as the report came, so a
+// finger that has just come down is the app's.
+void OnContact(const Contact& c, uint64_t now, bool through) {
+    const bool known = now - std::exchange(g_contacts[c.id], now) <= kSilentMs;   // it was down before
+    if (!c.down) g_contacts.erase(c.id);
     Gesture& g = g_gesture;
-    const int index = int(s - g_strips.begin());
-    if (g.strip == index) {
+    POINT at{};
+    if (g.strip == 0) {
         if (c.down && !known) {   // a second finger, or the first one's end never came
             EndGesture(SwipeResult::Lost);
-        } else if (c.id == g.id && c.down) {
+        } else if (c.id == g.id && !c.down) {
+            EndGesture(g.swipe.Up(g.lastDip, now));
+        } else if (c.id == g.id && Where(c, at)) {
             Sample(at, now);
             Follow();
-        } else if (c.id == g.id) {
-            EndGesture(g.swipe.Up(g.lastDip, now));
         }
         return;
     }
-    if (!c.down || known || g.strip >= 0) return;
+    if (!c.down || known || g.strip >= 0 || through || !Where(c, at)) return;
     for (const Strip& t : g_strips)
         if ((PtInRect(&t.rect, at) != FALSE) != (t.edge == Edge::Top)) return;   // not on the top one, or on a side one too: the corners are theirs
-    if (!ScreenLocked()) Down(index, c.id, at, now);
+    if (!ScreenLocked()) Down(0, c.id, at, now);
 }
 
 LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -368,13 +373,20 @@ void RefreshEdges() {
 void PollEdges(POINT cursor) {
     POINTER_INFO pi{};
     if (g_gesture.strip >= 0) {
-        const bool gone = g_strips[size_t(g_gesture.strip)].edge == Edge::Top ? GetTickCount64() - g_gesture.lastMs > kSilentMs || ScreenLocked()
-                          : GetPointerInfo(g_gesture.id, &pi)                 ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
-                                                                              : GetLastError() == ERROR_INVALID_PARAMETER;
+        const bool top = g_strips[size_t(g_gesture.strip)].edge == Edge::Top;
+        const bool silent = top && GetTickCount64() - g_gesture.lastMs > kSilentMs;
+        const bool gone = top                                 ? silent || ScreenLocked()
+                          : GetPointerInfo(g_gesture.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
+                                                              : GetLastError() == ERROR_INVALID_PARAMETER;
+        if (silent && g_gesture.taken) CloseCard();   // at once: with a slide back it would be there for too long after the finger
         if (gone) LoseSwipe();   // the finger has gone, and its up never came: nothing of the swipe may stay up
     }
-    for (Strip& s : g_strips)
-        if (s.passthrough && StripShouldReturn(s.rect, s.dpi, 16.0f, cursor)) SetPassthrough(s, false);
+    // While the mouse drags something, it tells only the window the drag began in: a strip in its way would never let it through.
+    const bool drags = !TouchedLately() && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+    for (Strip& s : g_strips) {
+        const bool away = StripShouldReturn(s.rect, s.dpi, 16.0f, cursor);
+        if (away || drags) SetPassthrough(s, !away);
+    }
 }
 
 void LoseSwipe() {
@@ -383,10 +395,12 @@ void LoseSwipe() {
 
 void OnRawTouch(HRAWINPUT input) {   // this touch already has its target; the next one is ours
     g_lastTouchMs = GetTickCount64();
+    const bool through = !g_strips.empty() && g_strips.front().passthrough;
     for (Strip& s : g_strips) SetPassthrough(s, false);
-    const HANDLE touchscreen = g_strips.empty() ? nullptr : g_strips.front().touchscreen;
-    if (!touchscreen) return;   // there is no strip at the top
-    for (const Contact& c : ReadContacts(input, touchscreen)) OnContact(c, g_lastTouchMs);
+    const auto touchscreen = [] { return g_strips.empty() ? nullptr : g_strips.front().touchscreen; };   // null: there is no strip at the top
+    if (!touchscreen()) return;
+    for (const Contact& c : ReadContacts(input, touchscreen()))
+        if (touchscreen()) OnContact(c, g_lastTouchMs, through);   // the one before can have had the strips rebuilt
 }
 
 void RaiseEdges() {

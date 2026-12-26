@@ -404,6 +404,7 @@ bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down) {
     if (StartOpen() || SplashOpen() || SwitcherOpen() || CharmsShowing() || MenuOpen()) return false;
     const ui::Monitor mon = ui::MonitorOf(monitor, 1);
     const POINT at{mon.px.left + std::lround(down.x * mon.scale), mon.px.top + std::lround(down.y * mon.scale)};
+    if (WindowsViewAt(at)) return false;
     for (const HWND w : SwitchableWindows()) {   // the topmost there, also if another one is in front
         RECT r = VisibleFrame(w);
         if (IsIconic(w) || !PtInRect(&r, at)) continue;

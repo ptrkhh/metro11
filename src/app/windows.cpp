@@ -1,6 +1,8 @@
 #include "windows.h"
 #include <dwmapi.h>
 #include <algorithm>
+#include <cwchar>
+#include <iterator>
 #include "launch.h"
 #include "maximizer.h"
 #include "start.h"
@@ -74,6 +76,17 @@ std::vector<HWND> OutOfSight() {
         return w != front && !covered && IsWindowArranged(w);
     });
     return all;
+}
+
+bool WindowsViewAt(POINT at) {
+    const HWND front = GetForegroundWindow();
+    if (!front || SwitchableOf(front)) return false;
+    wchar_t name[32] = L"";
+    GetClassNameW(front, name, int(std::size(name)));
+    for (const wchar_t* c : {L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+        if (wcscmp(name, c) == 0) return false;
+    const RECT r = VisibleFrame(front);
+    return PtInRect(&r, at) != FALSE;
 }
 
 bool HasPicture(HWND w) {
