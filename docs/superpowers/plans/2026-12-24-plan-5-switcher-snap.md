@@ -370,7 +370,7 @@ POINT OnMonitor(float x, float y, DWORD orientation, const RECT& monitor);   // 
 
 ### Task 8b: Top and bottom in portrait
 
-From the user, 2026-12-26 [U]: in portrait "I prefer the snap to be top&bottom instead of left&right". Tried with the user that day (`.superpowers/keep/snap-trial`): Win+Alt+Up on a maximized window gives the top half, every time. Win+Alt+Down on a maximized one does nothing; right after Win+Alt+Up it gives the bottom half: 13 of 17 tries, among them the last 9. In the other four something else took the foreground on the way, probably Windows' Snap Assist. So metro11 brings the app back once and goes on, unless another app came forward.
+From the user, 2026-12-26 [U]: in portrait "I prefer the snap to be top&bottom instead of left&right". Tried with the user that day (`.superpowers/keep/snap-trial`): Win+Alt+Up on a maximized window gives the top half, every time. Win+Alt+Down on a maximized one only restores it; right after Win+Alt+Up it gives the bottom half: 13 of 17 tries, among them the last 9. In the other four something else took the foreground on the way, probably Windows' Snap Assist. So metro11 brings the app back once and goes on, unless another app came forward.
 
 **Files:** `src/core/drop_place.*` and test, `src/app/snap.*`, `card.*`, `switcher.*`, `docs/checklists/robustness.md`.
 

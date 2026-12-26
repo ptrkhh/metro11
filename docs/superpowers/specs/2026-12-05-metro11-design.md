@@ -224,7 +224,7 @@ Four parts:
 - **Clock box:** shows bottom-left while the bar is open: time, date, Wi-Fi and battery.
 - **Start charm:** opens Start, or returns to the app if Start is already open.
 - **Search charm:** opens Windows Search (Win+S) [U].
-- **Settings charm:** opens our pane. Title "Settings", subtitle "Windows 8 mode".
+- **Settings charm:** opens our pane, in Start's background colour from Personalize [U, 2026-12-27]. Title "Settings", subtitle "Windows 8 mode".
   - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26]; Exit Windows 8 mode; About.
   - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
@@ -299,7 +299,7 @@ Four parts:
 
 All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
 
-In portrait, windows snap to the top and the bottom half instead of left and right, in every gesture and in the menu [U, 2026-12-26]. The keys are Win+Alt+Up and, for the bottom, Win+Alt+Down right after it: on a maximized window Windows ignores Win+Alt+Down alone (tried on the device).
+In portrait, windows snap to the top and the bottom half instead of left and right, in every gesture and in the menu [U, 2026-12-26]. The keys are Win+Alt+Up and, for the bottom, Win+Alt+Down right after it: Win+Alt+Down alone only restores a maximized window (tried on the device).
 
 Each gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
 
