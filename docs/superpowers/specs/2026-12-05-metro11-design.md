@@ -224,7 +224,7 @@ Four parts:
 - **Start charm:** opens Start, or returns to the app if Start is already open.
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane. Title "Settings", subtitle "Windows 8 mode".
-  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19], Exit Windows 8 mode, About.
+  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26]; Exit Windows 8 mode; About.
   - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].
@@ -275,7 +275,9 @@ Four parts:
   - Swipes soon after each other go further back through the windows, as in Windows 8. After a few seconds in one window, the next swipe brings the one before it again [U, 2026-12-24].
   - With two apps snapped side by side, it skips the one that is in sight already and brings the last one that isn't; so does the top-left corner. The list still has it [U, 2026-12-24].
   - If no other window is open, the swipe does nothing.
-- **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. The window in front isn't in it [U, 2026-12-24]. Start sits at the bottom.
+- **List:** a black strip down the left side. One entry per window, like Alt+Tab, most recent first, with live thumbnails. The window in front isn't in it [U, 2026-12-24]. Start sits at the bottom: the same square, in the same place, as the bottom-left corner's tip [U, 2026-12-26].
+  - All entries are the same size, whatever the window's: its picture fills the width, its top always shows, and what is too high is cut off at the bottom, as in Windows 8 [U, 2026-12-26].
+  - It has a size of its own, 100%, 120% or 140%, in the tray menu and in the Settings charm [U, 2026-12-26].
   - When the windows don't fit the screen's height, the list scrolls vertically with momentum, by touch, mouse wheel and touchpad [U, 2026-12-19]. Start stays fixed at the bottom of the screen while the windows above it scroll [U, 2026-12-19].
 - **In the list:**
   - Tap a thumbnail to switch to it.

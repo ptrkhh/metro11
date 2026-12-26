@@ -44,7 +44,7 @@ From the logs of the edge prototype and of metro11, 2026-12-24:
 Calls of this plan's own (each a [C] for the user to check on the device):
 - **Snap areas:** a quarter of the free width at each side.
 - **"A few seconds"** is 3. A window that was only passed on the way doesn't count as used; the one where the swipes end does, also if the user then chooses another at once.
-- **The strip:** 216 DIP wide, black, at the Charms size. Pictures 184 DIP wide with the window's title below, 16 DIP apart. Start's logo in a cell of its own at the bottom.
+- **The strip:** 216 DIP wide, black, with a size of its own (Task 6b). Pictures 184 DIP wide with the window's title below, 16 DIP apart. All are the same size, whatever the window's: its picture fills the width and is cut off at the bottom, as in Windows 8 [U, 2026-12-26]. Start's button at the bottom is the same square, in the same place, as the bottom-left corner's [U, 2026-12-26].
 - **The mouse:** the top-left corner shows a picture of the previous window; a click switches, each further click goes further back. 24 DIP down along the edge, the strip opens.
 - **The menu** of a picture (hold, or right-click): Snap left, Snap right, Close.
 - **Only this desktop:** windows on other virtual desktops aren't in the strip.
@@ -273,6 +273,18 @@ bool SwitcherOpen();
 - [ ] **Step 1:** Tests: a corner with only `top` never answers at the bottom.
 - [ ] **Step 2:** Build it. All four builds pass. Commit: `feat: the switcher by mouse`.
 - [ ] **Step 3:** Copy to `build/try-next8` and give it to the user with a short list of what to try. Go on with Task 7 meanwhile.
+
+### Task 6b: Switcher size, and the tray's options in the Settings charm
+
+From the user, who tried the strip, 2026-12-26 [U]: a size for the switcher in the tray menu, like the charms' and Start's; and the tray menu's options in Charms > Settings as well.
+
+**Files:** `src/core/settings.*` and test, `src/app/app.cpp`, `app.h`, `actions.*`, `pane.*`, `ui.*`, `switcher.*`.
+
+- The tray menu gets "Switcher size": 100%, 120%, 140% (`switcherScale` in settings.json, 100% by default). The strip, its menu and the corner's picture follow it, no longer the Charms size.
+- The Settings pane gets "Options" below "Personalize": a page like Personalize's, with the Charms, Start and Switcher sizes, the right edge's width, Start layout (Export, Import) and "Quit metro11". The same functions do the work for both. A choice applies at once, and the page stays open. The tray menu keeps everything.
+
+- [ ] **Step 1:** Tests: `switcherScale` in settings.json: saved, read, missing, out of range.
+- [ ] **Step 2:** Build it. All tests pass. Commit: `feat: the tray's options in the Settings charm, and a size for the switcher`.
 
 ### Task 7: Snapping, and dragging out of the strip
 
