@@ -295,6 +295,7 @@ Four parts:
 - Drag down from the top edge: the current app shrinks to a card under the finger, as in Windows 8. With two apps side by side it is the one under the finger, also if the other is in use [U, 2026-12-24].
 - Drop it at the left or right side: it snaps there.
 - Drop it anywhere else: it goes back to maximized. It never closes the app [U].
+- Let go less than 120 DIP from the edge: the window goes back as it was, also a snapped one [C].
 
 All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
 
