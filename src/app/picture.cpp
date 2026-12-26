@@ -25,6 +25,7 @@ constexpr UINT kFrameMessage = WM_APP;
 constexpr int kRenewFrames = 6;   // about 100 ms
 
 void WaitForFrames() {   // on a thread of its own, for as long as the app
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);   // it hardly does anything, and late it costs a frame or two when the PC is busy
     for (;;) {
         WaitForSingleObject(g_wanted, INFINITE);
         // With the display off it fails at once. The steps go on all the same: they must come to their end.
@@ -32,6 +33,20 @@ void WaitForFrames() {   // on a thread of its own, for as long as the app
         if (!g_posted.exchange(true) && !PostMessageW(g_window, kFrameMessage, 0, 0)) g_posted = false;
     }
 }
+
+// Logs what holds up a frame. Windows' calls for a picture take 0.1 ms together, but on the device a step with nothing else in
+// it has taken 26-40 ms now and then, and no test has.
+class Slow {
+public:
+    void After(const char* what) {   // since the last time, or the beginning
+        const auto now = Clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(now - std::exchange(last_, now)).count();
+        if (ms > 8) Log("picture: %.1f ms for %s", ms, what);
+    }
+
+private:
+    Clock::time_point last_ = Clock::now();
+};
 
 LRESULT CALLBACK FrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg != kFrameMessage) return DefWindowProcW(hwnd, msg, wp, lp);
@@ -59,15 +74,18 @@ SIZE LivePicture::Source() const {
 }
 
 void LivePicture::Place(const RECT& px, BYTE opacity) {
+    Slow slow;
     // The size is the visible frame's, but the source rectangle counts from the window's own corner, which is further out by
     // its invisible borders. Without one, a maximized window that draws its own frame (Edge) is off by its borders (measured).
     const SIZE size = Source();
+    slow.After("its size");
     if (size.cx <= 0 || size.cy <= 0) return;   // the source has closed, and the picture has gone with it
     RECT window{};
     WINDOWPLACEMENT placement{sizeof placement};
     GetWindowRect(source_, &window);
     GetWindowPlacement(source_, &placement);
     const RECT frame = VisibleFrame(source_);
+    slow.After("where the window is");
     POINT from{frame.left - window.left, frame.top - window.top};
     // A minimized window's rectangles, which it keeps for a moment after it is restored, are those of its icon. The borders
     // are the same all the same, but for a maximized one: that sticks out of the screen by all of them.
@@ -88,6 +106,7 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     } else if (renew_ > 0) {
         --renew_;
         if (SUCCEEDED(DwmRegisterThumbnail(layer_, source_, &fresh))) old = std::exchange(thumbnail_, fresh);
+        slow.After("a new one");
     }
     DWM_THUMBNAIL_PROPERTIES p{};
     p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE;
@@ -99,6 +118,7 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     p.rcSource = {from.x, from.y, from.x + std::min(size.cx, std::lround(w / scale)), from.y + std::min(size.cy, std::lround(h / scale))};
     DwmUpdateThumbnailProperties(thumbnail_, &p);   // fails once the source has closed: the picture is gone then
     if (old) DwmUnregisterThumbnail(old);
+    slow.After("moving it");
 }
 
 bool EveryFrame(std::function<bool(double ms)> step) {
