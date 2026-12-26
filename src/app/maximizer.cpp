@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <utility>
 #include "files.h"
+#include "snap.h"
 #include "start.h"
 #include "ui.h"
 #include "window_rules.h"
@@ -90,6 +91,7 @@ void MaybeMaximize(HWND w, bool later = false) {
     WindowFacts f = Facts(w);
     if (f.maximized) g_guard.Full(uintptr_t(w));
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
+    if (w == Snapping()) return LookLater(w);   // on its way to a half it can be neither maximized nor snapped for a moment
     f.exe = ExeName(w);
     if (!NeedsMaximize(f, g_exclusions)) return;
     if (g_guard.GaveUp(uintptr_t(w), f.shrunk)) return;

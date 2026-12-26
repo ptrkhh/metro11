@@ -142,8 +142,10 @@ void Choose(const wchar_t* option, const std::wstring& choice, float Settings::*
 }   // namespace
 
 // The one list of all windows of ours that come and go. A new one belongs in here: else it stays up when the mode ends, the
-// display changes, Explorer restarts or the PC is locked. (The edge strips, which are always there, go with StopEdges.)
+// display changes, Explorer restarts or the PC is locked. (The edge strips, which are always there, go with StopEdges.) A snap
+// under way ends too.
 void CloseEverything(bool start) {
+    EndSnap();
     CloseCard();
     CloseSwitcher(false);   // the strip with its menu, and the corner's hint
     EndSearchFlip();
