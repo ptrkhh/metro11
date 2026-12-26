@@ -109,12 +109,15 @@ HWND PreviousWindow() {
     return HWND(Recent().Previous(open, uintptr_t(WindowInFront()), GetTickCount64()));
 }
 
-bool GoTo(HWND w) {
-    ForgetSearch();   // right before: the foreground may change within SwitchTo
-    // With a dialog open, the window itself doesn't react.
+HWND OpenDialog(HWND w) {
     const HWND popup = GetLastActivePopup(w);
-    const bool dialog = popup != w && !IsIconic(w) && IsWindowVisible(popup) && SwitchableOf(popup) == w;
-    if (SwitchTo(dialog ? popup : w, ExeName(w)) != Switched::Yes) return false;
+    return popup != w && !IsIconic(w) && IsWindowVisible(popup) && SwitchableOf(popup) == w ? popup : nullptr;
+}
+
+bool GoTo(HWND w, bool restore) {
+    ForgetSearch();   // right before: the foreground may change within SwitchTo
+    const HWND dialog = OpenDialog(w);   // with one open, the window itself doesn't react
+    if (SwitchTo(dialog ? dialog : w, ExeName(w), restore) != Switched::Yes) return false;
     g_wentTo = w;
     CloseStart(true);   // losing the foreground closes it too, but not at once while Windows' question about an app is open
     return true;

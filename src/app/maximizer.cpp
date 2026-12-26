@@ -190,6 +190,12 @@ bool WillMaximize(HWND w) {
     return NeedsMaximize(f, g_exclusions) && !g_guard.GaveUp(uintptr_t(w), f.shrunk);
 }
 
+bool MaximizeAnyway(HWND w) {
+    WindowFacts f = Facts(w);
+    f.exe = ExeName(w);
+    return IsManaged(f, g_exclusions) && !f.coversMonitor && !g_guard.GaveUp(uintptr_t(w), f.shrunk) && ShowWindowAsync(w, SW_MAXIMIZE);
+}
+
 void StopMaximizer() {
     for (const HWINEVENTHOOK h : g_hooks) UnhookWinEvent(h);
     g_hooks.clear();

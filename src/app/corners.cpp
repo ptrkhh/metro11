@@ -15,7 +15,7 @@ namespace {
 HotCorner g_corner, g_left;   // the right ones; the top-left one
 float g_cornerScale = 0, g_leftScale = 0;   // the sizes they were made for: their columns are the bar's and the strip's width in Windows' DIPs
 HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
-bool g_afterMenu = false;   // the strip has had its menu open, and the cursor hasn't been back on the strip since
+bool g_afterMenu = false;   // the strip has had its menu open, or a picture dragged out, and the cursor hasn't been back on the strip since
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 
@@ -23,9 +23,9 @@ float SwitcherColumn() { return look::kSwitcherWidth * g_leftScale + 24; }   // 
 
 // The window used before; sliding down from there, the switcher's strip, which goes when the cursor leaves it.
 void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool held) {
-    // The strip stays with its menu, wherever the cursor is. That lies beside the strip, so after it too, until the cursor
-    // has been back: several apps can be closed in a row.
-    if (RECT strip{}; g_afterMenu && !MenuOpen() && GetWindowRect(SwitcherWindow(), &strip) && PtInRect(&strip, c)) g_afterMenu = false;
+    // The strip stays with its menu, and while something is dragged out of it, wherever the cursor is. That is beside the strip,
+    // so after it too, until the cursor has been back: several apps can be closed in a row, and Esc ends a drag anywhere.
+    if (RECT strip{}; g_afterMenu && !MenuOpen() && !SwitcherDragging() && GetWindowRect(SwitcherWindow(), &strip) && PtInRect(&strip, c)) g_afterMenu = false;
     if (g_afterMenu) return;
     const bool away = g_left.Active() && m != g_leftMonitor;   // it left for another monitor
     g_leftMonitor = m;
@@ -55,7 +55,7 @@ void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool he
 
 void PollCorners(POINT c) {
     PollSwitcher(c);
-    g_afterMenu = SwitcherOpen() && (g_afterMenu || MenuOpen());   // here, so that also a menu right after a touch is seen
+    g_afterMenu = SwitcherOpen() && (g_afterMenu || MenuOpen() || SwitcherDragging());   // here, so that also a menu right after a touch is seen
     if (TouchedLately()) {   // a touch moved the cursor: corners are for pointing, not touch [C]
         ResetStartCorner();  // no tip stays up, and a tap on the corner's pixel shows none later
         if (!SwitcherOpen()) {   // the same for the top-left corner

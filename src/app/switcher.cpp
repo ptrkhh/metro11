@@ -25,6 +25,7 @@
 #include "start.h"
 #include "start_edit.h"
 #include "start_tip.h"
+#include "snap.h"
 #include "turn.h"
 #include "ui.h"
 #include "windows.h"
@@ -41,6 +42,10 @@ constexpr int kUnderCard = 2;            // so many frames it stays under the ca
 constexpr ULONGLONG kTouchpadMs = 500;   // after a touchpad's fine step, a whole notch is the touchpad's too
 constexpr int kNothing = -1, kStart = -2;   // under a pointer, instead of an entry
 constexpr double kInFrontMs = 1000;      // so long at most the hint waits for the window it went to
+constexpr float kLiftDip = 12;           // so far a picture is pulled before it comes out
+constexpr double kLiftMs = 167;          // it grows to the card's size for so long
+constexpr int kPutBackMs = 250;          // back to its place
+constexpr double kArrivesMs = 34;        // so long before that is over, about two frames, it shows in the strip again, under the card
 
 // The pictures lie over all else in their window, and only the UI thread can move them. So it moves the titles and the frame
 // too, in the same step for each frame, and the row with Start's button is a window of its own, over them.
@@ -56,6 +61,7 @@ struct Entry {
     RECT at{};       // the picture, in pixels from the list's top left
     wuc::SpriteVisual label{nullptr};       // the title. It and the picture are only there in the sight and near it
     std::unique_ptr<LivePicture> picture;   // null with a label: Windows gives none
+    bool away = false;                      // dragged out: its place is empty
 };
 std::vector<Entry> g_entries;
 HWND g_front = nullptr;     // the one that was in front as it opened: not in the list
@@ -90,10 +96,19 @@ struct Press {              // the one pointer down on it
     D2D1_POINT_2F at{};     // where it went down, or began to pan
     float scroll = 0;       // g_scroll then
     int on = kNothing;      // what a release would choose
+    HWND lifts = nullptr;   // whose picture a drag takes out
     bool right = false;     // for a menu
     bool panning = false;
-    bool over = false;      // it opened or closed the menu: it does nothing more
+    bool over = false;      // it opened or closed the menu, or took a picture out: it does nothing more
+    bool mouse = false;
 } g_press;
+struct Drag {               // the picture that is out, as the card (card.h)
+    HWND window = nullptr;  // null: there is none
+    D2D1_POINT_2F at{};     // the pointer, in DIPs
+    float x = 0, y = 0;     // which point of the picture stays under it: 0 to 1 across and down
+    Clock::time_point start;
+    std::optional<Clock::time_point> back;   // since when it is on its way back to its place
+} g_drag;
 PanVelocity g_velocity;
 std::optional<D2D1_POINT_2F> g_mouse;   // while it is over the strip
 
@@ -145,9 +160,34 @@ void ShowLit() {   // the picture whose menu is open; else what a release would 
     g_frameInside.Size({Dip(r.right - r.left), Dip(r.bottom - r.top)});
 }
 
+RECT OnScreenAt(const Entry& e) {   // its picture, in pixels from the monitor's top left
+    RECT at = e.at;
+    OffsetRect(&at, Px(g_x), -Px(g_scroll));
+    return at;
+}
+
+void SetAway(Entry& e, bool away) {
+    e.away = away;
+    if (e.label) e.label.IsVisible(!away);
+}
+
+void PutBack() {   // the picture that is out, to its place. Nothing if it is on its way already
+    if (!g_drag.window || g_drag.back) return;
+    g_drag.back = Clock::now();
+    if (const int i = IndexOf(g_drag.window); i >= 0) LeaveCard(OnScreenAt(g_entries[size_t(i)]), kPutBackMs);
+}
+
+void EndDrag() {   // at once, wherever the picture is
+    if (!g_drag.window) return;
+    g_drag = {};
+    CloseCard();
+    for (Entry& e : g_entries) SetAway(e, false);
+}
+
 void Unpress() {
     KillTimer(g_layer->Hwnd(), kHoldTimer);
-    g_press = {};
+    PutBack();
+    if (std::exchange(g_press, {}).mouse) ReleaseCapture();   // after that: it tells the strip so
     ShowLit();
 }
 
@@ -156,12 +196,8 @@ void Place() {   // everything that moves, at once
     g_panel.Offset({Dip(x), 0, 0});
     g_rowPanel.Offset({float(x) / g_rowScale, 0, 0});
     g_list.Offset({0, Dip(-y), 0});
-    for (const Entry& e : g_entries) {
-        if (!e.picture) continue;
-        RECT at = e.at;
-        OffsetRect(&at, x, -y);
-        e.picture->Place(at);
-    }
+    for (const Entry& e : g_entries)
+        if (e.picture) e.picture->Place(OnScreenAt(e), e.away ? 0 : 255);
     ShowLit();   // another one may be under the mouse now
 }
 
@@ -218,6 +254,7 @@ bool Fill() {   // pictures and titles for what is in the sight or half a screen
 
 void Hide() {
     const auto start = Clock::now();
+    EndDrag();
     g_state = State::Hidden;
     g_under = 0;
     g_layer->Hide();
@@ -243,6 +280,21 @@ void Scrolled() {   // where the list is by now, if it runs by itself
     }
 }
 
+void Carry() {   // the card is where the pointer has it, or on its way back
+    if (!g_drag.window) return;
+    if (!CardOpen()) return EndDrag();   // it has arrived, or its window has closed
+    if (g_drag.back) {
+        if (const int i = IndexOf(g_drag.window); i >= 0 && MsSince(*g_drag.back) >= kPutBackMs - kArrivesMs) SetAway(g_entries[size_t(i)], false);
+        return;
+    }
+    const SIZE from = Box(g_mon), to = CardSize();
+    const float grown = MainCurveAt(float(std::min(MsSince(g_drag.start) / kLiftMs, 1.0)));
+    const LONG wide = from.cx + std::lround(float(to.cx - from.cx) * grown), high = from.cy + std::lround(float(to.cy - from.cy) * grown);
+    const LONG left = Px(g_drag.at.x) - std::lround(g_drag.x * float(wide)), top = Px(g_drag.at.y) - std::lround(g_drag.y * float(high));
+    MoveCard({left, top, left + wide, top + high});
+    AimCard(Px(g_drag.at.x), Px(look::kSwitcherWidth));
+}
+
 bool Frame() {   // one frame of whatever moves. False: nothing does any more
     if (g_state == State::Hidden) return false;
     const auto start = Clock::now();
@@ -258,9 +310,10 @@ bool Frame() {   // one frame of whatever moves. False: nothing does any more
     }
     Scrolled();
     const bool more = Fill();
+    Carry();
     Place();
     g_stepMs = std::max(g_stepMs, MsSince(start));
-    return more || t < 1 || g_under > 0 || g_run.kind != Run::None || g_press.panning;
+    return more || t < 1 || g_under > 0 || g_run.kind != Run::None || g_press.panning || g_drag.window;
 }
 
 bool Kick() {   // from the next frame on. False: there is no frame clock
@@ -323,6 +376,7 @@ void Leave() {   // what every way of closing begins with; what moves is the cal
     g_run = {};
     g_mouse.reset();
     KillTimer(g_layer->Hwnd(), kLookTimer);
+    EndDrag();
     Unpress();
     CloseMenu(true);   // it gives the foreground back to the strip
     if (GetForegroundWindow() == g_layer->Hwnd()) ui::RestoreForeground();
@@ -331,7 +385,7 @@ void Leave() {   // what every way of closing begins with; what moves is the cal
     RaiseEdges();            // a swipe from the left counts again
 }
 
-void Choose(int i) {
+void Choose(int i, DropPlace place = DropPlace::Full) {
     if (i == kStart) {
         if (StartOpen()) CloseSwitcher(true);
         else Do(Action::Start, g_monitor);   // it closes the strip
@@ -339,14 +393,38 @@ void Choose(int i) {
     }
     // Its picture grows as the card does, from where it is, and the strip goes once the card covers that place.
     const Entry& e = g_entries[size_t(i)];
-    RECT at = e.at;
-    OffsetRect(&at, Px(g_x), -Px(g_scroll));
     // Without a card, losing the foreground closes it.
-    if (!GoWithCard(g_monitor, e.window, at) || !CardOpen()) return;
+    if (!GoWithCard(g_monitor, e.window, OnScreenAt(e), place) || !CardOpen()) return;
     if (g_state == State::Open) Leave();   // else losing the foreground has closed it
     SlideTo(g_x);   // it stays where it is
     g_under = kUnderCard;
     Kick();
+}
+
+void Lift(D2D1_POINT_2F p) {   // the pressed picture comes out, and the pointer at p has it from here on
+    KillTimer(g_layer->Hwnd(), kHoldTimer);
+    g_press.on = kNothing;
+    g_press.over = true;
+    const int i = IndexOf(g_press.lifts);
+    if (i < 0 || !OpenCard(g_monitor, g_press.lifts)) return;   // Windows gives no picture of it
+    g_run = {};
+    Entry& e = g_entries[size_t(i)];
+    const RECT at = OnScreenAt(e);   // where the card begins
+    g_drag = {.window = e.window, .at = p, .x = std::clamp(float(Px(p.x) - at.left) / float(at.right - at.left), 0.0f, 1.0f),
+              .y = std::clamp(float(Px(p.y) - at.top) / float(at.bottom - at.top), 0.0f, 1.0f), .start = Clock::now()};
+    SetAway(e, true);
+    Carry();
+    Kick();
+}
+
+bool Drop(D2D1_POINT_2F p) {   // false: let go over the strip, or Windows refused at once
+    const HWND w = std::exchange(g_drag.window, nullptr);   // it is on its own from here: the strip closing doesn't take it along
+    if (LandCard(AimCard(Px(p.x), Px(look::kSwitcherWidth)))) {
+        CloseSwitcher(true);   // losing the foreground has, if it had it
+        return true;
+    }
+    g_drag.window = w;
+    return false;
 }
 
 void AskToClose(HWND w) {   // its entry goes when it has gone: an app can ask "Save?" first
@@ -361,8 +439,16 @@ void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, o
     const Entry& e = g_entries[size_t(i)];
     g_run = {};   // it stays beside it
     g_menuOf = e.window;
+    std::vector<MenuItem> items;
+    const auto snap = [w = e.window](DropPlace place) {
+        return [w, place] {
+            if (const int i = IndexOf(w); i >= 0) Choose(i, place);
+        };
+    };
+    if (CanSnap(e.window)) items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
+    items.push_back({L"Close", [w = e.window] { AskToClose(w); }});
     const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = look::kSwitcherWidth + 8;
-    OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, {{L"Close", [w = e.window] { AskToClose(w); }}},   // a menu keeps 8 DIP from its anchor
+    OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, std::move(items),   // a menu keeps 8 DIP from its anchor
              g_layer->Hwnd(), [] { CloseSwitcher(true); });
     ShowLit();
 }
@@ -394,14 +480,22 @@ void OnPointer(UINT msg, WPARAM wp) {
         POINTER_INFO old{};
         if (!info || (right && !IS_POINTER_SECONDBUTTON_WPARAM(wp))) return;   // the middle button does nothing
         // nor does a second finger; a release that never came doesn't block the next press
-        if (g_press.down && g_press.id != id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return;
+        if (g_press.down && g_press.id != id && GetPointerInfo(g_press.id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) {
+            PutBack();   // but a drag ends
+            return;
+        }
         Unpress();
+        EndDrag();   // on its way back: what is pressed now may move
         CloseMenu(true);
         bool second = false;   // of a double tap on the menu's item
         const bool closed = MenuClosedBy(g_layer->Hwnd(), pi.ptPixelLocation, &second);
         const bool stops = finger && g_run.kind != Run::None;   // the list was still running: this touch only stops it
         if (finger) g_run = {};
-        g_press = {.down = true, .id = id, .at = p, .scroll = g_scroll, .on = closed || stops ? kNothing : At(p), .right = right, .over = closed && !second};
+        const int on = closed ? kNothing : At(p);
+        const HWND lifts = on >= 0 && !right ? g_entries[size_t(on)].window : nullptr;
+        g_press = {.down = true, .id = id, .at = p, .scroll = g_scroll, .on = stops ? kNothing : on, .lifts = lifts, .right = right,
+                   .over = closed && !second, .mouse = lifts && !finger};
+        if (g_press.mouse) SetCapture(g_layer->Hwnd());   // it can leave the strip with a picture; Windows does this for a finger
         g_velocity.Reset();
         g_velocity.Add(p.y, pi.dwTime);
         if (finger && !right && g_press.on >= 0) SetTimer(g_layer->Hwnd(), kHoldTimer, look::kHoldMs, nullptr);
@@ -415,9 +509,20 @@ void OnPointer(UINT msg, WPARAM wp) {
             Unpress();
             return;
         }
-        if (!finger || g_press.right || g_press.over) break;   // the mouse doesn't drag the list
+        if (g_drag.window && !g_drag.back) {
+            g_drag.at = p;
+            Carry();
+            return;
+        }
+        if (g_press.right || g_press.over) break;
         g_velocity.Add(p.y, pi.dwTime);
         const float dx = p.x - g_press.at.x, dy = p.y - g_press.at.y;
+        // A finger pulls it out sideways, as up and down scrolls. The mouse doesn't drag the list, so it pulls any way.
+        if (g_press.lifts && !g_press.panning && (finger ? dx >= kLiftDip && dx > std::abs(dy) : std::hypot(dx, dy) >= kLiftDip)) {
+            Lift(p);
+            return;
+        }
+        if (!finger) break;
         if (g_press.panning) {
             g_scroll = std::clamp(g_press.scroll - dy, 0.0f, g_end);
         } else if (std::hypot(dx, dy) >= look::kTapSlop) {   // no tap any more, nor a hold. Sideways it does nothing
@@ -432,8 +537,9 @@ void OnPointer(UINT msg, WPARAM wp) {
     }
     case WM_POINTERUP: {
         if (!g_press.down || id != g_press.id) return;
+        if (g_drag.window && !g_drag.back && info && !IS_POINTER_CANCELED_WPARAM(wp) && Drop(p)) return;
         const Press press = g_press;
-        Unpress();
+        Unpress();   // what is still out goes back
         if (!info || IS_POINTER_CANCELED_WPARAM(wp)) return;
         if (press.panning) {
             g_velocity.Add(p.y, pi.dwTime);   // a finger that stopped before lifting doesn't fling
@@ -449,8 +555,8 @@ void OnPointer(UINT msg, WPARAM wp) {
         else if (press.on >= 0) OpenItsMenu(press.on);
         return;
     }
-    default:   // WM_POINTERCAPTURECHANGED: its release won't come
-        if (g_press.down && id == g_press.id) Unpress();
+    default:   // WM_POINTERCAPTURECHANGED: its release won't come. For a mouse that the strip holds, WM_CAPTURECHANGED says so
+        if (g_press.down && id == g_press.id && !g_press.mouse) Unpress();
         return;
     }
     ShowLit();
@@ -458,7 +564,8 @@ void OnPointer(UINT msg, WPARAM wp) {
 
 void OnWheel(int delta) {
     if (g_press.down) return;
-    CloseMenu(true);   // its picture moves away
+    EndDrag();         // its place moves away
+    CloseMenu(true);   // its picture too
     const ULONGLONG now = GetTickCount64();
     if (delta % WHEEL_DELTA) g_fineMs = now;
     if (g_fineMs && now - g_fineMs < kTouchpadMs) {   // Windows sends a touchpad's own run-out as well
@@ -496,8 +603,12 @@ bool StripMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {   // both w
         return true;
     case WM_KEYDOWN:   // not a repeat: maybe Esc still held from the menu
         if (wp != VK_ESCAPE || (HIWORD(lp) & KF_REPEAT)) return false;
-        CloseSwitcher(true);
+        if (g_drag.window && !g_drag.back) PutBack();   // just the drag
+        else CloseSwitcher(true);
         return true;
+    case WM_CAPTURECHANGED:   // something took the mouse away: its release won't come
+        if (g_press.mouse && HWND(lp) != g_layer->Hwnd()) Unpress();
+        return false;
     case WM_TIMER:
         if (wp == kLookTimer) Look();
         else if (wp == kHoldTimer) OnHold();
@@ -656,7 +767,7 @@ void PollSwitcher(POINT cursor) {
     LookAtHint(cursor);
     // The hidden taskbar comes up over it when the mouse reaches the bottom edge. As the corner's tip, it is shown after that.
     RECT row{};
-    if (g_state == State::Open && GetWindowRect(g_row->Hwnd(), &row) && PtInRect(&row, cursor)) g_row->Show(false);
+    if (g_state == State::Open && !g_drag.window && GetWindowRect(g_row->Hwnd(), &row) && PtInRect(&row, cursor)) g_row->Show(false);   // not over the card
 }
 
 void OpenSwitcher(HMONITOR monitor, bool byMouse) {
@@ -712,6 +823,7 @@ void CloseSwitcher(bool animate) {
 
 float SwitcherScale() { return CurrentSettings().switcherScale; }
 bool SwitcherOpen() { return g_state == State::Open; }
+bool SwitcherDragging() { return g_drag.window != nullptr; }
 HWND SwitcherWindow() { return g_state == State::Open ? g_layer->Hwnd() : nullptr; }
 
 void SwitcherForeground(HWND w) {   // a strip that Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here

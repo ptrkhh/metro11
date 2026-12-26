@@ -100,8 +100,8 @@ const App* AppOfWindow(HWND w, const std::vector<App>& apps) {
     return found;
 }
 
-Switched SwitchTo(HWND w, const std::wstring& name) {
-    if (IsIconic(w) && !ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
+Switched SwitchTo(HWND w, const std::wstring& name, bool restore) {
+    if (restore && IsIconic(w) && !ShowWindowAsync(w, SW_RESTORE)) {   // async, so a hung app can't freeze Start
         // Minimized, and not ours to restore (an elevated app): launching it is what's left.
         Log("launch: Windows refused to restore %ls (error %lu)", name.c_str(), GetLastError());
         return Switched::No;

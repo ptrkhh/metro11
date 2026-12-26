@@ -69,7 +69,7 @@ void SetPassthrough(Strip& s, bool on) {
 }
 
 void EndGesture(SwipeResult r) {
-    static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel"};   // SwipeResult's order
+    static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel", "lost"};   // SwipeResult's order
     const Edge edge = g_strips[g_gesture.strip].edge;
     const Gesture g = std::exchange(g_gesture, Gesture{});   // over before the taker hears of it: it can't end twice
     std::string track;   // DIP@ms, at most kTrackMost of them, the first and the last among them
@@ -105,7 +105,7 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
             if ((g.strip != index && !g.taken) || g.id == id || !GetPointerInfo(g.id, &old) ||
                 !(old.pointerFlags & POINTER_FLAG_INCONTACT)) {
                 const HWND strip = s.hwnd;
-                EndGesture(SwipeResult::Cancel);
+                EndGesture(SwipeResult::Lost);
                 if (size_t(index) >= g_strips.size() || g_strips[size_t(index)].hwnd != strip) return;   // refreshed meanwhile: s is gone
             }
         }
@@ -129,7 +129,7 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
                 g.begun = true;
                 const bool taken = taker.begin(s.monitor);
                 if (g.strip != index) {   // the strips were refreshed meanwhile: the gesture ended, and s may be gone
-                    if (taken) taker.end(SwipeResult::Cancel);
+                    if (taken) taker.end(SwipeResult::Lost);
                     return;
                 }
                 g.taken = taken;
@@ -143,9 +143,9 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         return;
     default:   // WM_POINTERUP, WM_POINTERCAPTURECHANGED
         if (!mine) return;
-        // Windows took the touch away (Win+L, for one): never a commit, wherever the finger was.
+        // Windows took the touch away (Win+L, for one): nothing is done, wherever the finger was.
         const bool lost = msg == WM_POINTERCAPTURECHANGED || IS_POINTER_CANCELED_WPARAM(wp);
-        EndGesture(lost ? SwipeResult::Cancel : g.swipe.Up(g.lastDip, g.lastMs));
+        EndGesture(lost ? SwipeResult::Lost : g.swipe.Up(g.lastDip, g.lastMs));
     }
 }
 
@@ -176,7 +176,7 @@ LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void DestroyStrips() {
-    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Cancel);
+    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Lost);
     for (const Strip& s : g_strips) DestroyWindow(s.hwnd);
     g_strips.clear();
 }
@@ -263,7 +263,7 @@ void StopEdges() {
 
 void RefreshEdges() {
     if (!g_app) return;   // the mode is off
-    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Cancel);
+    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Lost);
     std::vector<Strip> wanted = WantedStrips();
     // One display change asks several times: each strip's WM_DPICHANGED, the app's WM_DISPLAYCHANGE and
     // WM_POINTERDEVICECHANGE. The first time rebuilds the strips; then they are where they belong.
@@ -293,7 +293,7 @@ void PollEdges(POINT cursor) {
     POINTER_INFO pi{};
     if (g_gesture.strip >= 0 && (GetPointerInfo(g_gesture.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
                                                                    : GetLastError() == ERROR_INVALID_PARAMETER))
-        EndGesture(SwipeResult::Cancel);   // the finger has gone, and its up never came: nothing of the swipe may stay up
+        EndGesture(SwipeResult::Lost);   // the finger has gone, and its up never came: nothing of the swipe may stay up
     for (Strip& s : g_strips)
         if (s.passthrough && StripShouldReturn(s.rect, s.dpi, 16.0f, cursor)) SetPassthrough(s, false);
 }

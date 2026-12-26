@@ -5,11 +5,14 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include "app.h"
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
 #include "maximizer.h"
+#include "motion.h"
 #include "picture.h"
+#include "snap.h"
 #include "splash.h"
 #include "start.h"
 #include "start_edit.h"
@@ -19,6 +22,7 @@
 #include "windows.h"
 
 namespace {
+namespace wuc = winrt::Windows::UI::Composition;
 using Clock = std::chrono::steady_clock;
 
 constexpr float kWidth = 0.4f;     // of the monitor's
@@ -26,8 +30,21 @@ constexpr double kLandMs = 250;    // it grows for so long
 constexpr double kLandedMs = 300;  // and is gone by then, counted from letting go, also if its window isn't there
 constexpr double kFrameMs = 17;    // about one frame
 constexpr int kBackMs = 167;       // back out at the edge
+constexpr double kPauseMs = 300;   // a finger that stays within so many DIPs for so long has paused
+constexpr float kPauseDip = 12;
+constexpr float kOutline = 3;      // its line, in Start's accent, on a fill of 20% of that
+constexpr uint32_t kOutlineFill = 0x33000000;
+constexpr int kOutlineMs = 167;    // from one place to the next
+
+struct Sent {                // what Windows was asked to do with a window
+    bool maximize = false;
+    std::shared_ptr<bool> snapping = std::make_shared<bool>(false);   // Windows is at it. That can end after the card
+};
 
 std::unique_ptr<ui::Layer> g_layer;
+wuc::ContainerVisual g_outline{nullptr};   // the picture lies over it, as over all that the compositor draws
+wuc::CompositionNineGridBrush g_line{nullptr};   // it keeps its width as the outline changes its size
+wuc::CompositionColorBrush g_fill{nullptr};
 unsigned g_generation = 0;   // of what moves the card: a step of an older one ends
 struct Card {
     HWND window = nullptr;   // null: there is no card
@@ -37,6 +54,16 @@ struct Card {
     SIZE size{};             // CardSize
     RECT at{};
     bool held = false;       // until it lands or leaves
+    DropPlace aim = DropPlace::Cancel;   // what the outline marks; Cancel: there is none
+    struct {                 // of the finger that swiped it in from the left edge
+        bool on = false, paused = false;
+        D2D1_POINT_2F at{};              // DIPs
+        D2D1_POINT_2F rest{};            // it has been near this place since then
+        Clock::time_point since;
+    } swipe;
+    // once it lands
+    DropPlace place = DropPlace::Full;
+    Sent sent;
     // for the log
     std::wstring program;
     int frames = 0;          // while it was held
@@ -71,27 +98,65 @@ RECT Between(const RECT& from, const RECT& to, double share) {   // share: of th
     return {at(from.left, to.left), at(from.top, to.top), at(from.right, to.right), at(from.bottom, to.bottom)};
 }
 
-// Where the window is, or will be, by what is known in this frame.
-RECT Destination() {
+RECT PartOf(DropPlace place) {   // of the monitor's work area
     MONITORINFO mi{sizeof mi, g_card.mon.px, g_card.mon.px};
     GetMonitorInfoW(g_card.monitor, &mi);
-    const RECT& work = mi.rcWork;
-    const POINT corner{g_card.mon.px.left, g_card.mon.px.top};
+    RECT r = mi.rcWork;
+    OffsetRect(&r, -g_card.mon.px.left, -g_card.mon.px.top);
+    const LONG middle = (r.left + r.right) / 2;
+    if (place == DropPlace::Left) r.right = middle;
+    if (place == DropPlace::Right) r.left = middle;
+    return r;
+}
+
+// Where the window is, or will be, by what is known in this frame.
+RECT Destination() {
+    const RECT work = PartOf(DropPlace::Full);
     const SIZE size = g_card.picture->Source();
     RECT r = VisibleFrame(g_card.window);
-    if (WillMaximize(g_card.window)) {
-        r = work;
-    } else if (IsIconic(g_card.window) || std::abs(r.right - r.left - size.cx) > 2 || std::abs(r.bottom - r.top - size.cy) > 2) {
-        // Minimized, or just restored, and still with its icon's rectangle. It comes back as big as its picture: if that isn't
-        // the whole screen, where to shows only then. Until then the card grows where it is.
-        const LONG x = corner.x + (g_card.at.left + g_card.at.right - size.cx) / 2, y = corner.y + (g_card.at.top + g_card.at.bottom - size.cy) / 2;
+    // Else it is minimized, or was just restored or resized, and still has the rectangle of its icon or the old one.
+    const bool real = !IsIconic(g_card.window) && std::abs(r.right - r.left - size.cx) <= 2 && std::abs(r.bottom - r.top - size.cy) <= 2;
+    // It is maximized on its way to a half, which isn't where it is going. The half itself can be shorter: over the touch keyboard.
+    if (g_card.place != DropPlace::Full && (*g_card.sent.snapping || !real)) return PartOf(g_card.place);
+    if (WillMaximize(g_card.window) || (g_card.sent.maximize && !(real && IsZoomed(g_card.window)))) return work;
+    OffsetRect(&r, -g_card.mon.px.left, -g_card.mon.px.top);
+    if (!real) {
+        // It comes back as big as its picture: if that isn't the whole screen, where to shows only then. Until then the card
+        // grows where it is.
+        const LONG x = (g_card.at.left + g_card.at.right - size.cx) / 2, y = (g_card.at.top + g_card.at.bottom - size.cy) / 2;
         r.left = std::max(work.left, std::min(x, work.right - size.cx));
         r.top = std::max(work.top, std::min(y, work.bottom - size.cy));
         r.right = r.left + size.cx;
         r.bottom = r.top + size.cy;
     }
-    OffsetRect(&r, -corner.x, -corner.y);
     return r;
+}
+
+void Outline(DropPlace place, LONG strip = 0) {   // what is under the strip is left out
+    const DropPlace was = std::exchange(g_card.aim, place);
+    if (place == was) return;
+    if (place == DropPlace::Cancel) {
+        ui::Fade(g_outline, 0, motion::kPopupFadeMs);
+        return;
+    }
+    const RECT r = PartOf(place);
+    const float scale = g_card.mon.scale, left = float(std::max(r.left, strip)) / scale, wide = float(r.right) / scale - left;
+    if (was != DropPlace::Cancel) {
+        ui::Move(g_outline, L"Offset.X", left, kOutlineMs);
+        ui::Move(g_outline, L"Size.X", wide, kOutlineMs);
+        return;
+    }
+    g_outline.StopAnimation(L"Offset.X");
+    g_outline.StopAnimation(L"Size.X");
+    g_outline.Offset({left, float(r.top) / scale, 0});
+    g_outline.Size({wide, float(r.bottom - r.top) / scale});
+    ui::Fade(g_outline, 1, motion::kPopupFadeMs);
+}
+
+void AimSwipe() {   // once the finger has paused, the place decides and no longer how it moved
+    if (!g_card.swipe.paused) return;
+    if (g_card.swipe.at.x <= SwipeParams{}.backDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip
+    else AimCard(std::lround(g_card.swipe.at.x * g_card.mon.scale));
 }
 
 bool Hold(double ms) {
@@ -102,8 +167,22 @@ bool Hold(double ms) {
     ++g_card.frames;
     g_card.gapMs = std::max(g_card.gapMs, ms - g_card.heldMs);
     g_card.heldMs = ms;
+    if (g_card.swipe.on && !g_card.swipe.paused && MsSince(g_card.swipe.since) >= kPauseMs) {   // here: a finger at rest says nothing
+        g_card.swipe.paused = true;
+        AimSwipe();
+    }
     Show(g_card.at);
     return true;
+}
+
+bool Send(HWND window, DropPlace place, Sent& sent) {   // to the front, to its place. False: refused at once
+    if (place == DropPlace::Full) {
+        sent.maximize = MaximizeAnyway(window);
+        return GoTo(window, !sent.maximize);
+    }
+    *sent.snapping = true;
+    SnapWindow(window, place == DropPlace::Left, [snapping = sent.snapping](bool) { *snapping = false; });
+    return *sent.snapping;
 }
 }   // namespace
 
@@ -111,6 +190,19 @@ void WarmCard() {
     if (g_layer) return;
     g_layer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, nullptr);   // the last two: input goes through it
     SetLayeredWindowAttributes(g_layer->Hwnd(), 0, 255, LWA_ALPHA);
+    const auto c = ui::Compositor();
+    g_outline = c.CreateContainerVisual();
+    g_outline.Opacity(0);
+    g_layer->Root().Children().InsertAtTop(g_outline);
+    g_line = c.CreateNineGridBrush();
+    g_line.IsCenterHollow(true);
+    g_fill = c.CreateColorBrush();
+    for (const wuc::CompositionBrush& brush : {g_fill.as<wuc::CompositionBrush>(), g_line.as<wuc::CompositionBrush>()}) {
+        const wuc::SpriteVisual v = c.CreateSpriteVisual();
+        v.RelativeSizeAdjustment({1, 1});
+        v.Brush(brush);
+        g_outline.Children().InsertAtTop(v);
+    }
 }
 
 bool OpenCard(HMONITOR monitor, HWND window) {
@@ -134,6 +226,10 @@ bool OpenCard(HMONITOR monitor, HWND window) {
         g_card = {};
         return false;
     }
+    const uint32_t accent = CurrentSettings().startAccent;
+    g_line.Source(ui::Compositor().CreateColorBrush(ui::ColorOf(accent)));
+    g_line.SetInsets(ui::Snap(kOutline, mon.scale));
+    g_fill.Color(ui::ColorOf((accent & 0xFFFFFF) | kOutlineFill));
     g_layer->Place(monitor, {0, 0, mon.w, mon.h}, 1);
     g_layer->Show(false);
     RaiseEdges();
@@ -147,15 +243,26 @@ void MoveCard(const RECT& at) {
     if (g_card.held) g_card.at = at;
 }
 
-bool LandCard() {
-    if (!g_card.held) return false;
+DropPlace AimCard(LONG x, LONG strip) {
+    if (!g_card.held) return DropPlace::Cancel;
+    const DropPlace place = PlaceAt(float(x), float(g_card.mon.px.right - g_card.mon.px.left), float(strip), CanSnap(g_card.window));
+    Outline(place, strip);
+    return place;
+}
+
+bool LandCard(DropPlace place) {
+    if (!g_card.held || place == DropPlace::Cancel) return false;
     const auto letGo = Clock::now();
     const HWND window = g_card.window;
     const bool start = StartOpen();
-    if (!GoTo(window)) return false;
+    Sent sent;
+    if (!Send(window, place, sent)) return false;
     if (g_card.window != window) return true;   // closed meanwhile
+    Outline(DropPlace::Cancel);
     g_card.held = false;
-    g_card.end = "landed";
+    g_card.place = place;
+    g_card.sent = std::move(sent);
+    g_card.end = place == DropPlace::Left ? "dropped left" : place == DropPlace::Right ? "dropped right" : "landed";
     if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != g_card.monitor) {   // it is in front, but not here
         CloseCard();
         return true;
@@ -166,7 +273,8 @@ bool LandCard() {
         if (front && g_card.frontMs < 0) g_card.frontMs = MsSince(letGo);
         const RECT now = Destination();
         const bool there = EqualRect(&g_card.at, &now);   // since the last frame
-        if (MsSince(letGo) >= kLandedMs - kFrameMs || !IsWindow(w) || (ms >= kLandMs && there && front && FillsScreen(w))) {
+        const bool filled = !*g_card.sent.snapping && (g_card.sent.maximize ? IsZoomed(w) != FALSE : FillsScreen(w));
+        if (MsSince(letGo) >= kLandedMs - kFrameMs || !IsWindow(w) || (ms >= kLandMs && there && front && filled)) {
             if (start && !StartOpen()) CloseStart(false);   // its background would still be fading, over the window
             CloseCard();
             return false;
@@ -184,6 +292,7 @@ bool LandCard() {
 
 void LeaveCard(const RECT& to, int ms) {
     if (!g_card.held) return;
+    Outline(DropPlace::Cancel);
     g_card.held = false;
     g_card.end = "back";
     Run([from = g_card.at, to, all = double(ms)](double ms) {
@@ -196,10 +305,13 @@ void LeaveCard(const RECT& to, int ms) {
     });
 }
 
-bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from) {
-    if (!OpenCard(monitor, window)) return GoTo(window);
+bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from, DropPlace place) {
+    if (!OpenCard(monitor, window)) {
+        Sent sent;
+        return Send(window, place, sent);
+    }
     MoveCard(from);
-    if (LandCard()) return true;
+    if (LandCard(place)) return true;
     LeaveCard(from, 0);
     return false;
 }
@@ -210,6 +322,7 @@ void CloseCard() {
     if (!g_card.window) return;
     ++g_generation;
     g_layer->Hide();
+    ui::JumpOpacity(g_outline, 0);
     const Card card = std::exchange(g_card, Card{});
     Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, at most %.1f ms apart, the longest step %.1f ms; in front after %.0f ms",
         card.program.c_str(), card.end, card.openMs, card.frames, card.heldMs, card.gapMs, card.stepMs, card.frontMs);
@@ -228,6 +341,8 @@ bool CardSwipeBegin(HMONITOR monitor) {
     if (charms) ui::RestoreForeground();
     if (!OpenCard(monitor, window)) return false;
     g_card.openMs = MsSince(start);   // all that the finger waited for
+    g_card.swipe.on = true;           // its first place comes right after this
+    g_card.swipe.since = Clock::now();
     return true;
 }
 
@@ -235,6 +350,13 @@ void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its m
     const SIZE size = g_card.size;
     const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
     MoveCard({right - size.cx, top, right, top + size.cy});
+    auto& swipe = g_card.swipe;
+    swipe.at = finger;
+    if (std::hypot(finger.x - swipe.rest.x, finger.y - swipe.rest.y) > kPauseDip) {
+        swipe.rest = finger;
+        swipe.since = Clock::now();
+    }
+    AimSwipe();
 }
 
 void CardSwipeEnd(SwipeResult result) {
@@ -244,7 +366,10 @@ void CardSwipeEnd(SwipeResult result) {
     }
     if (!g_card.held) return;   // it closed under the finger
     const HWND window = g_card.window;
-    if (result == SwipeResult::Commit && LandCard()) {
+    DropPlace place = result == SwipeResult::Commit ? DropPlace::Full : DropPlace::Cancel;
+    if (g_card.swipe.paused && (result == SwipeResult::Commit || result == SwipeResult::Cancel))   // not if the touch was lost
+        place = AimCard(std::lround(g_card.swipe.at.x * g_card.mon.scale));
+    if (LandCard(place)) {
         Recent().Went(uintptr_t(window), GetTickCount64());
         return;
     }

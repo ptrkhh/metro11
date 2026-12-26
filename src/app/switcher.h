@@ -11,6 +11,7 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse = false);
 void CloseSwitcher(bool animate);
 float SwitcherScale();                  // the size of all this, times Windows' scale: the option "Switcher size"
 bool SwitcherOpen();                    // not once it is on its way out
+bool SwitcherDragging();                // a picture is out of its place in it, or on its way back
 HWND SwitcherWindow();                  // null unless it is open
 // The top-left corner's hint: a live picture of the window that a swipe would bring, if there is one. A click goes there, and
 // it shows the next one. False: something else is going on.

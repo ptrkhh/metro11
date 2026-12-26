@@ -10,4 +10,7 @@ void StopMaximizer();
 // given up on.
 bool FillsScreen(HWND window);
 bool WillMaximize(HWND window);   // it is shown normally, and forced maximize is about to change that
+// Asks Windows to maximize it, also if it is snapped or minimized, if forced maximize would do that were it shown normally.
+// False: it stays as it is: a small one of a fixed size, one the user excluded, an administrator's, or it covers the screen.
+bool MaximizeAnyway(HWND window);
 std::wstring ExeName(HWND window);   // its program's file name; empty if that can't be read

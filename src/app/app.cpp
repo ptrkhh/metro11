@@ -23,6 +23,7 @@
 #include "pane.h"
 #include "search_look.h"
 #include "settings.h"
+#include "snap.h"
 #include "splash.h"
 #include "start.h"
 #include "start_background.h"
@@ -78,6 +79,7 @@ void StartModeUi() {
 void StopModeUi() {
     CloseCard();
     CloseSwitcher(false);
+    StopSnap();
     CloseCharms(false);
     CloseStart(false);
     ResetStartCorner();   // CloseStart leaves a showing tip when Start is closed

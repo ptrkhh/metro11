@@ -21,6 +21,8 @@ RecentWindows& Recent();          // of windows as numbers, fed with SeeForegrou
 void SeeForeground(HWND w);       // the foreground hook's: w has come to the front
 HWND PreviousWindow();            // what a swipe brings now. Null: there is no other window
 
+HWND OpenDialog(HWND w);          // the dialog that is open over it and gets its input. Null: none
 // How every tap, key and gesture brings a window forward: restored if it is minimized, or its dialog if one is open. Start
-// closes. False: Windows refused. Then only a minimized one may have changed: it was asked to come back before that.
-bool GoTo(HWND w);
+// closes. restore false: its caller has asked Windows to maximize it, which brings a minimized one back in the same step; asked
+// after this, it would take the foreground from a dialog. False: Windows refused. Then only the window's size may have changed.
+bool GoTo(HWND w, bool restore = true);
