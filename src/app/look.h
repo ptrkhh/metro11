@@ -26,12 +26,13 @@ inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, k
 inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22;
 inline constexpr uint32_t kClockColor = 0xE0000000;
 
-// The switcher's strip: at the left edge, full height. Its Start button is as the corner's tip (kStartTip) [U]. Its width, the
-// pictures' and the gap are the plan's, the rest [C].
-inline constexpr float kSwitcherWidth = 216, kSwitcherPicture = 184, kSwitcherGap = 16;   // a picture's width; it has the monitor's proportions in landscape [U]
-inline constexpr float kSwitcherTitle = 14.67f, kSwitcherTitleTop = 5, kSwitcherTitleBox = 22;   // from the picture down to the title's box
-inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer
-inline constexpr uint32_t kSwitcherColor = 0xFF000000;
+// The switcher's strip: at the left edge, full height, as wide as a picture and its margins. As Windows 8's [U], measured on
+// screenshots. Its Start button is as the corner's tip (kStartTip) [U].
+inline constexpr float kSwitcherPicture = 94, kSwitcherGap = 10.5f;   // a picture's height; between two, and around them
+inline constexpr float kSwitcherBand = 30, kSwitcherName = 13, kSwitcherNamePad = 10;   // the band over a picture's bottom; the name on it: its size; from the band's left and right
+inline constexpr uint32_t kSwitcherBandColor = 0xF2333333;   // 95%
+inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer [C]
+inline constexpr uint32_t kSwitcherColor = 0xFF111111;
 
 // Settings pane: at the right edge, full height.
 inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBottom = 32;

@@ -121,8 +121,9 @@ bool CoverMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     switch (msg) {
     case kScreenMessage: {
         const std::unique_ptr<Pixels> taken(reinterpret_cast<Pixels*>(lp));
+        if (wp != g_generation) return true;   // an older one: a new one is being taken, or none is wanted
         ui::BackInPictures();
-        if (wp != g_generation || taken->Empty()) return true;
+        if (taken->Empty()) return true;
         const ui::Monitor& mon = g_now.mon;
         g_cover->Place(g_now.monitor, {0, 0, mon.w, mon.h}, ui::StartScale());
         g_cover->Root().Children().InsertAtTop(ui::Sprite(mon.w, mon.h, mon.scale, [&](ID2D1DeviceContext* dc) {

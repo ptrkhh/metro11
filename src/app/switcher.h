@@ -10,6 +10,7 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse = false);
 // when it is sliding out already (mode exit, display change).
 void CloseSwitcher(bool animate);
 float SwitcherScale();                  // the size of all this, times Windows' scale: the option "Switcher size"
+float SwitcherWidth(HMONITOR monitor);  // the strip's there, in Windows' DIPs
 bool SwitcherOpen();                    // not once it is on its way out
 bool SwitcherDragging();                // a picture is out of its place in it, or on its way back
 HWND SwitcherWindow();                  // null unless it is open

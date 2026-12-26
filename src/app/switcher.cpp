@@ -45,21 +45,23 @@ constexpr double kInFrontMs = 1000;      // so long at most the hint waits for t
 constexpr float kLiftDip = 12;           // so far a picture is pulled before it comes out
 constexpr double kLiftMs = 167;          // it grows to the card's size for so long
 constexpr int kPutBackMs = 250;          // back to its place
+constexpr double kMissedMs = 10;         // a mouse's release comes so long after its button is up at most: less than a frame
 constexpr double kArrivesMs = 34;        // so long before that is over, about two frames, it shows in the strip again, under the card
 
-// The pictures lie over all else in their window, and only the UI thread can move them. So it moves the titles and the frame
-// too, in the same step for each frame, and the row with Start's button is a window of its own, over them.
-std::unique_ptr<ui::Layer> g_layer, g_row;
-wuc::ContainerVisual g_panel{nullptr}, g_rowPanel{nullptr};   // the content of the two; Offset.x slides them in and out
-wuc::ContainerVisual g_list{nullptr};    // the frame and the titles; its Offset.y scrolls them
-wuc::ContainerVisual g_frame{nullptr};   // around the picture under the pointer: Start's accent, and black where the picture is
+// The pictures lie over all else in their window, and only the UI thread can move them. So the names on them, down to Start's
+// row, and that row are windows of their own over it, and the UI thread moves the names and the frame too, in the same step for
+// each frame.
+std::unique_ptr<ui::Layer> g_layer, g_names, g_row;
+wuc::ContainerVisual g_panel{nullptr}, g_namesPanel{nullptr}, g_rowPanel{nullptr};   // the content of the three; Offset.x slides them in and out
+wuc::ContainerVisual g_list{nullptr}, g_namesList{nullptr};   // the frame; the names. Their Offset.y scrolls them
+wuc::ContainerVisual g_frame{nullptr};   // around the picture under the pointer: Start's accent, and the strip's colour where the picture is
 wuc::SpriteVisual g_background{nullptr}, g_frameColor{nullptr}, g_frameInside{nullptr}, g_light{nullptr};   // the last: over Start's button
 
 struct Entry {
     HWND window = nullptr;
     std::wstring title;
     RECT at{};       // the picture, in pixels from the list's top left
-    wuc::SpriteVisual label{nullptr};       // the title. It and the picture are only there in the sight and near it
+    wuc::SpriteVisual label{nullptr};       // the title on its band. It and the picture are only there in the sight and near it
     std::unique_ptr<LivePicture> picture;   // null with a label: Windows gives none
     bool away = false;                      // dragged out: its place is empty
 };
@@ -71,6 +73,7 @@ bool g_active = false;      // it has the foreground (see SwitcherForeground)
 bool g_told = false;        // that Windows doesn't let us close an administrator's app
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
+float g_wide = 0;           // the strip, in DIPs that make whole pixels
 float g_rowScale = 1;       // Windows' own: the button is as the corner's tip, whatever the Switcher size
 LONG g_rowPx = 0;           // the row's height, which is the button's side
 
@@ -101,7 +104,7 @@ struct Press {              // the one pointer down on it
     bool panning = false;
     bool over = false;      // it opened or closed the menu, or took a picture out: it does nothing more
     bool mouse = false;     // the strip has captured it
-    int missed = 0;         // so many looks in a row found its button up (ReleaseMissed)
+    std::optional<Clock::time_point> missed;   // since when its button is up, and its release hasn't come (ReleaseMissed)
 } g_press;
 struct Drag {               // the picture that is out, as the card (card.h)
     HWND window = nullptr;  // null: there is none
@@ -113,13 +116,16 @@ struct Drag {               // the picture that is out, as the card (card.h)
 PanVelocity g_velocity;
 std::optional<D2D1_POINT_2F> g_mouse;   // while it is over the strip
 
-std::unique_ptr<ui::Layer> g_hintLayer;
+std::unique_ptr<ui::Layer> g_hintLayer, g_hintNames;   // the name is over the picture here too
 struct Hint {
     HMONITOR monitor = nullptr;   // null: the cursor isn't at the corner
+    ui::Monitor mon;
     HWND window = nullptr;        // what it shows. Null: there is no window to go to, and nothing on the screen
     HWND pressed = nullptr;       // what it showed as the first button went down on it
     HWND went = nullptr;          // where the last click went
     std::unique_ptr<LivePicture> picture;
+    std::wstring title;
+    wuc::SpriteVisual label{nullptr};
     SIZE size{};                  // Box's
     Clock::time_point start, wentAt;   // as it began to slide in; ... and of that click
 } g_hint;
@@ -128,17 +134,17 @@ double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::
 LONG Px(float dip) { return std::lround(dip * g_mon.scale); }
 float Dip(LONG px) { return float(px) / g_mon.scale; }
 SIZE Box(const ui::Monitor& mon) {   // every picture's, in pixels: the monitor's proportions in landscape, also in portrait
-    const float wide = look::kSwitcherPicture * mon.scale;
-    return {std::lround(wide), std::lround(wide * std::min(mon.w, mon.h) / std::max(mon.w, mon.h))};
+    const float high = look::kSwitcherPicture * mon.scale;
+    return {std::lround(high * std::max(mon.w, mon.h) / std::min(mon.w, mon.h)), std::lround(high)};
 }
-LONG Below(const Entry& e) { return e.at.bottom + Px(look::kSwitcherTitleTop) + Px(look::kSwitcherTitleBox); }   // where its title ends
+LONG WidePx(const ui::Monitor& mon) { return Box(mon).cx + 2 * std::lround(look::kSwitcherGap * mon.scale); }   // the strip
 
 int At(D2D1_POINT_2F p) {   // DIPs from the monitor's top left. An entry reaches halfway to the next
-    if (p.x < 0 || p.x >= look::kSwitcherWidth) return kNothing;
+    if (p.x < 0 || p.x >= g_wide) return kNothing;
     if (Px(p.y) >= g_mon.px.bottom - g_mon.px.top - g_rowPx) return kStart;   // all of the row
     const LONG y = Px(p.y) + Px(g_scroll), half = Px(look::kSwitcherGap / 2);
     for (size_t i = 0; i < g_entries.size(); ++i)
-        if (y >= g_entries[i].at.top - half && y < Below(g_entries[i]) + half) return int(i);
+        if (y >= g_entries[i].at.top - half && y < g_entries[i].at.bottom + half) return int(i);
     return kNothing;
 }
 
@@ -195,40 +201,50 @@ void Unpress() {
 void Place() {   // everything that moves, at once
     const LONG x = Px(g_x), y = Px(g_scroll);
     g_panel.Offset({Dip(x), 0, 0});
+    g_namesPanel.Offset({Dip(x), 0, 0});
     g_rowPanel.Offset({float(x) / g_rowScale, 0, 0});
     g_list.Offset({0, Dip(-y), 0});
+    g_namesList.Offset({0, Dip(-y), 0});
     for (const Entry& e : g_entries)
         if (e.picture) e.picture->Place(OnScreenAt(e), e.away ? 0 : 255);
     ShowLit();   // another one may be under the mouse now
 }
 
+LONG BandPx(const ui::Monitor& mon) { return std::lround(look::kSwitcherBand * mon.scale); }
+
+wuc::SpriteVisual NameOn(const std::wstring& title, const ui::Monitor& mon) {   // the band over a picture's bottom, with the name
+    const float wide = float(Box(mon).cx) / mon.scale, high = float(BandPx(mon)) / mon.scale;
+    return ui::Sprite(wide, high, mon.scale, [&](ID2D1DeviceContext* dc) {
+        ui::FillRect(dc, {0, 0, wide, high}, look::kSwitcherBandColor);
+        ui::Text(dc, title, look::kSwitcherName, DWRITE_FONT_WEIGHT_NORMAL, {look::kSwitcherNamePad, 0, wide - look::kSwitcherNamePad, high},
+                 look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    });
+}
+
 void PlaceLabel(const Entry& e) {
-    if (e.label) e.label.Offset({Dip(Px((look::kSwitcherWidth - look::kSwitcherPicture) / 2)), Dip(e.at.bottom + Px(look::kSwitcherTitleTop)), 0});
+    if (e.label) e.label.Offset({Dip(e.at.left), Dip(e.at.bottom - BandPx(g_mon)), 0});
 }
 
 void DropLabel(Entry& e) {
-    if (e.label) g_list.Children().Remove(e.label);
+    if (e.label) g_namesList.Children().Remove(e.label);
     e.label = nullptr;
 }
 
 void MakeLabel(Entry& e) {
     DropLabel(e);
-    e.label = ui::Sprite(look::kSwitcherPicture, look::kSwitcherTitleBox, g_mon.scale, [&e](ID2D1DeviceContext* dc) {
-        ui::Text(dc, e.title, look::kSwitcherTitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, look::kSwitcherPicture, look::kSwitcherTitleBox},
-                 look::kText, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    });
-    g_list.Children().InsertAtTop(e.label);
+    e.label = NameOn(e.title, g_mon);
+    g_namesList.Children().InsertAtTop(e.label);
     PlaceLabel(e);
 }
 
 void Arrange() {   // where each picture belongs, one below the other
     const SIZE box = Box(g_mon);
-    const LONG gap = Px(look::kSwitcherGap), x = (Px(look::kSwitcherWidth) - box.cx) / 2;
+    const LONG gap = Px(look::kSwitcherGap);
     LONG y = gap;
     for (Entry& e : g_entries) {
-        e.at = {x, y, x + box.cx, y + box.cy};
+        e.at = {gap, y, gap + box.cx, y + box.cy};
         PlaceLabel(e);
-        y = Below(e) + gap;
+        y = e.at.bottom + gap;
     }
     g_end = std::max(0.0f, Dip(y - (g_mon.px.bottom - g_mon.px.top - g_rowPx)));   // the last one can come out from under Start's row
 }
@@ -236,7 +252,7 @@ void Arrange() {   // where each picture belongs, one below the other
 bool Fill() {   // pictures and titles for what is in the sight or half a screen from it, none for what is far. True: there is more to do
     const auto start = Clock::now();
     const LONG top = Px(g_scroll), h = g_mon.px.bottom - g_mon.px.top;
-    const auto within = [top, h](const Entry& e, LONG beyond) { return Below(e) > top - beyond && e.at.top < top + h + beyond; };
+    const auto within = [top, h](const Entry& e, LONG beyond) { return e.at.bottom > top - beyond && e.at.top < top + h + beyond; };
     for (Entry& e : g_entries) {
         if (!e.label || within(e, h)) continue;
         DropLabel(e);
@@ -258,11 +274,12 @@ void Hide() {
     EndDrag();
     g_state = State::Hidden;
     g_under = 0;
+    g_names->Hide();   // first: it would show without what it lies on
     g_layer->Hide();
     g_row->Hide();
     for (Entry& e : g_entries) DropLabel(e);
     g_entries.clear();   // their pictures too
-    g_x = -look::kSwitcherWidth;   // the next opening shows nothing before its first frame
+    g_x = -g_wide;   // the next opening shows nothing before its first frame
     Place();
     g_stepMs = std::max(g_stepMs, MsSince(start));
     Log("switcher: closed, the longest step %.1f ms", g_stepMs);
@@ -282,11 +299,16 @@ void Scrolled() {   // where the list is by now, if it runs by itself
 }
 
 bool ReleaseMissed() {   // the pressed pointer has gone, and its release will never come
+    if (PointerInputWaiting()) {   // it may be among that: a frame's message comes first
+        g_press.missed.reset();
+        return false;
+    }
     if (g_press.mouse) {   // another window can have got it: then GetPointerInfo doesn't tell
         const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
-        // The button is up a moment before its release gets here: so not at the first look, and not with input waiting.
-        g_press.missed = held || PointerInputWaiting() ? 0 : g_press.missed + 1;
-        return g_press.missed > 1;
+        // The button is up a moment before its release gets here: so not at the first look.
+        if (held) g_press.missed.reset();
+        else if (!g_press.missed) g_press.missed = Clock::now();
+        return g_press.missed && MsSince(*g_press.missed) >= kMissedMs;
     }
     POINTER_INFO pi{};
     if (GetPointerInfo(g_press.id, &pi)) return !(pi.pointerFlags & POINTER_FLAG_INCONTACT);
@@ -306,7 +328,7 @@ void Carry() {   // the card is where the pointer has it, or on its way back
     const LONG wide = from.cx + std::lround(float(to.cx - from.cx) * grown), high = from.cy + std::lround(float(to.cy - from.cy) * grown);
     const LONG left = Px(g_drag.at.x) - std::lround(g_drag.x * float(wide)), top = Px(g_drag.at.y) - std::lround(g_drag.y * float(high));
     MoveCard({left, top, left + wide, top + high});
-    AimCard(Px(g_drag.at.x), Px(look::kSwitcherWidth));
+    AimCard(Px(g_drag.at.x), Px(g_wide));
 }
 
 bool Frame() {   // one frame of whatever moves. False: nothing does any more
@@ -378,7 +400,7 @@ void Look() {   // what has opened, closed, or changed its title since
     }
     if (other) {   // the topmost one in the sight stays where it is, as far as the list's ends let it
         const LONG scrolled = Px(g_scroll);
-        const auto top = std::find_if(g_entries.begin(), g_entries.end(), [scrolled](const Entry& e) { return IsRectEmpty(&e.at) || Below(e) > scrolled; });
+        const auto top = std::find_if(g_entries.begin(), g_entries.end(), [scrolled](const Entry& e) { return IsRectEmpty(&e.at) || e.at.bottom > scrolled; });
         const LONG was = top == g_entries.end() ? 0 : top->at.top;
         Arrange();
         if (was) g_scroll += Dip(top->at.top - was);
@@ -440,7 +462,7 @@ void Lift(D2D1_POINT_2F p) {   // the pressed picture comes out, and the pointer
 
 bool Drop(D2D1_POINT_2F p) {   // false: let go over the strip, or Windows refused at once
     const HWND w = std::exchange(g_drag.window, nullptr);   // it is on its own from here: the strip closing doesn't take it along
-    if (LandCard(AimCard(Px(p.x), Px(look::kSwitcherWidth)))) {
+    if (LandCard(AimCard(Px(p.x), Px(g_wide)))) {
         CloseSwitcher(true);   // losing the foreground has, if it had it
         return true;
     }
@@ -468,7 +490,7 @@ void OpenItsMenu(int i) {   // beside the strip, level with the picture's top, o
     };
     if (CanSnap(e.window)) items = {{L"Snap left", snap(DropPlace::Left)}, {L"Snap right", snap(DropPlace::Right)}};
     items.push_back({L"Close", [w = e.window] { AskToClose(w); }});
-    const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = look::kSwitcherWidth + 8;
+    const float top = Dip(e.at.top - Px(g_scroll)), bottom = Dip(e.at.bottom - Px(g_scroll)), x = g_wide + 8;
     OpenMenu(g_monitor, SwitcherScale(), {x, bottom + 8, x, top - 8}, true, std::move(items),   // a menu keeps 8 DIP from its anchor
              g_layer->Hwnd(), [] { CloseSwitcher(true); });
     ShowLit();
@@ -593,7 +615,7 @@ void OnWheel(int delta) {
         g_run = {};
         g_scroll = std::clamp(g_scroll - float(delta) * look::kTouchpadDip, 0.0f, g_end);
     } else if (!g_entries.empty()) {   // by an entry, on average
-        const float entry = Dip(Below(g_entries.back())) / float(g_entries.size());
+        const float entry = Dip(g_entries.back().at.bottom) / float(g_entries.size());
         const float from = g_run.kind == Run::Notch ? g_run.to : g_scroll;
         g_run = {.kind = Run::Notch, .from = g_scroll, .to = std::clamp(from - float(delta / WHEEL_DELTA) * entry, 0.0f, g_end), .start = Clock::now()};
     }
@@ -653,26 +675,44 @@ RECT HintAt() {   // in pixels from the monitor's top left: it slides in
     return {x, 0, x + g_hint.size.cx, g_hint.size.cy};
 }
 
+void PlaceHint() {   // the picture and the name on it, at once
+    const RECT at = HintAt();
+    g_hint.picture->Place(at);
+    g_hint.label.Offset({float(at.left) / g_hint.mon.scale, float(at.bottom - BandPx(g_hint.mon)) / g_hint.mon.scale, 0});
+}
+
+void NameHint() {
+    g_hint.title = TitleOf(g_hint.window);
+    g_hint.label = NameOn(g_hint.title, g_hint.mon);
+    g_hintNames->Root().Children().RemoveAll();
+    g_hintNames->Root().Children().InsertAtTop(g_hint.label);
+}
+
 void SetHint(HWND w) {
     auto picture = w ? std::make_unique<LivePicture>(g_hintLayer->Hwnd(), w) : nullptr;
     const SIZE source = picture ? picture->Source() : SIZE{};
     g_hint.window = w;
     if (source.cx <= 0 || source.cy <= 0) {
+        g_hintNames->Hide();
         g_hintLayer->Hide();
         g_hint.picture.reset();
         return;
     }
-    const ui::Monitor mon = ui::MonitorOf(g_hint.monitor, SwitcherScale());
+    const ui::Monitor mon = g_hint.mon = ui::MonitorOf(g_hint.monitor, SwitcherScale());
     g_hint.size = Box(mon);
-    picture->Place(HintAt());
-    std::swap(g_hint.picture, picture);   // the old one goes only now
-    g_hintLayer->Place(g_hint.monitor, {0, 0, float(g_hint.size.cx) / mon.scale, float(g_hint.size.cy) / mon.scale}, SwitcherScale());
-    g_hintLayer->Show(false);   // also over the card of the last click, which grows out from under it
+    std::swap(g_hint.picture, picture);   // the old one goes only at the end
+    NameHint();
+    PlaceHint();
+    for (const auto& layer : {g_hintLayer.get(), g_hintNames.get()}) {   // also over the card of the last click, which grows out from under it
+        layer->Place(g_hint.monitor, {0, 0, float(g_hint.size.cx) / mon.scale, float(g_hint.size.cy) / mon.scale}, SwitcherScale());
+        layer->Show(false);
+    }
     RaiseEdges();
 }
 
 void DropHint() {
     if (!g_hint.monitor) return;
+    g_hintNames->Hide();
     g_hintLayer->Hide();
     g_hint = {};
 }
@@ -691,7 +731,9 @@ void LookAtHint(POINT cursor) {
     const HWND w = PreviousWindow();
     const RECT corner = ui::MonitorOf(g_hint.monitor, 1).px;
     if (w == g_hint.window) {
-        if (g_hint.picture) g_hint.picture->Place(HintAt());   // as in Look
+        if (!g_hint.picture) return;
+        if (TitleOf(w) != g_hint.title) NameHint();   // as in Look
+        PlaceHint();
     } else if (g_hint.picture || (cursor.x == corner.left && cursor.y == corner.top)) {   // with nothing there, the cursor may be on its way elsewhere
         SetHint(w);
     }
@@ -728,7 +770,12 @@ void Create() {
     g_hintLayer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, HintMessage);
     g_layer = std::make_unique<ui::Layer>(0, StripMessage);
     g_row = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, StripMessage);
-    SetWindowLongPtrW(g_row->Hwnd(), GWLP_HWNDPARENT, LONG_PTR(g_layer->Hwnd()));   // so it stays over the strip when that is activated
+    for (auto* names : {&g_names, &g_hintNames}) {
+        *names = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, nullptr);   // the last two: input goes through it
+        SetLayeredWindowAttributes((*names)->Hwnd(), 0, 255, LWA_ALPHA);
+    }
+    for (const auto& layer : {g_names.get(), g_row.get()})   // so they stay over the strip when that is activated
+        SetWindowLongPtrW(layer->Hwnd(), GWLP_HWNDPARENT, LONG_PTR(g_layer->Hwnd()));
     const auto c = ui::Compositor();
     g_panel = c.CreateContainerVisual();
     g_layer->Root().Children().InsertAtTop(g_panel);
@@ -742,16 +789,19 @@ void Create() {
     g_frame.Children().InsertAtTop(g_frameColor);
     g_frameInside = ui::Fill(1, 1, look::kSwitcherColor);
     g_frame.Children().InsertAtTop(g_frameInside);
+    g_namesPanel = c.CreateContainerVisual();
+    g_names->Root().Children().InsertAtTop(g_namesPanel);
+    g_namesList = c.CreateContainerVisual();
+    g_namesPanel.Children().InsertAtTop(g_namesList);
     g_rowPanel = c.CreateContainerVisual();
     g_row->Root().Children().InsertAtTop(g_rowPanel);
-    g_x = -look::kSwitcherWidth;
 }
 
 void PrepareRow() {   // drawn on every opening, as the charms are: a new graphics device or DPI never leaves it blank
     const ui::Monitor mon = ui::MonitorOf(g_monitor, 1);
     g_rowScale = mon.scale;
     g_rowPx = StartTipSide(g_monitor);
-    const float side = float(g_rowPx) / mon.scale, wide = float(Px(look::kSwitcherWidth)) / mon.scale, top = ui::Snap(mon.h - side, mon.scale);
+    const float side = float(g_rowPx) / mon.scale, wide = float(Px(g_wide)) / mon.scale, top = ui::Snap(mon.h - side, mon.scale);
     const wuc::SpriteVisual back = ui::Fill(wide, side, look::kSwitcherColor);
     g_light = ui::Fill(side, side, look::kHover);
     const wuc::SpriteVisual logo = ui::Sprite(side, side, mon.scale, [side](ID2D1DeviceContext* dc) {
@@ -778,7 +828,7 @@ bool SwitcherHint(HMONITOR monitor) {
     SetHint(PreviousWindow());
     EveryFrame([start = g_hint.start](double ms) {
         if (!g_hint.picture || g_hint.start != start) return false;
-        g_hint.picture->Place(HintAt());
+        PlaceHint();
         return ms < double(motion::kEdgeUiMs);
     });
     return true;
@@ -810,7 +860,9 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     g_front = front;
     g_monitor = monitor;
     g_mon = ui::MonitorOf(monitor, SwitcherScale());
-    g_background.Size({look::kSwitcherWidth, g_mon.h});
+    g_wide = Dip(WidePx(g_mon));
+    g_x = -g_wide;
+    g_background.Size({g_wide, g_mon.h});
     g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
     PrepareRow();
     for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
@@ -818,9 +870,11 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     g_scroll = 0;
     g_stepMs = 0;
     Place();
-    g_layer->Place(monitor, {0, 0, look::kSwitcherWidth, g_mon.h}, SwitcherScale());
+    g_layer->Place(monitor, {0, 0, g_wide, g_mon.h}, SwitcherScale());
+    g_names->Place(monitor, {0, 0, g_wide, g_mon.h - Dip(g_rowPx)}, SwitcherScale());
     g_state = State::Open;
     g_active = g_layer->Show(true);
+    g_names->Show(false);
     g_row->Show(false);
     RaiseEdges();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
@@ -834,7 +888,7 @@ void CloseSwitcher(bool animate) {
     if (g_state == State::Hidden) return;
     if (g_state == State::Open) {
         Leave();
-        SlideTo(-look::kSwitcherWidth);
+        SlideTo(-g_wide);
         Kick();
     }
     if (animate) return;
@@ -843,6 +897,11 @@ void CloseSwitcher(bool animate) {
 }
 
 float SwitcherScale() { return CurrentSettings().switcherScale; }
+float SwitcherWidth(HMONITOR monitor) {
+    const float size = SwitcherScale();
+    const ui::Monitor mon = ui::MonitorOf(monitor, size);
+    return float(WidePx(mon)) / mon.scale * size;
+}
 bool SwitcherOpen() { return g_state == State::Open; }
 bool SwitcherDragging() { return g_drag.window != nullptr; }
 HWND SwitcherWindow() { return g_state == State::Open ? g_layer->Hwnd() : nullptr; }

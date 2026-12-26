@@ -13,13 +13,12 @@
 
 namespace {
 HotCorner g_corner, g_left;   // the right ones; the top-left one
-float g_cornerScale = 0, g_leftScale = 0;   // the sizes they were made for: their columns are the bar's and the strip's width in Windows' DIPs
+float g_cornerScale = 0;   // the size it was made for: its column is the bar's width in Windows' DIPs
+float g_column = 0;        // the left one's, in Windows' DIPs from the left edge: further out, the hint or the strip goes
 HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
 bool g_afterMenu = false;   // the strip has had its menu open, or a picture dragged out, and the cursor hasn't been back on the strip since
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
-
-float SwitcherColumn() { return look::kSwitcherWidth * g_leftScale + 24; }   // Windows' DIPs from the left edge: further out, the hint or the strip goes
 
 // The window used before; sliding down from there, the switcher's strip, which goes when the cursor leaves it.
 void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool held) {
@@ -31,7 +30,7 @@ void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool he
     g_leftMonitor = m;
     const float fromEdge = away ? std::numeric_limits<float>::max() : float(c.x - r.left) / scale;
     if (held && !SwitcherOpen()) {   // a drag shows and opens nothing, but the hint goes with the cursor all the same
-        if (g_left.Active() && fromEdge > SwitcherColumn()) CloseSwitcher(true);
+        if (g_left.Active() && fromEdge > g_column) CloseSwitcher(true);
         return;
     }
     const bool outer = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
@@ -82,9 +81,9 @@ void PollCorners(POINT c) {
         g_cornerScale = ui::UiScale();
         g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
     }
-    if (SwitcherScale() != g_leftScale) {
-        g_leftScale = SwitcherScale();
-        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = SwitcherColumn(), .bottom = false}};   // only the corner's own pixel
+    if (const float column = SwitcherWidth(m) + 24; column != g_column && !g_left.Active()) {   // another size, or a monitor with other proportions
+        g_column = column;
+        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = column, .bottom = false}};   // only the corner's own pixel
     }
     if (m != g_monitor) {   // the cursor went to another monitor
         if (g_corner.Active()) CharmsMouseLeave();
