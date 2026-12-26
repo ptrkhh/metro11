@@ -21,6 +21,7 @@
 #include "mode.h"
 #include "new_apps.h"
 #include "pane.h"
+#include "search_flip.h"
 #include "search_look.h"
 #include "settings.h"
 #include "snap.h"
@@ -77,12 +78,8 @@ void StartModeUi() {
 }
 
 void StopModeUi() {
-    CloseCard();
-    CloseSwitcher(false);
+    CloseEverything();
     StopSnap();
-    CloseCharms(false);
-    CloseStart(false);
-    ResetStartCorner();   // CloseStart leaves a showing tip when Start is closed
     KillTimer(g_hwnd, kPollTimer);
     StopEdges();
     StopKeys();
@@ -126,14 +123,7 @@ void AddTrayIcon(HWND hwnd) {
 
 // A display, or its scale, changed. Nothing here waits on Explorer.
 void OnDisplayChange() {
-    CloseCard();
-    CloseSwitcher(false);
-    CloseSplash(false);
-    // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
-    // the app coming forward would make them close themselves, animated.
-    if (StartOpen()) ui::RestoreForeground();
-    CloseCharms(false);
-    ResetStartCorner();   // the tip's place and size are the old display's
+    CloseEverything(false);   // their places and sizes are the old display's
     RelayoutStart();
     RefreshEdges();
 }
@@ -150,6 +140,21 @@ void Choose(const wchar_t* option, const std::wstring& choice, float Settings::*
     Log("app: %ls %ls", option, choice.c_str());
 }
 }   // namespace
+
+// The one list of all windows of ours that come and go. A new one belongs in here: else it stays up when the mode ends, the
+// display changes, Explorer restarts or the PC is locked. (The edge strips, which are always there, go with StopEdges.)
+void CloseEverything(bool start) {
+    CloseCard();
+    CloseSwitcher(false);   // the strip with its menu, and the corner's hint
+    EndSearchFlip();
+    CloseSplash(false);
+    // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
+    // the app coming forward would make them close themselves, animated.
+    if (!start && StartOpen()) ui::RestoreForeground();
+    CloseCharms(false);     // the bar with its clock, the pane, and any menu
+    if (start) CloseStart(false);
+    ResetStartCorner();     // the tip: Start leaves it if it is closed itself
+}
 
 std::vector<Option> Options() {
     struct Kind {
@@ -265,9 +270,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         Log("app: Explorer restarted");
-        CloseCard();   // the calls below wait on the new Explorer: it would stay over the whole screen for that long
-        CloseSwitcher(false);
-        CloseStart(false);   // and with Start open the watchdog allows 2-3 s
+        CloseEverything();   // the calls below wait on the new Explorer: a card would stay over the whole screen for that long, and with Start open the watchdog allows 2-3 s
         AddTrayIcon(hwnd);
         const WindowsSettings w = RealWindowsSettings();
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);

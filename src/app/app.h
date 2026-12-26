@@ -12,6 +12,10 @@ int RunApp();
 // Turns Windows 8 mode on or off and saves the choice (tray menu; Settings pane). UI thread only.
 void SetMode(bool on);
 
+// Whatever of ours is up goes, at once: as the mode ends, the display changes, Explorer restarts, and before Lock and Power.
+// start false: all but Start. UI thread only.
+void CloseEverything(bool start = true);
+
 // The settings in memory (UI thread). ChangeSettings changes them and saves the file; see app.cpp.
 const Settings& CurrentSettings();
 void ChangeSettings(const std::function<void(Settings&)>& change);

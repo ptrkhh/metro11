@@ -1,10 +1,8 @@
 #include "power.h"
 #include <powrprof.h>
 #include <thread>
-#include "charms.h"
+#include "app.h"
 #include "files.h"
-#include "start.h"
-#include "switcher.h"
 
 namespace {
 bool IsOn(const wchar_t* key, const wchar_t* name) {   // one of Windows' own settings
@@ -38,12 +36,6 @@ void Suspend(bool hibernate) {
         if (!SetSuspendState(hibernate, FALSE, FALSE))
             Log("power: %s failed (error %lu)", hibernate ? "hibernate" : "sleep", GetLastError());
     }).detach();
-}
-
-void CloseEverything() {   // nothing of ours stays on screen
-    CloseCharms(false);
-    CloseSwitcher(false);
-    CloseStart(false);
 }
 }   // namespace
 

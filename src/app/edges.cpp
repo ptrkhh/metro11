@@ -344,7 +344,6 @@ void StopEdges() {
     DestroyStrips();
     if (g_foregroundHook) UnhookWinEvent(g_foregroundHook);
     g_foregroundHook = nullptr;
-    EndSearchFlip();
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_REMOVE, nullptr};
     RegisterRawInputDevices(&touch, 1, sizeof touch);
     g_app = nullptr;
@@ -411,6 +410,11 @@ void OnRawTouch(HRAWINPUT input) {   // this touch already has its target; the n
         if (touchscreen()) OnContact(c, g_lastTouchMs, through);   // the one before can have had the strips rebuilt
 }
 
+// There is no fixed Z order. All our windows are topmost, the one shown last lies over the others (Layer::Show), and this
+// follows, so the strips lie over all of them. The exceptions: the corner's tip, which covers the left one there until the next
+// call; the names and Start's row belong to the switcher's strip, which keeps them over it whatever is activated; the card's
+// outline and colour go right below that strip while it is open, else below the card (card.cpp); and the left and the top edge
+// strips go below an open strip, here.
 void RaiseEdges() {
     const HWND switcher = SwitcherWindow();   // while it is open a swipe from the left or the top does nothing, and its pictures reach to the edge
     for (const Strip& s : g_strips)
