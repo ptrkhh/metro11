@@ -131,7 +131,9 @@ struct Hint {
     std::wstring title;
     wuc::SpriteVisual label{nullptr};
     SIZE size{};                  // Box's
-    Clock::time_point start, wentAt;   // as it began to slide in; ... and of that click
+    SIZE source{};                // as the picture was last placed: its window's size
+    bool icon = false;            // ... and whether that was minimized
+    Clock::time_point start, wentAt, looked;   // as it began to slide in; ... of that click; and of the last look at the windows
 } g_hint;
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
@@ -746,6 +748,8 @@ RECT HintAt() {   // in pixels from the monitor's top left: it slides in
 
 void PlaceHint() {   // the picture and the name on it, at once
     const RECT at = HintAt();
+    g_hint.source = g_hint.picture->Source();
+    g_hint.icon = IsIconic(g_hint.window) != FALSE;
     g_hint.picture->Place(at);
     g_hint.label.Offset({float(at.left) / g_hint.mon.scale, float(at.bottom - BandPx(g_hint.mon)) / g_hint.mon.scale, 0});
 }
@@ -755,6 +759,14 @@ void NameHint() {
     g_hint.label = NameOn(g_hint.title, g_hint.mon);
     g_hintNames->Root().Children().RemoveAll();
     g_hintNames->Root().Children().InsertAtTop(g_hint.label);
+}
+
+void FollowHint() {   // in every frame for as long as it slides in. As long again after a change: a picture needs some frames then (LivePicture::Place)
+    EveryFrame([start = g_hint.start](double ms) {
+        if (!g_hint.picture || g_hint.start != start) return false;
+        PlaceHint();
+        return ms < double(motion::kEdgeUiMs);
+    });
 }
 
 void SetHint(HWND w) {
@@ -777,6 +789,7 @@ void SetHint(HWND w) {
         layer->Show(false);
     }
     RaiseEdges();
+    FollowHint();
 }
 
 void DropHint() {
@@ -792,6 +805,11 @@ void LookAtHint(POINT cursor) {
         CloseSwitcher(true);
         return;
     }
+    // A cursor that is left there costs next to nothing: once the picture is in, a look now and then is enough. Not after a click,
+    // until the next one shows. Whether the cursor has left is corners.cpp's, each time.
+    const bool waits = g_hint.went && g_hint.window == g_hint.went;
+    if (!waits && MsSince(g_hint.start) >= motion::kEdgeUiMs && MsSince(g_hint.looked) < kLookMs) return;
+    g_hint.looked = Clock::now();
     if (g_hint.went) {
         if (WindowInFront() == g_hint.went) Recent().Went(uintptr_t(g_hint.went), GetTickCount64());   // the walk goes on while the mouse is here: the picture doesn't change by itself
         else if (MsSince(g_hint.wentAt) < kInFrontMs) return;   // not in front yet: PreviousWindow would take the user for back where they were
@@ -801,8 +819,13 @@ void LookAtHint(POINT cursor) {
     const RECT corner = ui::MonitorOf(g_hint.monitor, 1).px;
     if (w == g_hint.window) {
         if (!g_hint.picture) return;
-        if (TitleOf(w) != g_hint.title) NameHint();   // as in Look
-        PlaceHint();
+        const SIZE source = g_hint.picture->Source();
+        const bool other = source.cx != g_hint.source.cx || source.cy != g_hint.source.cy || (IsIconic(w) != FALSE) != g_hint.icon;
+        if (TitleOf(w) != g_hint.title) {   // as in Look
+            NameHint();
+            PlaceHint();
+        }
+        if (other) FollowHint();
     } else if (g_hint.picture || (cursor.x == corner.left && cursor.y == corner.top)) {   // with nothing there, the cursor may be on its way elsewhere
         SetHint(w);
     }
@@ -920,11 +943,6 @@ bool SwitcherHint(HMONITOR monitor) {
     Create();
     g_hint = {.monitor = monitor, .start = Clock::now()};
     SetHint(PreviousWindow());
-    EveryFrame([start = g_hint.start](double ms) {
-        if (!g_hint.picture || g_hint.start != start) return false;
-        PlaceHint();
-        return ms < double(motion::kEdgeUiMs);
-    });
     return true;
 }
 
