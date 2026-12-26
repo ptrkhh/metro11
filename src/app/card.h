@@ -19,7 +19,7 @@ bool OpenCard(HMONITOR monitor, HWND window);   // instead of the last one. Fals
 SIZE CardSize();                 // while a finger leads it: 40% of the monitor's width, in the window's proportions
 void MoveCard(const RECT& at);   // it is there with the next frame
 // Where the window would go if the pointer let go at x, beside a strip so wide (drop_place.h), and until the next call an outline
-// under the card marks that part of the screen. Cancel, over the strip: there is none.
+// marks that part of the screen, under the card and the switcher's strip. Cancel, over the strip: there is none.
 DropPlace AimCard(LONG x, LONG strip = 0);
 // Its window comes to the front, maximized if it can be (MaximizeAnyway), or snapped to a half, and the card goes there too. It
 // is gone once the window is there, 300 ms after this call at the latest. False: Windows refused at once (see GoTo and

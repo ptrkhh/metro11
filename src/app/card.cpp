@@ -40,7 +40,8 @@ struct Sent {                // what Windows was asked to do with a window
 };
 
 std::unique_ptr<ui::Layer> g_layer;
-wuc::ContainerVisual g_outline{nullptr};   // the picture lies over it, as over all that the compositor draws
+std::unique_ptr<ui::Layer> g_below;        // the outline's: it runs on behind the switcher's strip, while the card lies over that [U]
+wuc::ContainerVisual g_outline{nullptr};
 wuc::CompositionNineGridBrush g_line{nullptr};   // it keeps its width as the outline changes its size
 wuc::CompositionColorBrush g_fill{nullptr};
 unsigned g_generation = 0;   // of what moves the card: a step of an older one ends
@@ -129,7 +130,7 @@ RECT Destination() {
     return r;
 }
 
-void Outline(DropPlace place, LONG strip = 0) {   // what is under the strip is left out
+void Outline(DropPlace place) {
     const DropPlace was = std::exchange(g_card.aim, place);
     if (place == was) return;
     if (place == DropPlace::Cancel) {
@@ -137,11 +138,16 @@ void Outline(DropPlace place, LONG strip = 0) {   // what is under the strip is 
         return;
     }
     const RECT r = PartOf(place);
-    const float scale = g_card.mon.scale, left = float(std::max(r.left, strip)) / scale, wide = float(r.right) / scale - left;
+    const float scale = g_card.mon.scale, left = float(r.left) / scale, wide = float(r.right - r.left) / scale;
     if (was != DropPlace::Cancel) {
         ui::Move(g_outline, L"Offset.X", left, kOutlineMs);
         ui::Move(g_outline, L"Size.X", wide, kOutlineMs);
         return;
+    }
+    if (!IsWindowVisible(g_below->Hwnd())) {   // there is nothing in it yet, so nothing is seen of it on top
+        const HWND strip = SwitcherWindow();
+        g_below->Show(false);
+        SetWindowPos(g_below->Hwnd(), strip ? strip : g_layer->Hwnd(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     g_outline.StopAnimation(L"Offset.X");
     g_outline.StopAnimation(L"Size.X");
@@ -183,12 +189,14 @@ bool Send(HWND window, DropPlace place, Sent& sent) {   // to the front, to its 
 
 void WarmCard() {
     if (g_layer) return;
-    g_layer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, nullptr);   // the last two: input goes through it
-    SetLayeredWindowAttributes(g_layer->Hwnd(), 0, 255, LWA_ALPHA);
+    for (auto* layer : {&g_layer, &g_below}) {
+        *layer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, nullptr);   // the last two: input goes through it
+        SetLayeredWindowAttributes((*layer)->Hwnd(), 0, 255, LWA_ALPHA);
+    }
     const auto c = ui::Compositor();
     g_outline = c.CreateContainerVisual();
     g_outline.Opacity(0);
-    g_layer->Root().Children().InsertAtTop(g_outline);
+    g_below->Root().Children().InsertAtTop(g_outline);
     g_line = c.CreateNineGridBrush();
     g_line.IsCenterHollow(true);
     g_fill = c.CreateColorBrush();
@@ -225,6 +233,7 @@ bool OpenCard(HMONITOR monitor, HWND window) {
     g_line.Source(ui::Compositor().CreateColorBrush(ui::ColorOf(accent)));
     g_line.SetInsets(ui::Snap(kOutline, mon.scale));
     g_fill.Color(ui::ColorOf((accent & 0xFFFFFF) | kOutlineFill));
+    g_below->Place(monitor, {0, 0, mon.w, mon.h}, 1);
     g_layer->Place(monitor, {0, 0, mon.w, mon.h}, 1);
     g_layer->Show(false);
     RaiseEdges();
@@ -241,7 +250,7 @@ void MoveCard(const RECT& at) {
 DropPlace AimCard(LONG x, LONG strip) {
     if (!g_card.held) return DropPlace::Cancel;
     const DropPlace place = PlaceAt(float(x), float(g_card.mon.px.right - g_card.mon.px.left), float(strip), CanSnap(g_card.window));
-    Outline(place, strip);
+    Outline(place);
     return place;
 }
 
@@ -317,6 +326,7 @@ void CloseCard() {
     if (!g_card.window) return;
     ++g_generation;
     g_layer->Hide();
+    g_below->Hide();
     ui::JumpOpacity(g_outline, 0);
     const Card card = std::exchange(g_card, Card{});
     Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, at most %.1f ms apart, the longest step %.1f ms; in front after %.0f ms",
