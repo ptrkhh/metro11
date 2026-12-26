@@ -269,7 +269,8 @@ Four parts:
 ### 9.6 Switcher [P]
 
 - **Swipe in from the left edge:** the previous window (second in most-recent order) follows the finger as a live thumbnail card.
-  - Let go past a threshold: switch to it.
+  - Let go past a threshold: switch to it. It is always maximized then, whatever it was before [U, 2026-12-26].
+  - Pause first, and then drop it at the left or right side: it snaps there. With two apps side by side it takes that one's place [U, 2026-12-26].
   - A quick flick switches straight away.
   - Drag back to the edge: the switcher list opens.
   - Swipes soon after each other go further back through the windows, as in Windows 8. After a few seconds in one window, the next swipe brings the one before it again [U, 2026-12-24].

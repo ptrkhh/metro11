@@ -16,7 +16,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-05-metro11-design.md`, sections 9.3, 9.6, 9.7, 10, 11. Findings on the edges: `docs/prototypes/edge-spike-findings.md`.
 
 **How this plan is written:** as Plan 4c. Pure logic comes with its tests and signatures. UI tasks give behaviour, values and interfaces; the design inside those limits is the implementer's.
-- **Left out:** closing an app by dragging it down (spec 4); three windows side by side; replacing one half of a snapped pair on purpose; passing touches on to thin scrollbars at the edges (skipped by the user, 2026-12-24).
+- **Left out:** closing an app by dragging it down (spec 4); three windows side by side; passing touches on to thin scrollbars at the edges (skipped by the user, 2026-12-24).
 
 ## Decisions made before this plan
 
@@ -26,6 +26,8 @@ The user, 2026-12-24:
 - **One plan for all of it** [U], with a test version once the switcher works.
 - **With two apps snapped side by side,** what brings "the previous window" (the swipe, the top-left corner) skips the one that is in sight already, and brings the last one that isn't [U]. The strip still lists it.
 - **A drag from the top edge** takes the app under the finger, also if the one beside it is in use [U].
+- **A window that is switched to is always maximized,** also one that was snapped before [U, 2026-12-26].
+- **A swipe from the left that pauses** can be dropped at either side: the window snaps there. With two apps side by side it takes that side's place, and the other one stays [U, 2026-12-26].
 - **Win+Tab stays Windows' own** (Task View) [U, 2026-12-25]. The strip has no key of its own; Alt+Tab switches as ever.
 - **A picture dragged out of the strip** [U]: dropped in the middle, its window opens full screen; at the right side or just beside the strip, it snaps there; back on the strip, or with Esc, nothing changes. The strip stays while dragging, and an outline shows where the window would go. Over the strip there is none.
 
@@ -43,6 +45,7 @@ From the logs of the edge prototype and of metro11, 2026-12-24:
 
 Calls of this plan's own (each a [C] for the user to check on the device):
 - **Snap areas:** a quarter of the free width at each side.
+- **A pause** is 300 ms in which the finger stays within 12 DIP. The outline shows then, and from then on the place counts, not the speed.
 - **"A few seconds"** is 3. A window that was only passed on the way doesn't count as used; the one where the swipes end does, also if the user then chooses another at once.
 - **The strip:** 216 DIP wide, black, with a size of its own (Task 6b). Pictures 184 DIP wide with the window's title below, 16 DIP apart. All are the same size, whatever the window's: its picture fills the width and is cut off at the bottom, as in Windows 8 [U, 2026-12-26]. Start's button at the bottom is the same square, in the same place, as the bottom-left corner's [U, 2026-12-26].
 - **The mouse:** the top-left corner shows a picture of the previous window; a click switches, each further click goes further back. 24 DIP down along the edge, the strip opens.
@@ -301,6 +304,9 @@ void SnapWindow(HWND w, bool left, std::function<void(bool)> done);
 - **Dragging:** 12 DIP to the right out of a picture lifts it (up and down scrolls). It follows the pointer at 40% of the monitor's width; its place in the strip stays empty. An outline, 3 DIP in Start's accent on a 20% fill, shows `PlaceAt`; from one place to the next it moves in 167 ms.
 - Drop: Left and Right snap; Full is `GoTo`, then maximized if it can be, as forced maximize leaves a snapped window alone (in this order: `SwitchTo` restores a minimized one, which would undo it); Cancel lets it slide back in 250 ms. Esc, a second finger or a cancelled touch are Cancel.
 - The menu gets Snap left and Snap right, if `CanSnap`.
+- **Always maximized:** the swipe, a tap in the strip and a click on the corner's picture end maximized, also for a window that was snapped (a small dialog-like window that can't be, and those the user excluded from forced maximize, stay as they are). The card grows to the whole monitor then.
+- **The swipe that pauses:** once the finger has paused, the outline shows `PlaceAt` (no strip, so its left quarter counts too). Drop: Left and Right snap, Full ends maximized. Within 24 DIP of the edge there is no outline, and letting go opens the strip, as without a pause. Without a pause nothing changes: anywhere is Full.
+- **Replacing one of two:** C dropped on A's side of A and B leaves B where it is, in sight, and Windows' Snap Assist has nothing to offer.
 
 - [ ] **Step 1:** Build it. All tests pass. Commit: `feat: snap from the switcher`.
 
