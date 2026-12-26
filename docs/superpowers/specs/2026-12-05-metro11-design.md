@@ -274,7 +274,7 @@ Four parts:
   - Let go past a threshold: switch to it. It is always maximized then, whatever it was before [U, 2026-12-26].
   - Pause first, and then drop it at the left or right side: it snaps there. With two apps side by side it takes that one's place [U, 2026-12-26].
   - A quick flick switches straight away.
-  - Drag back to the edge: the switcher list opens.
+  - Drag back to the edge: the switcher list opens. On the way back it slides in with the finger, the nearer the more, and out again if the finger turns [U, 2026-12-26].
   - Swipes soon after each other go further back through the windows, as in Windows 8. After a few seconds in one window, the next swipe brings the one before it again [U, 2026-12-24].
   - With two apps snapped side by side, it skips the one that is in sight already and brings the last one that isn't; so does the top-left corner. The list still has it [U, 2026-12-24].
   - If no other window is open, the swipe does nothing.

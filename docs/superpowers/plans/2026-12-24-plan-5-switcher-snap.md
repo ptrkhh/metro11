@@ -330,6 +330,21 @@ From the user, 2026-12-26, asked whether to add smaller sizes: "No, just keep fa
 
 - [ ] **Step 1:** Build it. All tests pass. Compare pictures of the harness with the screenshot. Commit: `feat: the strip has Windows 8's measures`.
 
+### Task 7c: The strip comes with the finger
+
+From the user, 2026-12-26 [U]: "When swiping an app back to the left edge, there should be a hint where the strip half-appears. [...] The closer the finger is to the edge, the more of the strip slides in, the further the finger, the strip slides back out."
+
+**Files:** `src/app/card.*`, `switcher.*`, `src/core/edge_swipe.*` and test.
+
+- It begins once the swipe has been 80 DIP in (`commitDip`) and comes back: none of the strip at its own width from the edge, all of it at 24 DIP, in proportion between, both ways, as often as the finger turns.
+- Let go nearer than 80 DIP after that: the strip opens from where it is, and the card slides out. From 80 DIP on: as before, and the strip slides back out. A swipe that never got 80 DIP in shows nothing of it and is cancelled as before.
+- After a pause the outline goes where the strip would open, so Left is from 80 DIP to the quarter.
+- The strip lies over the card. It has no keyboard until it opens. Cancelled, lost, a second finger: it slides out, or is gone at once where the card is.
+- What it costs is spread over frames: nothing over 8 ms while the finger is down.
+
+- [ ] **Step 1:** Tests in core: how much of the strip shows for a list of positions, and what letting go does, with and without a turn.
+- [ ] **Step 2:** Build it. All tests pass. Commit: `feat: the strip slides in with the finger`.
+
 ### Task 8: The top edge
 
 **Files:** create `src/app/raw_touch.*`; modify `edges.*`, `card.*`, `app.cpp` (`WM_INPUT` hands its input on), `src/core/edge_geometry.*` and test, `src/app/CMakeLists.txt` (`hid.lib`).
