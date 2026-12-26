@@ -8,6 +8,7 @@
 
 namespace {
 constexpr LONG kOverlapPx = 2;   // two snapped halves count as side by side if they overlap by no more than this
+HWND g_wentTo = nullptr;         // GoTo's last
 
 bool OnTop(HWND w) { return (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
 
@@ -51,7 +52,10 @@ HWND SwitchableOf(HWND w) {
 
 HWND WindowInFront() {
     if (StartOpen()) return nullptr;
-    if (const HWND w = SwitchableOf(GetForegroundWindow())) return w;
+    // Right after GoTo there can be no foreground window for a moment (a slow or hung app): it is the one gone to then.
+    // ponytail: also if there is none for another reason, long after; it lasts milliseconds
+    const HWND front = GetForegroundWindow();
+    if (const HWND w = SwitchableOf(front ? front : g_wentTo)) return w;
     for (const HWND w : SwitchableWindows())
         if (!IsIconic(w) && !OnTop(w)) return w;
     return nullptr;
@@ -70,6 +74,11 @@ std::vector<HWND> OutOfSight() {
         return w != front && !covered && IsWindowArranged(w);
     });
     return all;
+}
+
+bool HasPicture(HWND w) {
+    const RECT at = VisibleFrame(w);
+    return IsIconic(w) || !IsRectEmpty(&at);
 }
 
 RECT VisibleFrame(HWND w) {
@@ -95,7 +104,8 @@ void SeeForeground(HWND w) {
 HWND PreviousWindow() {
     SeeForeground(GetForegroundWindow());
     std::vector<uintptr_t> open;
-    for (const HWND w : OutOfSight()) open.push_back(uintptr_t(w));
+    for (const HWND w : OutOfSight())
+        if (HasPicture(w)) open.push_back(uintptr_t(w));
     return HWND(Recent().Previous(open, uintptr_t(WindowInFront()), GetTickCount64()));
 }
 
@@ -105,6 +115,7 @@ bool GoTo(HWND w) {
     const HWND popup = GetLastActivePopup(w);
     const bool dialog = popup != w && !IsIconic(w) && IsWindowVisible(popup) && SwitchableOf(popup) == w;
     if (SwitchTo(dialog ? popup : w, ExeName(w)) != Switched::Yes) return false;
+    g_wentTo = w;
     CloseStart(true);   // losing the foreground closes it too, but not at once while Windows' question about an app is open
     return true;
 }

@@ -22,4 +22,5 @@ private:
 
 // Runs `step` once per frame of the display, until it returns false; `ms` is the time since this call. What the compositor
 // can't move, live pictures, moves this way. Several can run at once, and a step may call this. Without any it costs nothing.
-void EveryFrame(std::function<bool(double ms)> step);
+// False: there is no clock, so it never runs; once it was true, it always is.
+bool EveryFrame(std::function<bool(double ms)> step);

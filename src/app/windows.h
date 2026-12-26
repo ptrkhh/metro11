@@ -14,6 +14,7 @@ HWND SwitchableOf(HWND w);   // the one that w belongs to: w itself, or the wind
 // or always on top. With Start open there is none
 HWND WindowInFront();
 std::vector<HWND> OutOfSight();   // SwitchableWindows without the snapped ones in sight beside the one in front
+bool HasPicture(HWND w);          // some programs have a window with a title but of size 0: there is nothing to show of it
 RECT VisibleFrame(HWND w);        // on the screen: GetWindowRect has invisible borders, and sticks out of it when maximized
 
 RecentWindows& Recent();          // of windows as numbers, fed with SeeForeground
@@ -21,5 +22,5 @@ void SeeForeground(HWND w);       // the foreground hook's: w has come to the fr
 HWND PreviousWindow();            // what a swipe brings now. Null: there is no other window
 
 // How every tap, key and gesture brings a window forward: restored if it is minimized, or its dialog if one is open. Start
-// closes. False: Windows refused, and all is as it was.
+// closes. False: Windows refused. Then only a minimized one may have changed: it was asked to come back before that.
 bool GoTo(HWND w);

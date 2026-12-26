@@ -254,7 +254,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         Log("app: Explorer restarted");
-        CloseStart(false);   // the calls below wait on the new Explorer, and with Start open the watchdog allows 2-3 s
+        CloseCard();   // the calls below wait on the new Explorer: it would stay over the whole screen for that long
+        CloseStart(false);   // and with Start open the watchdog allows 2-3 s
         AddTrayIcon(hwnd);
         const WindowsSettings w = RealWindowsSettings();
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);

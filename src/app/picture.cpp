@@ -96,18 +96,24 @@ void LivePicture::Place(const RECT& px, BYTE opacity) {
     if (old) DwmUnregisterThumbnail(old);
 }
 
-void EveryFrame(std::function<bool(double ms)> step) {
-    if (!g_window) {
+bool EveryFrame(std::function<bool(double ms)> step) {
+    static bool ready = false;
+    if (!ready) {   // what failed is tried again the next time
         WNDCLASSW wc{};
         wc.lpfnWndProc = FrameProc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = L"metro11-frames";
         RegisterClassW(&wc);
-        g_window = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
-        g_wanted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        if (!g_window || !g_wanted) Log("picture: no frame clock (error %lu)", GetLastError());
+        if (!g_window) g_window = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+        if (g_window && !g_wanted) g_wanted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!g_window || !g_wanted) {
+            Log("picture: no frame clock (error %lu)", GetLastError());
+            return false;
+        }
         std::thread(WaitForFrames).detach();
+        ready = true;
     }
     g_running.push_back({std::move(step), Clock::now()});
     SetEvent(g_wanted);
+    return true;
 }

@@ -22,7 +22,8 @@ using Clock = std::chrono::steady_clock;
 
 constexpr float kWidth = 0.4f;     // of the monitor's
 constexpr double kLandMs = 250;    // it grows for so long
-constexpr double kLandedMs = 300;  // and is gone by then, also if its window isn't there
+constexpr double kLandedMs = 300;  // and is gone by then, counted from letting go, also if its window isn't there
+constexpr double kFrameMs = 17;    // about one frame
 constexpr int kBackMs = 167;       // back out at the edge
 
 std::unique_ptr<ui::Layer> g_layer;
@@ -38,15 +39,23 @@ struct Card {
     // for the log
     std::wstring program;
     int frames = 0;          // while it was held
-    double openMs = 0, heldMs = 0, longestMs = 0;   // longest: from one of those frames to the next
+    double openMs = 0, heldMs = 0;
+    double gapMs = 0;        // the longest from one of those frames to the next
+    double stepMs = 0;       // the longest the UI thread took for one frame, held or not
     double frontMs = -1;     // from letting go to its window being in front; -1: it wasn't
     const char* end = "closed under the finger";
 } g_card;
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
-void Run(std::function<bool(double ms)> step) {   // instead of what moved the card before
-    EveryFrame([generation = ++g_generation, step = std::move(step)](double ms) { return generation == g_generation && step(ms); });
+bool Run(std::function<bool(double ms)> step) {   // instead of what moved the card before. False: there is no frame clock
+    return EveryFrame([generation = ++g_generation, step = std::move(step)](double ms) {
+        if (generation != g_generation) return false;
+        const auto start = Clock::now();
+        const bool on = step(ms);
+        if (on) g_card.stepMs = std::max(g_card.stepMs, MsSince(start));   // else the card has gone
+        return on;
+    });
 }
 
 void Show(const RECT& at) {
@@ -89,7 +98,7 @@ bool Hold(double ms) {
         return false;
     }
     ++g_card.frames;
-    g_card.longestMs = std::max(g_card.longestMs, ms - g_card.heldMs);
+    g_card.gapMs = std::max(g_card.gapMs, ms - g_card.heldMs);
     g_card.heldMs = ms;
     Show(g_card.at);
     return true;
@@ -119,11 +128,14 @@ bool OpenCard(HMONITOR monitor, HWND window) {
     g_card.size = {std::lround(float(source.cx) * scale), std::lround(float(source.cy) * scale)};
     g_card.held = true;
     g_card.program = ExeName(window);
+    if (!Run(Hold)) {   // nothing would ever move the card, or close it
+        g_card = {};
+        return false;
+    }
     g_layer->Place(monitor, {0, 0, mon.w, mon.h}, 1);
     g_layer->Show(false);
     RaiseEdges();
     g_card.openMs = MsSince(start);
-    Run(Hold);
     return true;
 }
 
@@ -152,7 +164,7 @@ bool LandCard() {
         if (front && g_card.frontMs < 0) g_card.frontMs = MsSince(letGo);
         const RECT now = Destination();
         const bool there = EqualRect(&g_card.at, &now);   // since the last frame
-        if (ms >= kLandedMs || !IsWindow(w) || (ms >= kLandMs && there && front && FillsScreen(w))) {
+        if (MsSince(letGo) >= kLandedMs - kFrameMs || !IsWindow(w) || (ms >= kLandMs && there && front && FillsScreen(w))) {
             if (start && !StartOpen()) CloseStart(false);   // its background would still be fading, over the window
             CloseCard();
             return false;
@@ -187,18 +199,21 @@ void CloseCard() {
     ++g_generation;
     g_layer->Hide();
     const Card card = std::exchange(g_card, Card{});
-    Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, the longest %.1f ms; in front after %.0f ms", card.program.c_str(), card.end,
-        card.openMs, card.frames, card.heldMs, card.longestMs, card.frontMs);
+    Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, at most %.1f ms apart, the longest step %.1f ms; in front after %.0f ms",
+        card.program.c_str(), card.end, card.openMs, card.frames, card.heldMs, card.gapMs, card.stepMs, card.frontMs);
 }
 
 bool CardSwipeBegin(HMONITOR monitor) {
     if (SplashOpen() || Dragging()) return false;
+    const auto start = Clock::now();
     const HWND window = PreviousWindow();
     if (!window) return false;
     const bool charms = CharmsShowing();
     CloseCharms(true);   // and any menu
     if (charms) ui::RestoreForeground();
-    return OpenCard(monitor, window);
+    if (!OpenCard(monitor, window)) return false;
+    g_card.openMs = MsSince(start);   // all that the finger waited for
+    return true;
 }
 
 void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its middle stay at the finger
