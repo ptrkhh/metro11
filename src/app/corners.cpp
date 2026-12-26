@@ -1,36 +1,68 @@
 #include "corners.h"
 #include <shellscalingapi.h>
+#include <limits>
 #include "charms.h"
 #include "edges.h"
 #include "hot_corner.h"
 #include "look.h"
+#include "menu.h"
 #include "start_corner.h"
 #include "start_tip.h"
 #include "switcher.h"
 #include "ui.h"
 
 namespace {
-HotCorner g_corner{CornerParams{8, 24, 8, look::kBarWidth}};
-float g_cornerScale = 1;   // the charms size g_corner was made for: its bar column is the bar's width in Windows' DIPs
-HMONITOR g_monitor = nullptr;
+HotCorner g_corner, g_left;   // the right ones; the top-left one
+float g_cornerScale = 0;   // the charms size they were made for: their column is the bar's or strip's width in Windows' DIPs
+HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
+
+// The window used before; sliding down from there, the switcher's strip, which goes when the cursor leaves it.
+void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool held) {
+    if (SwitcherOpen() && MenuOpen()) return;   // the strip stays with its menu, wherever the cursor is
+    const bool away = g_left.Active() && m != g_leftMonitor;   // it left for another monitor
+    g_leftMonitor = m;
+    const bool outer = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
+                       !MonitorFromPoint({c.x, r.top - 1}, MONITOR_DEFAULTTONULL);
+    switch (g_left.Update(away ? std::numeric_limits<float>::max() : float(c.x - r.left) / scale, float(c.y - r.top) / scale,
+                          float(r.bottom - r.top) / scale, outer && !held)) {
+    case CornerEvent::Hint:
+        if (!SwitcherHint(m)) g_left.Reset();
+        break;
+    case CornerEvent::Open:
+        OpenSwitcher(m, true);
+        break;
+    case CornerEvent::Hide:
+        CloseSwitcher(true);
+        break;
+    case CornerEvent::None:
+        break;
+    }
+}
 }   // namespace
 
 void PollCorners(POINT c) {
+    PollSwitcher(c);
     if (TouchedLately()) {   // a touch moved the cursor: corners are for pointing, not touch [C]
         ResetStartCorner();  // no tip stays up, and a tap on the corner's pixel shows none later
+        if (!SwitcherOpen()) {   // the same for the top-left corner
+            CloseSwitcher(true);
+            g_left.Reset();
+        }
         return;
     }
     const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
     if (held && !g_corner.Active()) {   // dragging a window, scrollbar or file into a corner shows nothing [U]
         g_corner.Reset();               // nor does letting go there: the corner counts again once the cursor has left it
+        if (!g_left.Active()) g_left.Reset();   // a press on the hint, or in the strip and out of it, goes on
         if (!g_tip.Showing()) g_tip.Reset();   // a press on the tip itself goes on
         return;
     }
-    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
+    if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the columns are wider or narrower now
         g_cornerScale = ui::UiScale();
         g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
+        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = look::kSwitcherWidth * g_cornerScale + 24, .bottom = false}};   // only the corner's own pixel
     }
     const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     if (m != g_monitor) {   // the cursor went to another monitor
@@ -45,6 +77,7 @@ void PollCorners(POINT c) {
     if (!GetMonitorInfoW(m, &mi) || FAILED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return;
     const float scale = float(dpiX) / 96.0f;
     const RECT& r = mi.rcMonitor;
+    PollSwitcherCorner(c, m, r, scale, held);   // before the others: what it shows goes before theirs comes
     const bool outer = !MonitorFromPoint({r.right, c.y}, MONITOR_DEFAULTTONULL);   // no monitor beyond this edge
     // The bottom-left corner: Start's tip. Its pixel counts only on outer edges, as the right corners do.
     const bool leftOuter = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
@@ -80,6 +113,9 @@ void PollCorners(POINT c) {
 }
 
 void ResetCorners() { g_corner.Reset(); }
+void ResetSwitcherCorner() {
+    if (g_left.Active()) g_left.Reset();   // else the cursor has left it: it counts again
+}
 
 void ResetStartCorner() {
     if (g_tip.Showing()) HideStartTip();

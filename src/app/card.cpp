@@ -46,6 +46,7 @@ struct Card {
     double frontMs = -1;     // from letting go to its window being in front; -1: it wasn't
     const char* end = "closed under the finger";
 } g_card;
+HMONITOR g_noCard = nullptr;   // where a swipe goes on without a card
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
@@ -208,7 +209,10 @@ bool CardSwipeBegin(HMONITOR monitor) {
     if (SplashOpen() || Dragging() || SwitcherOpen()) return false;
     const auto start = Clock::now();
     const HWND window = PreviousWindow();
-    if (!window) return false;
+    if (!window) {   // two apps side by side and no other: Back opens the strip all the same, which has the other one
+        g_noCard = monitor;
+        return true;
+    }
     const bool charms = CharmsShowing();
     CloseCharms(true);   // and any menu
     if (charms) ui::RestoreForeground();
@@ -224,6 +228,10 @@ void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its m
 }
 
 void CardSwipeEnd(SwipeResult result) {
+    if (const HMONITOR monitor = std::exchange(g_noCard, nullptr)) {
+        if (result == SwipeResult::Back) OpenSwitcher(monitor);   // nothing if there is no other window at all
+        return;
+    }
     if (!g_card.held) return;   // it closed under the finger
     const HWND window = g_card.window;
     if (result == SwipeResult::Commit && LandCard()) {

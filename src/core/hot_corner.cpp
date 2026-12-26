@@ -3,8 +3,9 @@
 
 HotCorner::HotCorner(CornerParams p) : p_(p) {}
 
-CornerEvent HotCorner::Update(float fromRight, float y, float height, bool outer) {
-    const bool inCorner = outer && fromRight <= 0.0f && (y < p_.cornerDip || y > height - p_.cornerDip);
+CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool outer) {
+    const bool inCorner = outer && fromEdge <= 0.0f &&
+                          ((p_.top && y < p_.cornerDip) || (p_.bottom && y > height - p_.cornerDip));
     switch (state_) {
     case State::Idle:
         if (!inCorner) armed_ = true;
@@ -13,14 +14,14 @@ CornerEvent HotCorner::Update(float fromRight, float y, float height, bool outer
         startY_ = y;
         return CornerEvent::Hint;
     case State::Hint:
-        if (fromRight > p_.barDip) break;
-        if (fromRight <= p_.edgeDip && std::abs(y - startY_) >= p_.slideDip) {
+        if (fromEdge > p_.barDip) break;
+        if (fromEdge <= p_.edgeDip && std::abs(y - startY_) >= p_.slideDip) {
             state_ = State::Open;
             return CornerEvent::Open;
         }
         return CornerEvent::None;
     case State::Open:
-        if (fromRight > p_.barDip) break;
+        if (fromEdge > p_.barDip) break;
         return CornerEvent::None;
     }
     state_ = State::Idle;   // the cursor left the bar's column

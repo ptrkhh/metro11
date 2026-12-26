@@ -21,7 +21,9 @@
 #include "motion.h"
 #include "pan_velocity.h"
 #include "picture.h"
+#include "splash.h"
 #include "start.h"
+#include "start_edit.h"
 #include "start_tip.h"
 #include "turn.h"
 #include "ui.h"
@@ -38,6 +40,7 @@ constexpr double kFillMs = 3;            // new pictures and titles take so long
 constexpr int kUnderCard = 2;            // so many frames it stays under the card of the chosen window: that shows with its first
 constexpr ULONGLONG kTouchpadMs = 500;   // after a touchpad's fine step, a whole notch is the touchpad's too
 constexpr int kNothing = -1, kStart = -2;   // under a pointer, instead of an entry
+constexpr double kInFrontMs = 1000;      // so long at most the hint waits for the window it went to
 
 // The pictures lie over all else in their window, and only the UI thread can move them. So it moves the titles and the frame
 // too, in the same step for each frame, and the row with Start's button is a window of its own, over them.
@@ -94,6 +97,17 @@ struct Press {              // the one pointer down on it
 } g_press;
 PanVelocity g_velocity;
 std::optional<D2D1_POINT_2F> g_mouse;   // while it is over the strip
+
+std::unique_ptr<ui::Layer> g_hintLayer;
+struct Hint {
+    HMONITOR monitor = nullptr;   // null: the cursor isn't at the corner
+    HWND window = nullptr;        // what it shows. Null: there is no window to go to, and nothing on the screen
+    HWND pressed = nullptr;       // what it showed as the first button went down on it
+    HWND went = nullptr;          // where the last click went
+    std::unique_ptr<LivePicture> picture;
+    SIZE size{};                  // in pixels
+    Clock::time_point start, wentAt;   // as it began to slide in; ... and of that click
+} g_hint;
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 LONG Px(float dip) { return std::lround(dip * g_mon.scale); }
@@ -167,13 +181,17 @@ void MakeLabel(Entry& e) {
     PlaceLabel(e);
 }
 
+SIZE Fit(SIZE s, LONG side) {   // a picture's: as wide as `side`, and no higher than that
+    const float scale = float(side) / float(std::max(s.cx, s.cy));
+    return {std::max(1L, std::lround(float(s.cx) * scale)), std::max(1L, std::lround(float(s.cy) * scale))};
+}
+
 void Arrange() {   // where each picture belongs, one below the other
     const LONG side = Px(look::kSwitcherPicture), gap = Px(look::kSwitcherGap);
     LONG y = gap;
     for (Entry& e : g_entries) {
         const SIZE s = e.source.cx > 0 && e.source.cy > 0 ? e.source : SIZE{g_mon.px.right - g_mon.px.left, g_mon.px.bottom - g_mon.px.top};
-        const float scale = float(side) / float(std::max(s.cx, s.cy));   // as wide as the strip allows, and no higher than that
-        const LONG w = std::max(1L, std::lround(float(s.cx) * scale)), h = std::max(1L, std::lround(float(s.cy) * scale));
+        const auto [w, h] = Fit(s, side);
         const LONG x = (Px(look::kSwitcherWidth) - w) / 2;
         e.at = {x, y, x + w, y + h};
         PlaceLabel(e);
@@ -318,6 +336,8 @@ void Leave() {   // what every way of closing begins with; what moves is the cal
     CloseMenu(true);   // it gives the foreground back to the strip
     if (GetForegroundWindow() == g_layer->Hwnd()) ui::RestoreForeground();
     g_active = false;
+    ResetSwitcherCorner();   // a cursor resting there doesn't bring it back
+    RaiseEdges();            // a swipe from the left counts again
 }
 
 void Choose(int i) {
@@ -511,8 +531,90 @@ bool StripMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {   // both w
     return false;
 }
 
+RECT HintAt() {   // in pixels from the monitor's top left: it slides in
+    const float t = std::min(float(MsSince(g_hint.start)) / float(motion::kEdgeUiMs), 1.0f);
+    const LONG x = std::lround(float(g_hint.size.cx) * (MainCurveAt(t) - 1));
+    return {x, 0, x + g_hint.size.cx, g_hint.size.cy};
+}
+
+void SetHint(HWND w) {
+    auto picture = w ? std::make_unique<LivePicture>(g_hintLayer->Hwnd(), w) : nullptr;
+    const SIZE source = picture ? picture->Source() : SIZE{};
+    g_hint.window = w;
+    if (source.cx <= 0 || source.cy <= 0) {
+        g_hintLayer->Hide();
+        g_hint.picture.reset();
+        return;
+    }
+    const float scale = ui::MonitorOf(g_hint.monitor).scale;
+    g_hint.size = Fit(source, std::lround(look::kSwitcherPicture * scale));
+    picture->Place(HintAt());
+    std::swap(g_hint.picture, picture);   // the old one goes only now
+    g_hintLayer->Place(g_hint.monitor, {0, 0, float(g_hint.size.cx) / scale, float(g_hint.size.cy) / scale});
+    g_hintLayer->Show(false);   // also over the card of the last click, which grows out from under it
+    RaiseEdges();
+}
+
+void DropHint() {
+    if (!g_hint.monitor) return;
+    g_hintLayer->Hide();
+    g_hint = {};
+}
+
+void LookAtHint() {
+    if (!g_hint.monitor) return;
+    if (SplashOpen() || Dragging()) {
+        CloseSwitcher(true);
+        return;
+    }
+    if (g_hint.went) {
+        if (WindowInFront() == g_hint.went) Recent().Went(uintptr_t(g_hint.went), GetTickCount64());   // the walk goes on while the mouse is here: the picture doesn't change by itself
+        else if (MsSince(g_hint.wentAt) < kInFrontMs) return;   // not in front yet: PreviousWindow would take the user for back where they were
+        else g_hint.went = nullptr;
+    }
+    const HWND w = PreviousWindow();
+    if (w != g_hint.window) SetHint(w);
+    else if (g_hint.picture) g_hint.picture->Place(HintAt());   // its window may have come back from minimized (LivePicture::Place)
+}
+
+void TakeHint() {
+    const HWND w = g_hint.window;
+    const RECT at = HintAt();
+    if (OpenCard(g_hint.monitor, w)) {
+        MoveCard(at);
+        if (!LandCard()) {   // Windows refused: all stays
+            LeaveCard(at, 0);
+            return;
+        }
+    } else if (!GoTo(w)) {
+        return;
+    }
+    Recent().Went(uintptr_t(w), GetTickCount64());   // as by a swipe: the next click goes further back
+    g_hint.went = w;
+    g_hint.wentAt = Clock::now();
+}
+
+bool HintMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {
+    switch (msg) {
+    case WM_POINTERDOWN:   // a right click does nothing, nor does one before it shows the next window
+        g_hint.pressed = IS_POINTER_FIRSTBUTTON_WPARAM(wp) && g_hint.window != g_hint.went ? g_hint.window : nullptr;
+        return true;
+    case WM_POINTERUP: {   // on it, and it still shows the same: the click landed on our window, so Windows lets us take the foreground
+        const HWND pressed = std::exchange(g_hint.pressed, nullptr);
+        POINTER_INFO pi{};
+        RECT r{};
+        if (pressed && pressed == g_hint.window && !IS_POINTER_CANCELED_WPARAM(wp) && GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi) &&
+            GetWindowRect(g_hintLayer->Hwnd(), &r) && PtInRect(&r, pi.ptPixelLocation))
+            TakeHint();
+        return true;
+    }
+    }
+    return false;
+}
+
 void Create() {
     if (g_layer) return;
+    g_hintLayer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, HintMessage);
     g_layer = std::make_unique<ui::Layer>(0, StripMessage);
     g_row = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE, StripMessage);
     SetWindowLongPtrW(g_row->Hwnd(), GWLP_HWNDPARENT, LONG_PTR(g_layer->Hwnd()));   // so it stays over the strip when that is activated
@@ -558,7 +660,27 @@ void WarmSwitcher() {
     g_told = false;
 }
 
-void OpenSwitcher(HMONITOR monitor) {
+bool SwitcherHint(HMONITOR monitor) {
+    if (SwitcherOpen() || SplashOpen() || Dragging()) return false;
+    Create();
+    g_hint = {.monitor = monitor, .start = Clock::now()};
+    SetHint(PreviousWindow());
+    EveryFrame([start = g_hint.start](double ms) {
+        if (!g_hint.picture || g_hint.start != start) return false;
+        g_hint.picture->Place(HintAt());
+        return ms < double(motion::kEdgeUiMs);
+    });
+    return true;
+}
+
+void PollSwitcher(POINT cursor) {
+    LookAtHint();
+    // The hidden taskbar comes up over it when the mouse reaches the bottom edge. As the corner's tip, it is shown after that.
+    RECT row{};
+    if (g_state == State::Open && GetWindowRect(g_row->Hwnd(), &row) && PtInRect(&row, cursor)) g_row->Show(false);
+}
+
+void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     if (g_state == State::Open) return;
     const auto start = Clock::now();
     const HWND front = WindowInFront();   // before one of ours changes that
@@ -571,6 +693,8 @@ void OpenSwitcher(HMONITOR monitor) {
     if (!Kick()) return;   // nothing would ever move it
     CloseCharms(true);     // and any menu
     ResetStartCorner();    // nor is the corner's tip up with it
+    DropHint();
+    if (!byMouse) ResetSwitcherCorner();   // the cursor doesn't matter
     ui::RememberForeground();
     g_front = front;
     g_monitor = monitor;
@@ -594,6 +718,8 @@ void OpenSwitcher(HMONITOR monitor) {
 }
 
 void CloseSwitcher(bool animate) {
+    DropHint();
+    ResetSwitcherCorner();
     if (g_state == State::Hidden) return;
     if (g_state == State::Open) {
         Leave();
@@ -606,6 +732,7 @@ void CloseSwitcher(bool animate) {
 }
 
 bool SwitcherOpen() { return g_state == State::Open; }
+HWND SwitcherWindow() { return g_state == State::Open ? g_layer->Hwnd() : nullptr; }
 
 void SwitcherForeground(HWND w) {   // a strip that Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here
     if (g_state == State::Open && !g_active && w && !ui::IsOurs(w)) CloseSwitcher(true);

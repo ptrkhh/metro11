@@ -6,8 +6,8 @@
 // The card: a live picture of a window, over everything, for as long as a finger leads it and until it has landed (spec 9.6).
 // No input reaches it. There is one at a time. Places are pixels from the monitor's top left. UI thread only.
 
-// From the left edge: the window used before comes along with the finger (false: there is none, or something else is going
-// on), and to the front on Commit; Back opens the switcher.
+// From the left edge: the window used before comes along with the finger, if there is one, and to the front on Commit; Back
+// opens the switcher. False: something else is going on.
 bool CardSwipeBegin(HMONITOR monitor);
 void CardSwipeTrack(D2D1_POINT_2F finger);   // DIPs from the monitor's top left
 void CardSwipeEnd(SwipeResult result);

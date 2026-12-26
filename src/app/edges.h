@@ -13,4 +13,4 @@ void SetRightStripWidth(float dip);   // the tray menu's choice; a new one rebui
 void PollEdges(POINT cursor);   // every ~50 ms: a click-through strip comes back once the cursor is 16 DIP away
 void OnRawTouch();              // WM_INPUT from the touchscreen: touch is in use, so the strips catch it again
 bool TouchedLately();           // a touchscreen contact within the last half second
-void RaiseEdges();              // in their places, above our own windows and any other topmost window
+void RaiseEdges();              // in their places, above our own windows and any other topmost window; the left ones below the switcher

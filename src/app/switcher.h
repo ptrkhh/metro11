@@ -4,10 +4,16 @@
 // The switcher's strip (spec 9.6): down the left edge a live picture of every open window but the one in front, the last used
 // first, and Start at the bottom. Which there are, and in what order, is settled as it opens; what closes goes, what opens
 // comes last. UI thread only.
-void OpenSwitcher(HMONITOR monitor);   // nothing if it is open, or no other window is
-// It gives the foreground back if it has it. animate false: at once, also when it is sliding out already (mode exit, display
-// change).
+// Nothing if it is open, or no other window is. byMouse: from its corner, which closes it when the cursor leaves it (corners.cpp).
+void OpenSwitcher(HMONITOR monitor, bool byMouse = false);
+// The corner's hint goes too, at once. The strip gives the foreground back if it has it. animate false: it goes at once, also
+// when it is sliding out already (mode exit, display change).
 void CloseSwitcher(bool animate);
 bool SwitcherOpen();                    // not once it is on its way out
+HWND SwitcherWindow();                  // null unless it is open
+// The top-left corner's hint: a live picture of the window that a swipe would bring, if there is one. A click goes there, and
+// it shows the next one. False: something else is going on.
+bool SwitcherHint(HMONITOR monitor);
+void PollSwitcher(POINT cursor);        // every ~50 ms: what the hint shows, and that the taskbar doesn't cover Start's button
 void SwitcherForeground(HWND window);   // another window took the foreground (the mode's hook in edges.cpp)
 void WarmSwitcher();                    // mode start: its windows, and what it says once per start of the mode it may say again

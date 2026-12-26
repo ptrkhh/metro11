@@ -284,6 +284,7 @@ void RefreshEdges() {
         ShowWindow(s.hwnd, SW_SHOWNOACTIVATE);
         Log("edges: strip on %ld,%ld-%ld,%ld at %u dpi", s.rect.left, s.rect.top, s.rect.right, s.rect.bottom, s.dpi);
     }
+    if (SwitcherWindow()) RaiseEdges();   // the new left ones came over it
 }
 
 void PollEdges(POINT cursor) {
@@ -301,8 +302,9 @@ void OnRawTouch() {   // this touch already has its target; the next one is ours
 }
 
 void RaiseEdges() {
+    const HWND switcher = SwitcherWindow();   // while it is open a swipe from the left does nothing, and its pictures reach to the edge
     for (const Strip& s : g_strips)
-        SetWindowPos(s.hwnd, HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
+        SetWindowPos(s.hwnd, s.edge == Edge::Left && switcher ? switcher : HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
                      s.rect.bottom - s.rect.top, SWP_NOACTIVATE);
 }
 

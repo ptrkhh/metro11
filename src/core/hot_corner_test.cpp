@@ -37,6 +37,24 @@ int main() {
         CHECK(c.Update(0, 0, h, false) == CornerEvent::None);
         CHECK(c.Update(0.8f, 0, h, true) == CornerEvent::None);   // the next column in, at 125% (1 px = 0.8 DIP)
     }
+    {   // only the top corner, as at the left edge: the bottom one never answers, also from the open state on
+        HotCorner c{CornerParams{.bottom = false}};
+        CHECK(c.Update(0, 799, h, true) == CornerEvent::None);
+        CHECK(c.Update(0, 760, h, true) == CornerEvent::None);
+        CHECK(!c.Active());
+        CHECK(c.Update(0, 0, h, true) == CornerEvent::Hint);
+        CHECK(c.Update(0, 30, h, true) == CornerEvent::Open);
+        CHECK(c.Update(200, 799, h, true) == CornerEvent::Hide);
+        CHECK(c.Update(0, 799, h, true) == CornerEvent::None);
+    }
+    {   // only the bottom corner
+        HotCorner c{CornerParams{.top = false}};
+        CHECK(c.Update(0, 0, h, true) == CornerEvent::None);
+        CHECK(c.Update(0, 40, h, true) == CornerEvent::None);
+        CHECK(!c.Active());
+        CHECK(c.Update(0, 799, h, true) == CornerEvent::Hint);
+        CHECK(c.Update(0, 770, h, true) == CornerEvent::Open);
+    }
     {   // after a reset, the corner counts again only once the cursor has left it
         HotCorner c;
         CHECK(c.Update(0, 0, h, true) == CornerEvent::Hint);
