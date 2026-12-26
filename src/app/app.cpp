@@ -309,6 +309,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (GetCursorPos(&cursor)) {   // fails on the secure desktop (UAC, Ctrl+Alt+Del)
                 PollEdges(cursor);
                 PollCorners(cursor);
+            } else {
+                LoseSwipe();
             }
             // At sign-in: the user opened Start by hand, so that is done, also if they close it before the timer's next tick.
             if (StartOpen() && g_taskbar && !Apps()->empty()) KillTimer(hwnd, kSigninTimer);
@@ -332,7 +334,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_INPUT:   // a touchscreen contact, from the raw-input sink edges.cpp registered
-        OnRawTouch();
+        OnRawTouch(reinterpret_cast<HRAWINPUT>(lp));
         break;       // DefWindowProc frees the input
     case WM_DISPLAYCHANGE:   // a monitor came, went, rotated or changed resolution
         OnDisplayChange();

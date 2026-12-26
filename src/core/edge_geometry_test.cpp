@@ -5,6 +5,11 @@ static bool Same(const RECT& a, const RECT& b) {
     return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
 }
 
+static bool At(float x, float y, DWORD orientation, const RECT& monitor, LONG wantX, LONG wantY) {
+    const POINT p = OnMonitor(x, y, orientation, monitor);
+    return p.x == wantX && p.y == wantY;
+}
+
 int main() {
     const RECT land{0, 0, 1920, 1280};   // 150% scale = 144 dpi
     CHECK(Same(StripRect(Edge::Left, land, 144, 4.0f), RECT{0, 0, 6, 1280}));
@@ -34,4 +39,38 @@ int main() {
     const RECT right{1914, 0, 1920, 1280};
     CHECK(!StripShouldReturn(right, 144, 16.0f, POINT{1900, 10}));
     CHECK(StripShouldReturn(right, 144, 16.0f, POINT{1880, 10}));
+
+    // the top edge: 12 DIP at 125% is 15 px, and its last row is still less than 12 DIP in
+    CHECK(Same(StripRect(Edge::Top, beside, 120, kTopStripDip), RECT{1920, -200, 4480, -185}));
+    CHECK(InwardDip(Edge::Top, beside, 120, POINT{2000, -200}) == 0.0f);
+    CHECK(InwardDip(Edge::Top, beside, 120, POINT{2000, -186}) < 12.0f);
+    CHECK(InwardDip(Edge::Top, beside, 120, POINT{2000, -50}) == 120.0f);
+
+    // The touchscreen's own corners, named as it is built in, on the screen however the device is turned.
+    const RECT wide{1920, -200, 3840, 1000}, tall{-1200, 100, 0, 2020};
+    // as it is built in
+    CHECK(At(0, 0, DMDO_DEFAULT, wide, 1920, -200));   // top left
+    CHECK(At(1, 0, DMDO_DEFAULT, wide, 3839, -200));   // top right
+    CHECK(At(0, 1, DMDO_DEFAULT, wide, 1920, 999));    // bottom left
+    CHECK(At(1, 1, DMDO_DEFAULT, wide, 3839, 999));    // bottom right
+    // turned clockwise: its left edge is at the top, its bottom left corner is the screen's top left one
+    CHECK(At(0, 0, DMDO_90, tall, -1, 100));
+    CHECK(At(1, 0, DMDO_90, tall, -1, 2019));
+    CHECK(At(0, 1, DMDO_90, tall, -1200, 100));
+    CHECK(At(1, 1, DMDO_90, tall, -1200, 2019));
+    // upside down
+    CHECK(At(0, 0, DMDO_180, wide, 3839, 999));
+    CHECK(At(1, 0, DMDO_180, wide, 1920, 999));
+    CHECK(At(0, 1, DMDO_180, wide, 3839, -200));
+    CHECK(At(1, 1, DMDO_180, wide, 1920, -200));
+    // turned the other way: its right edge is at the top, its top right corner is the screen's top left one
+    CHECK(At(0, 0, DMDO_270, tall, -1200, 2019));
+    CHECK(At(1, 0, DMDO_270, tall, -1200, 100));
+    CHECK(At(0, 1, DMDO_270, tall, -1, 2019));
+    CHECK(At(1, 1, DMDO_270, tall, -1, 100));
+    // a place that isn't the same from two sides: a quarter along the top as built in, right below it
+    CHECK(At(0.25f, 0, DMDO_90, RECT{0, 0, 1201, 1921}, 1200, 480));
+    CHECK(At(0.25f, 0, DMDO_270, RECT{0, 0, 1201, 1921}, 0, 1440));
+    // a touchscreen that reports a little more than it says it does
+    CHECK(At(1.01f, -0.01f, DMDO_DEFAULT, wide, 3839, -200));
 }

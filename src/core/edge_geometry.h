@@ -6,6 +6,8 @@
 // classic scrollbar at the right edge stays reachable by touch). Windows 11's thin scrollbars that hug the edge stay
 // under the strip at any width that still catches swipes: drag those by touchpad, mouse or pen, or pan the content.
 inline constexpr float kLeftStripDip = 8.0f, kRightStripDip = 4.0f;
+// At the top: as wide as the zone in which a swipe from there may begin, or the app would get the touch as well.
+inline constexpr float kTopStripDip = 12.0f;
 
 // Units are physical pixels unless a name ends in Dip.
 // The strip along one edge of a monitor; width = max(1, lround(widthDip * dpi / 96)).
@@ -15,3 +17,7 @@ float InwardDip(Edge e, const RECT& monitor, UINT dpi, POINT p);
 // True once the cursor is more than marginDip from the strip: Chebyshev distance to the strip's nearest pixel
 // (0 inside), converted to DIPs like InwardDip.
 bool StripShouldReturn(const RECT& strip, UINT dpi, float marginDip, POINT cursor);
+// The pixel of `monitor` under a contact. x and y go from 0 to 1 across the touchscreen as it is built in, from its own top
+// left; `orientation` is the display's (DMDO_DEFAULT, _90, _180, _270). With DMDO_90 the device is turned clockwise: what was
+// its left edge is at the top.
+POINT OnMonitor(float x, float y, DWORD orientation, const RECT& monitor);

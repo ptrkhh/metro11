@@ -3,7 +3,7 @@
 #include <vector>
 
 // Distances are DIPs measured inward from the edge; times are ms.
-enum class Edge { Left, Right };
+enum class Edge { Left, Right, Top };
 // Cancel: let go half way. Lost: nobody let go: Windows took the touch away, its end never came, or the strip went. Only
 // edges.cpp says that, never EdgeSwipe.
 enum class SwipeResult { Tap, Commit, Back, Cancel, Lost };

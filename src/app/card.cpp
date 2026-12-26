@@ -10,6 +10,7 @@
 #include "edges.h"
 #include "files.h"
 #include "maximizer.h"
+#include "menu.h"
 #include "motion.h"
 #include "picture.h"
 #include "snap.h"
@@ -30,6 +31,7 @@ constexpr double kLandMs = 250;    // it grows for so long
 constexpr double kLandedMs = 300;  // and is gone by then, counted from letting go, also if its window isn't there
 constexpr double kFrameMs = 17;    // about one frame
 constexpr int kBackMs = 167;       // back out at the edge
+constexpr float kShrinkDip = 200;  // from the top edge: on so much of the finger's way it shrinks from the window's size to the card's
 constexpr float kOutline = 3;      // its line, in Start's accent, on a fill of 20% of that
 constexpr uint32_t kOutlineFill = 0x33000000;
 constexpr int kOutlineMs = 167;    // from one place to the next
@@ -40,8 +42,9 @@ struct Sent {                // what Windows was asked to do with a window
 };
 
 std::unique_ptr<ui::Layer> g_layer;
-std::unique_ptr<ui::Layer> g_below;        // the outline's: it runs on behind the switcher's strip, while the card lies over that [U]
-wuc::ContainerVisual g_outline{nullptr};
+std::unique_ptr<ui::Layer> g_below;        // the next two's: they run on behind the switcher's strip, while the card lies over that [U]
+wuc::SpriteVisual g_gap{nullptr};          // in the place of the window that was dragged down from the top edge: Start's background colour
+wuc::ContainerVisual g_outline{nullptr};   // over that
 wuc::CompositionNineGridBrush g_line{nullptr};   // it keeps its width as the outline changes its size
 wuc::CompositionColorBrush g_fill{nullptr};
 unsigned g_generation = 0;   // of what moves the card: a step of an older one ends
@@ -59,6 +62,12 @@ struct Card {
         float x = 0;         // where it is, in DIPs
         SwipePause pause;
     } swipe;
+    struct {                 // of the finger that drags it down from the top edge
+        bool on = false;
+        RECT window{};       // where the window is
+        float from = -1;     // the finger's way down as the card opened, DIPs; less than 0: not known yet
+    } top;
+    int shown = 0;           // frames with the picture
     // once it lands
     DropPlace place = DropPlace::Full;
     Sent sent;
@@ -85,16 +94,28 @@ bool Run(std::function<bool(double ms)> step) {   // instead of what moved the c
     });
 }
 
+void ShowBelow() {   // before there is anything in it, so nothing is seen of it on top
+    if (IsWindowVisible(g_below->Hwnd())) return;
+    const HWND strip = SwitcherWindow();
+    g_below->Show(false);
+    SetWindowPos(g_below->Hwnd(), strip ? strip : g_layer->Hwnd(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void Show(const RECT& at) {
     g_card.at = at;
     if (!IsRectEmpty(&at)) g_card.picture->Place(at);
+    if (++g_card.shown == 2 && g_card.top.on) {   // not before the picture is on the screen: the colour would flash
+        ShowBelow();
+        g_gap.IsVisible(true);
+    }
 }
 
-RECT Between(const RECT& from, const RECT& to, double share) {   // share: of the time
-    const float way = MainCurveAt(float(share));
+RECT Mix(const RECT& from, const RECT& to, float way) {
     const auto at = [way](LONG a, LONG b) { return a + std::lround(float(b - a) * way); };
     return {at(from.left, to.left), at(from.top, to.top), at(from.right, to.right), at(from.bottom, to.bottom)};
 }
+
+RECT Between(const RECT& from, const RECT& to, double share) { return Mix(from, to, MainCurveAt(float(share))); }   // share: of the time
 
 RECT PartOf(DropPlace place) {   // of the monitor's work area
     MONITORINFO mi{sizeof mi, g_card.mon.px, g_card.mon.px};
@@ -144,11 +165,7 @@ void Outline(DropPlace place) {
         ui::Move(g_outline, L"Size.X", wide, kOutlineMs);
         return;
     }
-    if (!IsWindowVisible(g_below->Hwnd())) {   // there is nothing in it yet, so nothing is seen of it on top
-        const HWND strip = SwitcherWindow();
-        g_below->Show(false);
-        SetWindowPos(g_below->Hwnd(), strip ? strip : g_layer->Hwnd(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
+    ShowBelow();
     g_outline.StopAnimation(L"Offset.X");
     g_outline.StopAnimation(L"Size.X");
     g_outline.Offset({left, float(r.top) / scale, 0});
@@ -194,6 +211,9 @@ void WarmCard() {
         SetLayeredWindowAttributes((*layer)->Hwnd(), 0, 255, LWA_ALPHA);
     }
     const auto c = ui::Compositor();
+    g_gap = c.CreateSpriteVisual();
+    g_gap.IsVisible(false);
+    g_below->Root().Children().InsertAtTop(g_gap);
     g_outline = c.CreateContainerVisual();
     g_outline.Opacity(0);
     g_below->Root().Children().InsertAtTop(g_outline);
@@ -325,9 +345,10 @@ bool CardOpen() { return g_card.window != nullptr; }
 void CloseCard() {
     if (!g_card.window) return;
     ++g_generation;
+    g_below->Hide();   // first: the picture still covers the colour's place
     g_layer->Hide();
-    g_below->Hide();
     ui::JumpOpacity(g_outline, 0);
+    g_gap.IsVisible(false);
     const Card card = std::exchange(g_card, Card{});
     Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, at most %.1f ms apart, the longest step %.1f ms; in front after %.0f ms",
         card.program.c_str(), card.end, card.openMs, card.frames, card.heldMs, card.gapMs, card.stepMs, card.frontMs);
@@ -377,4 +398,41 @@ void CardSwipeEnd(SwipeResult result) {
     const HMONITOR monitor = g_card.monitor;
     LeaveCard({at.left - at.right, at.top, 0, at.bottom}, kBackMs);
     if (result == SwipeResult::Back) OpenSwitcher(monitor);
+}
+
+bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down) {
+    if (StartOpen() || SplashOpen() || SwitcherOpen() || CharmsShowing() || MenuOpen()) return false;
+    const ui::Monitor mon = ui::MonitorOf(monitor, 1);
+    const POINT at{mon.px.left + std::lround(down.x * mon.scale), mon.px.top + std::lround(down.y * mon.scale)};
+    for (const HWND w : SwitchableWindows()) {   // the topmost there, also if another one is in front
+        RECT r = VisibleFrame(w);
+        if (IsIconic(w) || !PtInRect(&r, at)) continue;
+        if (!OpenCard(monitor, w)) return false;
+        OffsetRect(&r, -mon.px.left, -mon.px.top);
+        g_card.top.on = true;
+        g_card.top.window = r;
+        g_gap.Brush(ui::Compositor().CreateColorBrush(ui::ColorOf(CurrentSettings().startBackground)));
+        g_gap.Offset({float(r.left) / mon.scale, float(r.top) / mon.scale, 0});
+        g_gap.Size({float(r.right - r.left) / mon.scale, float(r.bottom - r.top) / mon.scale});
+        return true;
+    }
+    return false;
+}
+
+void TopSwipeTrack(D2D1_POINT_2F finger) {
+    auto& top = g_card.top;
+    if (!g_card.held || !top.on) return;   // it closed under the finger
+    if (top.from < 0) top.from = finger.y;
+    // It begins on the window's own pixels, wherever the finger is by then, and at the end its top middle is at the finger. In
+    // between each of its sides is so much of the way from the one place to the other: the finger is always on it.
+    const LONG x = std::lround(finger.x * g_card.mon.scale), y = std::lround(finger.y * g_card.mon.scale), left = x - g_card.size.cx / 2;
+    const RECT card{left, y, left + g_card.size.cx, y + g_card.size.cy};
+    MoveCard(Mix(top.window, card, std::clamp((finger.y - top.from) / kShrinkDip, 0.0f, 1.0f)));
+    if (finger.y >= SwipeParams{}.commitDip) AimCard(x);
+    else Outline(DropPlace::Cancel);   // let go here, it goes back
+}
+
+void TopSwipeEnd(SwipeResult result) {
+    if (!g_card.held || !g_card.top.on) return;
+    if (!LandCard(result == SwipeResult::Commit ? g_card.aim : DropPlace::Cancel)) LeaveCard(g_card.top.window, int(kLandMs));   // where the outline is
 }

@@ -14,6 +14,13 @@ bool CardSwipeBegin(HMONITOR monitor);
 void CardSwipeTrack(D2D1_POINT_2F finger);   // DIPs from the monitor's top left
 void CardSwipeEnd(SwipeResult result);
 
+// From the top edge: the window where the finger came down shrinks to a card under it, and goes where it is let go: to a half
+// of the screen, or all of it. Unless that is a Commit, it goes back where it was, and the window isn't touched. False: there
+// is none, or something of ours is open.
+bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down);   // DIPs from the monitor's top left
+void TopSwipeTrack(D2D1_POINT_2F finger);
+void TopSwipeEnd(SwipeResult result);
+
 // Any card: Open, then Move as often as needed, the first time for where it begins; then Land or Leave, once.
 bool OpenCard(HMONITOR monitor, HWND window);   // instead of the last one. False: there is none, as Windows gives no picture of the window
 SIZE CardSize();                 // while a finger leads it: 40% of the monitor's width, in the window's proportions

@@ -3,6 +3,8 @@
 #include <hidusage.h>
 #include <algorithm>
 #include <format>
+#include <limits>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,7 +13,9 @@
 #include "edge_geometry.h"
 #include "files.h"
 #include "look.h"
+#include "maximizer.h"
 #include "mode.h"
+#include "raw_touch.h"
 #include "search_flip.h"
 #include "start.h"
 #include "switcher.h"
@@ -25,9 +29,10 @@ struct Strip {
     HMONITOR monitor = nullptr;
     RECT monitorRect{}, rect{};
     UINT dpi = 96;
+    HANDLE touchscreen = nullptr;   // the top one's, whose reports have the swipe
     bool passthrough = false;
 };
-std::vector<Strip> g_strips;
+std::vector<Strip> g_strips;   // the one at the top first: the side ones lie above it in the corners
 HWND g_app = nullptr;
 float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
@@ -36,20 +41,23 @@ uint64_t g_lastTouchMs = 0;
 // Who takes the swipes from an edge, and when one commits. After a Begin that says yes come Tracks and one End.
 struct Taker {
     SwipeParams params;
-    bool (*begin)(HMONITOR monitor);
+    bool (*begin)(HMONITOR monitor, D2D1_POINT_2F down);   // where the finger came down, as below
     void (*track)(D2D1_POINT_2F finger);   // DIPs from the monitor's top left
     void (*end)(SwipeResult result);
 };
 constexpr Taker kTakers[] = {   // Edge's order
-    {{.commitDip = 80}, CardSwipeBegin, CardSwipeTrack, CardSwipeEnd},   // the previous window
+    {{.commitDip = 80}, [](HMONITOR m, D2D1_POINT_2F) { return CardSwipeBegin(m); }, CardSwipeTrack, CardSwipeEnd},   // the previous window
     // The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
     // recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
-    {{.commitDip = look::kBarWidth / 2}, CharmsSwipeBegin, CharmsSwipeTrack, CharmsSwipeEnd},
+    {{.commitDip = look::kBarWidth / 2}, [](HMONITOR m, D2D1_POINT_2F) { return CharmsSwipeBegin(m); }, CharmsSwipeTrack, CharmsSwipeEnd},
+    // The window under the finger. Only how far in it is let go decides, as the outline says, and not how fast.
+    {{.flickDipPerMs = std::numeric_limits<float>::infinity()}, TopSwipeBegin, TopSwipeTrack, TopSwipeEnd},
 };
 
 struct Gesture {   // the one touch swipe in progress; strip < 0 when there is none
     int strip = -1;
-    UINT32 id = 0;
+    UINT32 id = 0;   // Windows' pointer ID; at the top, the touchscreen's own
+    POINT down{}, at{};
     EdgeSwipe swipe{};   // braces: its constructor is explicit, which Gesture{} would otherwise copy-initialise through
     float lastDip = 0;
     uint64_t lastMs = 0;
@@ -60,6 +68,8 @@ struct Gesture {   // the one touch swipe in progress; strip < 0 when there is n
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
 constexpr size_t kTrackMost = 60;
+constexpr uint64_t kSilentMs = 300;   // a contact the touchscreen says nothing of for so long has gone: a finger at rest is reported too
+std::map<UINT32, uint64_t> g_contacts;   // the touchscreen's that are down, and when it last said so
 
 void SetPassthrough(Strip& s, bool on) {
     if (s.passthrough == on) return;
@@ -70,6 +80,7 @@ void SetPassthrough(Strip& s, bool on) {
 
 void EndGesture(SwipeResult r) {
     static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel", "lost"};   // SwipeResult's order
+    static constexpr const char* kEdges[] = {"left", "right", "top"};
     const Edge edge = g_strips[g_gesture.strip].edge;
     const Gesture g = std::exchange(g_gesture, Gesture{});   // over before the taker hears of it: it can't end twice
     std::string track;   // DIP@ms, at most kTrackMost of them, the first and the last among them
@@ -78,8 +89,53 @@ void EndGesture(SwipeResult r) {
         const auto& [dip, ms] = g.track[shown < all ? i * (all - 1) / (shown - 1) : i];
         track += std::format(" {:.0f}@{}", dip, ms - g.downMs);
     }
-    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms:%s", edge == Edge::Left ? "left" : "right", kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs), track.c_str());
+    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms:%s", kEdges[int(edge)], kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs), track.c_str());
     if (g.taken) kTakers[int(edge)].end(r);
+}
+
+void Sample(POINT at, uint64_t ms) {   // where the gesture's finger is now
+    Gesture& g = g_gesture;
+    const Strip& s = g_strips[size_t(g.strip)];
+    g.at = at;
+    g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, at);
+    g.lastMs = ms;
+    g.track.push_back({g.lastDip, ms});
+}
+
+void Down(int strip, UINT32 id, POINT at, uint64_t ms) {
+    const Edge edge = g_strips[size_t(strip)].edge;
+    SwipeParams params = kTakers[int(edge)].params;
+    g_gesture = Gesture{};
+    g_gesture.strip = strip;
+    g_gesture.id = id;
+    g_gesture.down = at;
+    g_gesture.downMs = ms;
+    Sample(at, ms);
+    // The top strip is as wide as the way in that makes a swipe, so there it counts from where the finger came down: else a tap
+    // at the strip's rim that slips a little is one.
+    if (edge == Edge::Top) params.engageDip += g_gesture.lastDip;
+    g_gesture.swipe = EdgeSwipe(params);
+    g_gesture.swipe.Down(g_gesture.lastDip, ms);
+}
+
+void Follow() {   // the finger has moved to the last sample
+    Gesture& g = g_gesture;
+    const Strip s = g_strips[size_t(g.strip)];   // a copy: they can be rebuilt within begin
+    const Taker& taker = kTakers[int(s.edge)];
+    const auto dip = [&s](POINT p) {
+        return D2D1_POINT_2F{float(p.x - s.monitorRect.left) * 96.0f / float(s.dpi), float(p.y - s.monitorRect.top) * 96.0f / float(s.dpi)};
+    };
+    g.swipe.Move(g.lastDip, g.lastMs);
+    if (g.swipe.Engaged() && !g.begun) {
+        g.begun = true;
+        const bool taken = taker.begin(s.monitor, dip(g.down));
+        if (g.strip < 0) {   // the strips were refreshed meanwhile, so the gesture ended
+            if (taken) taker.end(SwipeResult::Lost);
+            return;
+        }
+        g.taken = taken;
+    }
+    if (g.taken) taker.track(dip(g.at));
 }
 
 void OnPointer(Strip& s, UINT msg, WPARAM wp) {
@@ -88,13 +144,10 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     const UINT32 id = GET_POINTERID_WPARAM(wp);
     POINTER_INFO pi{};
     const bool info = GetPointerInfo(id, &pi) != FALSE;
-    const bool mine = g.strip == index && g.id == id;
-    const Taker& taker = kTakers[int(s.edge)];
-    if (mine && info) {
-        g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
-        g.lastMs = pi.dwTime;
-        g.track.push_back({g.lastDip, g.lastMs});
-    }
+    const bool top = s.edge == Edge::Top;
+    if (top && info && pi.pointerType == PT_TOUCH) return;   // it only keeps the touch from the app: OnRawTouch has the swipe
+    const bool mine = !top && g.strip == index && g.id == id;
+    if (mine && info) Sample(pi.ptPixelLocation, pi.dwTime);
     switch (msg) {
     case WM_POINTERDOWN:
         if (!info) return;
@@ -102,41 +155,23 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         // strip: a thumb that rests on one edge must not block the others.
         if (pi.pointerType == PT_TOUCH && g.strip >= 0) {
             POINTER_INFO old{};
-            if ((g.strip != index && !g.taken) || g.id == id || !GetPointerInfo(g.id, &old) ||
-                !(old.pointerFlags & POINTER_FLAG_INCONTACT)) {
+            const bool fromTop = g_strips[size_t(g.strip)].edge == Edge::Top;   // OnRawTouch knows about its finger
+            if ((g.strip != index && !g.taken) || (!fromTop && (g.id == id || !GetPointerInfo(g.id, &old) ||
+                !(old.pointerFlags & POINTER_FLAG_INCONTACT)))) {
                 const HWND strip = s.hwnd;
                 EndGesture(SwipeResult::Lost);
                 if (size_t(index) >= g_strips.size() || g_strips[size_t(index)].hwnd != strip) return;   // refreshed meanwhile: s is gone
             }
         }
         if (pi.pointerType == PT_TOUCH && g.strip < 0) {
-            g.strip = index;
-            g.id = id;
-            g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
-            g.lastMs = pi.dwTime;
-            g.downMs = pi.dwTime;
-            g.track = {{g.lastDip, g.lastMs}};
-            g.swipe = EdgeSwipe(taker.params);
-            g.swipe.Down(g.lastDip, g.lastMs);
+            Down(index, id, pi.ptPixelLocation, pi.dwTime);
         } else if (pi.pointerType != PT_TOUCH) {
             SetPassthrough(s, true);   // a mouse or pen press that beat the switch to click-through
         }
         return;
     case WM_POINTERUPDATE:
         if (mine && info) {
-            g.swipe.Move(g.lastDip, g.lastMs);
-            if (g.swipe.Engaged() && !g.begun) {
-                g.begun = true;
-                const bool taken = taker.begin(s.monitor);
-                if (g.strip != index) {   // the strips were refreshed meanwhile: the gesture ended, and s may be gone
-                    if (taken) taker.end(SwipeResult::Lost);
-                    return;
-                }
-                g.taken = taken;
-            }
-            if (g.taken)
-                taker.track({float(pi.ptPixelLocation.x - s.monitorRect.left) * 96.0f / float(s.dpi),
-                             float(pi.ptPixelLocation.y - s.monitorRect.top) * 96.0f / float(s.dpi)});
+            Follow();   // s may be gone after this
         } else if (info && (pi.pointerType == PT_PEN || (pi.pointerType != PT_TOUCH && !ui::CursorSuppressed()))) {
             SetPassthrough(s, true);   // a hovering pen, or the mouse or touchpad (not moves Windows makes up while touch is in use)
         }
@@ -147,6 +182,43 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
         const bool lost = msg == WM_POINTERCAPTURECHANGED || IS_POINTER_CANCELED_WPARAM(wp);
         EndGesture(lost ? SwipeResult::Lost : g.swipe.Up(g.lastDip, g.lastMs));
     }
+}
+
+// The lock screen or the secure desktop is up. The touchscreen's reports go on coming.
+bool ScreenLocked() {
+    POINT cursor{};
+    return !GetCursorPos(&cursor) || ExeName(GetForegroundWindow()) == L"LockApp.exe";
+}
+
+void OnContact(const Contact& c, uint64_t now) {
+    const bool known = now - std::exchange(g_contacts[c.id], now) <= kSilentMs;   // it was down before
+    if (!c.down) g_contacts.erase(c.id);
+    const auto s = std::find_if(g_strips.begin(), g_strips.end(), [](const Strip& t) { return t.edge == Edge::Top; });
+    if (s == g_strips.end()) return;
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof mi;
+    DEVMODEW mode{};
+    mode.dmSize = sizeof mode;
+    // Read each time, which takes 0.01 ms: when the display turns upside down, its rectangle stays the same.
+    if (!GetMonitorInfoW(s->monitor, &mi) || !EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return;
+    const POINT at = OnMonitor(c.x, c.y, mode.dmDisplayOrientation, mi.rcMonitor);
+    Gesture& g = g_gesture;
+    const int index = int(s - g_strips.begin());
+    if (g.strip == index) {
+        if (c.down && !known) {   // a second finger, or the first one's end never came
+            EndGesture(SwipeResult::Lost);
+        } else if (c.id == g.id && c.down) {
+            Sample(at, now);
+            Follow();
+        } else if (c.id == g.id) {
+            EndGesture(g.swipe.Up(g.lastDip, now));
+        }
+        return;
+    }
+    if (!c.down || known || g.strip >= 0) return;
+    for (const Strip& t : g_strips)
+        if ((PtInRect(&t.rect, at) != FALSE) != (t.edge == Edge::Top)) return;   // not on the top one, or on a side one too: the corners are theirs
+    if (!ScreenLocked()) Down(index, c.id, at, now);
 }
 
 LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -176,7 +248,7 @@ LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void DestroyStrips() {
-    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Lost);
+    LoseSwipe();
     for (const Strip& s : g_strips) DestroyWindow(s.hwnd);
     g_strips.clear();
 }
@@ -188,17 +260,18 @@ std::vector<Strip> WantedStrips() {
     const bool left = live && !live->left, right = live && !live->right;   // ours would fight Windows' own swipe
     if (!left) Log("edges: Windows' left-edge swipe is on or unknown, so no strips there");
     if (!right) Log("edges: Windows' right-edge swipe is on or unknown, so no strips there");
-    if (!left && !right) return strips;
     UINT32 count = 0;
     GetPointerDevices(&count, nullptr);
     std::vector<POINTER_DEVICE_INFO> devices(count);
     if (count && !GetPointerDevices(&count, devices.data())) count = 0;
+    bool first = true;   // the top edge works on one touchscreen
     for (UINT32 i = 0; i < count; ++i) {
         const HMONITOR m = devices[i].monitor;
         if (devices[i].pointerDeviceType != POINTER_DEVICE_TYPE_TOUCH || !m) continue;
         bool have = false;
         for (const Strip& s : strips) have = have || s.monitor == m;
         if (have) continue;   // two touch devices on one display
+        const bool top = std::exchange(first, false);
         MONITORINFO mi{sizeof mi};
         if (!GetMonitorInfoW(m, &mi)) {   // it just went: a display change follows
             Log("edges: no strips on a display that can't be read (error %lu)", GetLastError());
@@ -207,7 +280,10 @@ std::vector<Strip> WantedStrips() {
         const RECT& r = mi.rcMonitor;
         UINT dpi = 96, dpiY = 96;
         GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpi, &dpiY);
-        const RECT beyond{r.left - 1, r.top, r.left, r.bottom};   // the pixels next to the left edge
+        const RECT beyond{r.left - 1, r.top, r.left, r.bottom}, above{r.left, r.top - 1, r.right, r.top};   // the pixels next to the left edge; the top one
+        if (top && !MonitorFromRect(&above, MONITOR_DEFAULTTONULL))
+            strips.insert(strips.begin(), {.edge = Edge::Top, .monitor = m, .monitorRect = r,
+                                           .rect = StripRect(Edge::Top, r, dpi, kTopStripDip), .dpi = dpi, .touchscreen = devices[i].device});
         if (left && !MonitorFromRect(&beyond, MONITOR_DEFAULTTONULL))
             strips.push_back({.edge = Edge::Left, .monitor = m, .monitorRect = r,
                               .rect = StripRect(Edge::Left, r, dpi, kLeftStripDip), .dpi = dpi});
@@ -219,8 +295,8 @@ std::vector<Strip> WantedStrips() {
 }
 
 bool SamePlace(const Strip& a, const Strip& b) {
-    return a.edge == b.edge && a.monitor == b.monitor && a.dpi == b.dpi && EqualRect(&a.monitorRect, &b.monitorRect) &&
-           EqualRect(&a.rect, &b.rect);
+    return a.edge == b.edge && a.monitor == b.monitor && a.dpi == b.dpi && a.touchscreen == b.touchscreen &&
+           EqualRect(&a.monitorRect, &b.monitorRect) && EqualRect(&a.rect, &b.rect);
 }
 }   // namespace
 
@@ -263,7 +339,7 @@ void StopEdges() {
 
 void RefreshEdges() {
     if (!g_app) return;   // the mode is off
-    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Lost);
+    LoseSwipe();
     std::vector<Strip> wanted = WantedStrips();
     // One display change asks several times: each strip's WM_DPICHANGED, the app's WM_DISPLAYCHANGE and
     // WM_POINTERDEVICECHANGE. The first time rebuilds the strips; then they are where they belong.
@@ -291,22 +367,32 @@ void RefreshEdges() {
 
 void PollEdges(POINT cursor) {
     POINTER_INFO pi{};
-    if (g_gesture.strip >= 0 && (GetPointerInfo(g_gesture.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
-                                                                   : GetLastError() == ERROR_INVALID_PARAMETER))
-        EndGesture(SwipeResult::Lost);   // the finger has gone, and its up never came: nothing of the swipe may stay up
+    if (g_gesture.strip >= 0) {
+        const bool gone = g_strips[size_t(g_gesture.strip)].edge == Edge::Top ? GetTickCount64() - g_gesture.lastMs > kSilentMs || ScreenLocked()
+                          : GetPointerInfo(g_gesture.id, &pi)                 ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
+                                                                              : GetLastError() == ERROR_INVALID_PARAMETER;
+        if (gone) LoseSwipe();   // the finger has gone, and its up never came: nothing of the swipe may stay up
+    }
     for (Strip& s : g_strips)
         if (s.passthrough && StripShouldReturn(s.rect, s.dpi, 16.0f, cursor)) SetPassthrough(s, false);
 }
 
-void OnRawTouch() {   // this touch already has its target; the next one is ours
+void LoseSwipe() {
+    if (g_gesture.strip >= 0) EndGesture(SwipeResult::Lost);
+}
+
+void OnRawTouch(HRAWINPUT input) {   // this touch already has its target; the next one is ours
     g_lastTouchMs = GetTickCount64();
     for (Strip& s : g_strips) SetPassthrough(s, false);
+    const HANDLE touchscreen = g_strips.empty() ? nullptr : g_strips.front().touchscreen;
+    if (!touchscreen) return;   // there is no strip at the top
+    for (const Contact& c : ReadContacts(input, touchscreen)) OnContact(c, g_lastTouchMs);
 }
 
 void RaiseEdges() {
-    const HWND switcher = SwitcherWindow();   // while it is open a swipe from the left does nothing, and its pictures reach to the edge
+    const HWND switcher = SwitcherWindow();   // while it is open a swipe from the left or the top does nothing, and its pictures reach to the edge
     for (const Strip& s : g_strips)
-        SetWindowPos(s.hwnd, s.edge == Edge::Left && switcher ? switcher : HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
+        SetWindowPos(s.hwnd, s.edge != Edge::Right && switcher ? switcher : HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
                      s.rect.bottom - s.rect.top, SWP_NOACTIVATE);
 }
 
