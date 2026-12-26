@@ -290,7 +290,7 @@ void BuildOptions() {
             AddItem({x, y, x + w, y + h}, c.choose, [&](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, w, h}, c.chosen ? accent : look::kQuickColor);
                 if (c.chosen && accent == kStartSchemes[1].accent) Frame(dc, w, h, 2, look::kText);   // that grey is the other buttons'
-                ui::Text(dc, c.name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, c.chosen ? TileTextColor(accent) : look::kText,
+                ui::Text(dc, c.name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, c.chosen ? ButtonTextColor(accent) : look::kText,
                          DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             });
             x += w + gap;

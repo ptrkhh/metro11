@@ -2,6 +2,7 @@
 #include <iterator>
 #include <string>
 #include <utility>
+#include "actions.h"
 #include "app.h"
 #include "files.h"
 #include "maximizer.h"
@@ -41,15 +42,8 @@ void Fail(const char* why, bool admin = false) {
 
 // Win and the arrow go down and up again in one call, so nothing of the user's comes in between and Win never stays down.
 bool SendKeys(bool left) {
-    INPUT keys[4]{};
-    for (INPUT& k : keys) {
-        k.type = INPUT_KEYBOARD;
-        k.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
-    }
-    keys[0].ki.wVk = keys[3].ki.wVk = VK_LWIN;
-    keys[1].ki.wVk = keys[2].ki.wVk = left ? VK_LEFT : VK_RIGHT;
-    keys[2].ki.dwFlags |= KEYEVENTF_KEYUP;
-    keys[3].ki.dwFlags |= KEYEVENTF_KEYUP;
+    const WORD arrow = left ? VK_LEFT : VK_RIGHT;
+    INPUT keys[]{KeyInput(VK_LWIN, false), KeyInput(arrow, false), KeyInput(arrow, true), KeyInput(VK_LWIN, true)};
     const UINT sent = SendInput(UINT(std::size(keys)), keys, sizeof(INPUT));
     if (sent && sent < std::size(keys)) SendInput(2, keys + 2, sizeof(INPUT));   // cut off: the releases, whatever got through
     return sent == std::size(keys);

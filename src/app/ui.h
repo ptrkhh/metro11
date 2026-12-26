@@ -97,6 +97,7 @@ void ActivateInPlace(HWND w);
 HWND PreviousForeground();   // the window RememberForeground kept
 void SetPreviousForeground(HWND w);   // instead of that one: the app that has started since
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use
+bool MouseButtonHeld();       // any of the three. Windows also reports one for a touch
 
 // Our windows that are on the screen stay out of pictures of it until BackInPictures. A layer that is hidden by then comes
 // back as it is shown next: SetWindowDisplayAffinity(WDA_NONE) on a hidden window, even if it changes nothing, makes Windows

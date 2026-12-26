@@ -364,6 +364,8 @@ bool CursorSuppressed() {
     return GetCursorInfo(&ci) && (ci.flags & CURSOR_SUPPRESSED);
 }
 
+bool MouseButtonHeld() { return ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0; }
+
 void OutOfPictures() {
     EnumThreadWindows(
         GetCurrentThreadId(),

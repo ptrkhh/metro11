@@ -24,7 +24,7 @@ constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi
 }   // namespace
 
 INPUT KeyInput(WORD vk, bool up) {
-    const bool extended = vk == VK_LWIN || vk == VK_RSHIFT || vk == VK_RCONTROL || vk == VK_RMENU;
+    const bool extended = vk == VK_LWIN || vk == VK_RSHIFT || vk == VK_RCONTROL || vk == VK_RMENU || (vk >= VK_LEFT && vk <= VK_DOWN);   // the last: the four arrows
     INPUT in{};
     in.type = INPUT_KEYBOARD;
     in.ki.wVk = vk;

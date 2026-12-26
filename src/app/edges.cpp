@@ -386,7 +386,7 @@ void PollEdges(POINT cursor) {
         if (gone) LoseSwipe();   // the finger has gone, and its up never came: nothing of the swipe may stay up
     }
     // While the mouse drags something, it tells only the window the drag began in: a strip in its way would never let it through.
-    const bool drags = !TouchedLately() && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+    const bool drags = !TouchedLately() && ui::MouseButtonHeld();
     for (Strip& s : g_strips) {
         const bool away = StripShouldReturn(s.rect, s.dpi, 16.0f, cursor);
         if (away || drags) SetPassthrough(s, !away);

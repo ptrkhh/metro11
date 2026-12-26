@@ -94,6 +94,8 @@ uint32_t TileTextColor(uint32_t tile) {
     return Luma(tile >> 16 & 0xFF, tile >> 8 & 0xFF, tile & 0xFF) > 0.8 ? 0xFF000000u : 0xFFFFFFFFu;
 }
 
+uint32_t ButtonTextColor(uint32_t button) { return 1.05 / (Luminance(button) + 0.05) < 3 ? 0xFF000000u : 0xFFFFFFFFu; }
+
 uint32_t LightEnough(uint32_t color, uint32_t background) {
     const double least = 4.5 * (Luminance(background) + 0.05) - 0.05;
     for (int white = 0; white < 100; white += 5) {

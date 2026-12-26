@@ -59,6 +59,11 @@ int main() {
     CHECK(TileTextColor(*dark) == 0xFFFFFFFFu);
     CHECK(TileTextColor(0xFFFFFFFFu) == 0xFF000000u);   // Clipchamp's manifest
 
+    // a button's text: white, or black where white has a contrast of less than 3
+    CHECK(ButtonTextColor(0xFF4617B4u) == 0xFFFFFFFFu && ButtonTextColor(0xFF5E5E5Eu) == 0xFFFFFFFFu && ButtonTextColor(0xFF008EE1u) == 0xFFFFFFFFu);
+    CHECK(ButtonTextColor(0xFFFFC91Au) == 0xFF000000u && ButtonTextColor(0xFF00ABFFu) == 0xFF000000u && ButtonTextColor(0xFFFFFFFFu) == 0xFF000000u);
+    CHECK(ButtonTextColor(0xFF949494u) == 0xFFFFFFFFu && ButtonTextColor(0xFF959595u) == 0xFF000000u);   // 3.03 and 2.99
+
     // text in the accent on Start's background: as it is, lighter in steps of 5%, or white
     CHECK(LightEnough(0xFFFFD800u, 0xFF180052u) == 0xFFFFD800u);
     CHECK(LightEnough(0xFF4617B4u, 0xFF180052u) == 0xFF9073D2u);   // 40% white

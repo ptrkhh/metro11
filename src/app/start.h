@@ -10,12 +10,12 @@
 // size. UI thread only.
 void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last app if open
 void OpenStart(HMONITOR monitor);
-// animate false: at once, with a starting app's splash (mode exit, size change, Explorer's restart, Lock and Power)
+// animate false: at once, with a starting app's splash (CloseEverything in app.h), or what is left of it as it goes out (card.cpp)
 void CloseStart(bool animate);
 bool StartOpen();
 bool StartPressed();                  // a pointer is down on it
 void RedrawStart();                   // in place, if open: what it shows has changed. The keyboard stays on its tile
-void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
+void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11), or the Start size changed
 void StartLostForeground();           // a menu of Start's lost it to a window that isn't ours: as if Start itself had
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)
 void ForgetSearch();                  // what comes forward now wasn't opened from Windows Search, as after a press on Start

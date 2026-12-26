@@ -325,9 +325,8 @@ bool ReleaseMissed() {   // the pressed pointer has gone, and its release will n
         return false;
     }
     if (g_press.mouse) {   // another window can have got it: then GetPointerInfo doesn't tell
-        const bool held = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
         // The button is up a moment before its release gets here: so not at the first look.
-        if (held) g_press.missed.reset();
+        if (ui::MouseButtonHeld()) g_press.missed.reset();
         else if (!g_press.missed) g_press.missed = Clock::now();
         return g_press.missed && MsSince(*g_press.missed) >= kMissedMs;
     }
