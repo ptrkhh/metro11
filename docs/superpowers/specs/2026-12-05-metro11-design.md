@@ -298,6 +298,8 @@ Four parts:
 
 All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
 
+In portrait, windows snap to the top and the bottom half instead of left and right, in every gesture and in the menu [U, 2026-12-26]. The keys are Win+Alt+Up and, for the bottom, Win+Alt+Down right after it: on a maximized window Windows ignores Win+Alt+Down alone (tried on the device).
+
 Each gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
 
 ### 9.8 Forced maximize [U/P]

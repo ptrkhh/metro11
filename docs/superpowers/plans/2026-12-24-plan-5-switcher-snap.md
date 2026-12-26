@@ -368,6 +368,32 @@ POINT OnMonitor(float x, float y, DWORD orientation, const RECT& monitor);   // 
 - [ ] **Step 1:** Tests for `OnMonitor`: all four corners in all four orientations.
 - [ ] **Step 2:** Build it. All tests pass. Commit: `feat: drag an app down from the top edge to snap it`.
 
+### Task 8b: Top and bottom in portrait
+
+From the user, 2026-12-26 [U]: in portrait "I prefer the snap to be top&bottom instead of left&right". Tried with the user that day (`.superpowers/keep/snap-trial`): Win+Alt+Up on a maximized window gives the top half, every time. Win+Alt+Down on a maximized one does nothing; right after Win+Alt+Up it gives the bottom half, every time (47-94 ms after the start).
+
+**Files:** `src/core/drop_place.*` and test, `src/app/snap.*`, `card.*`, `switcher.*`, `docs/checklists/robustness.md`.
+
+```cpp
+// drop_place.h
+enum class DropPlace { Cancel, Left, Right, Top, Bottom, Full };
+// at: the pointer, from the monitor's top left. A monitor that is higher than wide has Top and Bottom, any other Left and Right.
+DropPlace PlaceAt(D2D1_POINT_2F at, D2D1_SIZE_F monitor, float strip, bool sides);   // or two floats each, without Direct2D in core
+// snap.h
+void SnapWindow(HWND w, DropPlace half, std::function<void(bool)> done);
+```
+
+- **Where:** the upper and the lower quarter of the monitor's height, wherever across. Over the strip it is Cancel, between the quarters Full.
+- **The swipe that pauses:** the finger's height decides. Nearer than 80 DIP to the edge it is the strip, as in landscape.
+- **From the top edge:** from 120 DIP on, so Top is from there to the quarter.
+- **The outline** marks the upper or the lower half of the work area, on behind the strip. The card travels there after the drop.
+- **The menu** has Snap top and Snap bottom.
+- **The keys:** Top is Win+Alt+Up. Bottom is Win+Alt+Up, and once the window is snapped, Win+Alt+Down; before each the foreground and the held keys are checked. It is done when the window is snapped and lies in that half. If only the first half of the way works, the window stays at the top and counts as not snapped.
+- Landscape doesn't change in any way.
+
+- [ ] **Step 1:** Tests for PlaceAt in portrait: both quarters, the middle, over the strip, `sides` false; the landscape ones stay as they are.
+- [ ] **Step 2:** Build it. All tests pass. Commit: `feat: in portrait, windows snap to the top and the bottom`.
+
 ### Task 9: Checklist and device session
 
 **Files:** `docs/checklists/robustness.md`, `src/core/edge_swipe_test.cpp`, the spec.
