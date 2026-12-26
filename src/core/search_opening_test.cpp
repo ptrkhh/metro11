@@ -1,9 +1,11 @@
 #include "search_opening.h"
 #include "check.h"
+#include "flip_limits.h"
 
 int main() {
     using F = SearchFront;
     using A = SearchAnswer;
+    constexpr uint64_t C = kCoverLimitMs, L = kLaunchLimitMs, N = kNamelessLimitMs;
     {   // Search only closes, or a window beside it is tapped: that one is on the screen at once
         CHECK(SearchOpening{}.Look(0, F::Elsewhere, true) == A::End);
         CHECK(SearchOpening{}.Look(0, F::App, true) == A::End);
@@ -22,30 +24,30 @@ int main() {
         CHECK(s.Look(100, F::Nameless, false) == A::Cover);
         CHECK(s.Look(200, F::App, false) == A::Flip);
     }
-    {   // a window of no known app: it is shown after a second
+    {   // a window of no known app: it is shown after the limit
         SearchOpening s;
         CHECK(s.Look(0, F::Hidden, false) == A::Cover);
         CHECK(s.Look(300, F::Nameless, false) == A::Cover);
-        CHECK(s.Look(1299, F::Nameless, false) == A::Cover);
-        CHECK(s.Look(1300, F::Nameless, false) == A::End);
+        CHECK(s.Look(299 + N, F::Nameless, false) != A::End);
+        CHECK(s.Look(300 + N, F::Nameless, false) == A::End);
     }
     {   // the administrator's question, or the window from before after all
         SearchOpening s;
         CHECK(s.Look(0, F::Hidden, false) == A::Cover);
         CHECK(s.Look(150, F::Elsewhere, true) == A::End);
     }
-    {   // a slow app: the picture goes after 2 s, and the flip still comes; after 10 s it doesn't
+    {   // a slow app: the picture goes, and the flip still comes, until the last limit
         SearchOpening s;
         CHECK(s.Look(0, F::Hidden, false) == A::Cover);
-        CHECK(s.Look(1999, F::Hidden, false) == A::Cover);
-        CHECK(s.Look(2000, F::Hidden, false) == A::Uncover);
-        CHECK(s.Look(4000, F::App, false) == A::Flip);
-        CHECK(s.Look(9999, F::Hidden, false) == A::Uncover);
-        CHECK(s.Look(10000, F::Hidden, false) == A::End);
+        CHECK(s.Look(C - 1, F::Hidden, false) == A::Cover);
+        CHECK(s.Look(C, F::Hidden, false) == A::Uncover);
+        CHECK(s.Look(L - 1, F::App, false) == A::Flip);
+        CHECK(s.Look(L - 1, F::Hidden, false) == A::Uncover);
+        CHECK(s.Look(L, F::Hidden, false) == A::End);
     }
-    {   // after those 2 s an old window is one that the user went to
+    {   // without the picture an old window is one that the user went to
         SearchOpening s;
         CHECK(s.Look(0, F::Hidden, false) == A::Cover);
-        CHECK(s.Look(2500, F::App, true) == A::End);
+        CHECK(s.Look(C + 500, F::App, true) == A::End);
     }
 }

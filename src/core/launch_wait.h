@@ -18,8 +18,8 @@ class LaunchWait {
 public:
     // `nowMs`: the time since the launch. Reveal: once the flip has finished, after a failure, behind another program,
     // when the window of an app that was open already is in front, when a window has been settled for 250 ms in a row, or
-    // for one that isn't, 2 s after the app's first window was seen (that one may be a small splash of the app's own).
-    // After 10 s in any case.
+    // for one that isn't, kCoverLimitMs after the app's first window was seen (that one may be a small splash of the app's own).
+    // After kLaunchLimitMs in any case.
     LaunchAnswer Look(uint64_t nowMs, const LaunchLook& look);
 
 private:

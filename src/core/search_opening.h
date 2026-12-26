@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include "flip_limits.h"
 
 // What has the foreground once Windows Search has lost it, with Start closed (search_flip.h).
 enum class SearchFront {
@@ -22,18 +23,17 @@ class SearchOpening {
 public:
     // `ms`: since Search lost the foreground; the first look is at once. `old`: that window was on the screen before Search.
     SearchAnswer Look(uint64_t ms, SearchFront front, bool old) {
-        if (old && (!began_ || ms >= kCoverMs)) return SearchAnswer::End;   // Search only closed, or the user went to that window
+        if (old && (!began_ || ms >= kCoverLimitMs)) return SearchAnswer::End;   // Search only closed, or the user went to that window
         began_ = true;
         if (front == SearchFront::App) return SearchAnswer::Flip;
-        if (front == SearchFront::Elsewhere || ms >= 10000) return SearchAnswer::End;
+        if (front == SearchFront::Elsewhere || ms >= kLaunchLimitMs) return SearchAnswer::End;
         if (front != SearchFront::Nameless) nameless_.reset();
         else if (!nameless_) nameless_ = ms;
-        if (nameless_ && ms - *nameless_ >= 1000) return SearchAnswer::End;
-        return ms < kCoverMs ? SearchAnswer::Cover : SearchAnswer::Uncover;
+        if (nameless_ && ms - *nameless_ >= kNamelessLimitMs) return SearchAnswer::End;
+        return ms < kCoverLimitMs ? SearchAnswer::Cover : SearchAnswer::Uncover;
     }
 
 private:
-    static constexpr uint64_t kCoverMs = 2000;
     bool began_ = false;
     std::optional<uint64_t> nameless_;   // since when
 };

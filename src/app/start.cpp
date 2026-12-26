@@ -17,6 +17,7 @@
 #include "corners.h"
 #include "edges.h"
 #include "files.h"
+#include "flip_limits.h"
 #include "keys.h"
 #include "launch.h"
 #include "look.h"
@@ -54,7 +55,6 @@ constexpr UINT kAnswerMs = 500;             // so long at most: measured 3 to 60
 constexpr UINT_PTR kSearchTimer = 4;        // while Windows Search is over Start, or what was opened from it isn't known yet
 constexpr UINT kSearchMs = 50;
 constexpr ULONGLONG kLeftMs = 1000;         // how long after Esc or Win+S a window can come forward because Windows Search closed [C]
-constexpr ULONGLONG kOpenedMs = 1000;       // how long a window that comes up may keep its app to itself [C]
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
 
@@ -308,7 +308,7 @@ bool FlipFromSearch(HWND w) {
     if (!app) {   // Windows' own on the way from one to the other, or a Store app's frame that has no app yet
         const ULONGLONG now = GetTickCount64();
         if (!g_search.openedMs) g_search.openedMs = now;
-        if (now - g_search.openedMs >= kOpenedMs) {
+        if (now - g_search.openedMs >= kNamelessLimitMs) {
             Log("start: after Windows Search came a window of no known app");
             return false;
         }
