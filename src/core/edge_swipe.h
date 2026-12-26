@@ -39,6 +39,22 @@ private:
     bool engaged_ = false;
 };
 
+inline constexpr float kCardCommitDip = 80;   // from the left edge: let go so far in, the window before comes
+
+// A finger that swiped in from the left edge and turns back to it brings the switcher's strip along: the nearer it is, the more
+// of it shows, both ways, as often as the finger turns.
+class SwipeReturn {
+public:
+    void Move(float x);   // DIPs from the edge
+    bool Turned() const { return turned_; }   // it has been kCardCommitDip in, and then come back by 8 DIP: the strip comes from here on
+    float Share(float strip) const;   // how much of a strip so wide shows: none at its own width from the edge, all of it at SwipeParams' backDip
+    SwipeResult Up(SwipeResult result) const;   // what letting go there does, instead of `result`: once turned, nearer than kCardCommitDip is Back
+
+private:
+    float x_ = 0, max_ = 0;
+    bool turned_ = false;
+};
+
 // When a finger that swiped in has paused: from then on the place where it lets go decides, and no longer how it moved. It
 // has when it stays within 12 DIP for 300 ms, further in than SwipeParams' backDip: resting at the edge first is no pause.
 class SwipePause {

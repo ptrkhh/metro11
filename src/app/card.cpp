@@ -80,7 +80,11 @@ struct Card {
     double frontMs = -1;     // from letting go to its window being in front; -1: it wasn't
     const char* end = "closed under the finger";
 } g_card;
-HMONITOR g_noCard = nullptr;   // where a swipe goes on without a card
+struct Finger {              // that swiped in from the left edge, with a card or without: what it has of the switcher's strip
+    HMONITOR monitor = nullptr;   // null: there is none, or its card has closed
+    float strip = 0;         // the strip's width in DIPs; 0: it doesn't come
+    SwipeReturn way;
+} g_finger;
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
@@ -175,7 +179,7 @@ void Outline(DropPlace place) {
 
 void AimSwipe() {   // once the finger has paused, the place decides and no longer how it moved
     if (!g_card.swipe.pause.Paused()) return;
-    if (g_card.swipe.x <= SwipeParams{}.backDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip
+    if (g_card.swipe.x < kCardCommitDip) Outline(DropPlace::Cancel);   // let go here, it opens the strip, or goes back
     else AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
 }
 
@@ -350,6 +354,10 @@ void CloseCard() {
     ui::JumpOpacity(g_outline, 0);
     g_gap.IsVisible(false);
     const Card card = std::exchange(g_card, Card{});
+    if (card.held && card.swipe.on) {   // under the finger: the strip goes with it
+        g_finger = {};
+        EndPeek(false);
+    }
     Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, at most %.1f ms apart, the longest step %.1f ms; in front after %.0f ms",
         card.program.c_str(), card.end, card.openMs, card.frames, card.heldMs, card.gapMs, card.stepMs, card.frontMs);
 }
@@ -359,7 +367,7 @@ bool CardSwipeBegin(HMONITOR monitor) {
     const auto start = Clock::now();
     const HWND window = PreviousWindow();
     if (!window) {   // two apps side by side and no other: Back opens the strip all the same, which has the other one
-        g_noCard = monitor;
+        g_finger = {.monitor = monitor, .strip = SwitcherWidth(monitor)};
         return true;
     }
     const bool charms = CharmsShowing();
@@ -368,10 +376,13 @@ bool CardSwipeBegin(HMONITOR monitor) {
     if (!OpenCard(monitor, window)) return false;
     g_card.openMs = MsSince(start);   // all that the finger waited for
     g_card.swipe.on = true;           // its first place comes right after this
+    g_finger = {.monitor = monitor, .strip = SwitcherWidth(monitor)};
     return true;
 }
 
 void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its middle stay at the finger
+    g_finger.way.Move(finger.x);
+    if (g_finger.strip > 0 && g_finger.way.Turned() && !PeekSwitcher(g_finger.monitor, g_finger.way.Share(g_finger.strip))) g_finger.strip = 0;
     const SIZE size = g_card.size;
     const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
     MoveCard({right - size.cx, top, right, top + size.cy});
@@ -381,23 +392,26 @@ void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its m
 }
 
 void CardSwipeEnd(SwipeResult result) {
-    if (const HMONITOR monitor = std::exchange(g_noCard, nullptr)) {
-        if (result == SwipeResult::Back) OpenSwitcher(monitor);   // nothing if there is no other window at all
+    const Finger finger = std::exchange(g_finger, {});
+    result = finger.way.Up(result);
+    if (!g_card.held || !g_card.swipe.on) {   // there was none, or it closed under the finger
+        if (finger.monitor && result == SwipeResult::Back) OpenSwitcher(finger.monitor);   // nothing if there is no other window at all
+        else EndPeek(true);
         return;
     }
-    if (!g_card.held) return;   // it closed under the finger
     const HWND window = g_card.window;
     DropPlace place = result == SwipeResult::Commit ? DropPlace::Full : DropPlace::Cancel;
     if (g_card.swipe.pause.Paused() && (result == SwipeResult::Commit || result == SwipeResult::Cancel))   // not if the touch was lost
-        place = AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
+        place = g_card.swipe.x < kCardCommitDip ? DropPlace::Cancel : AimCard(std::lround(g_card.swipe.x * g_card.mon.scale));
     if (LandCard(place)) {
         Recent().Went(uintptr_t(window), GetTickCount64());
+        EndPeek(true);
         return;
     }
     const RECT at = g_card.at;
-    const HMONITOR monitor = g_card.monitor;
     LeaveCard({at.left - at.right, at.top, 0, at.bottom}, kBackMs);
-    if (result == SwipeResult::Back) OpenSwitcher(monitor);
+    if (result == SwipeResult::Back) OpenSwitcher(finger.monitor);
+    else EndPeek(true);
 }
 
 bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down) {

@@ -1,5 +1,6 @@
 #include "check.h"
 #include "edge_swipe.h"
+#include <cmath>
 
 int main() {
     {   // a tap at the edge stays a tap
@@ -50,6 +51,35 @@ int main() {
         p.Move(300, 400, 3100);
         CHECK(!p.Look(3390, false));
         CHECK(p.Look(3400, false));
+    }
+    {   // the strip comes as the finger turns back: none of it at its own width from the edge, all of it at 24 DIP
+        SwipeReturn r;
+        for (const float x : {12.0f, 100.0f, 300.0f, 293.0f}) r.Move(x);   // 7 DIP back is no turn yet
+        CHECK(!r.Turned() && r.Share(172) == 0);
+        const struct { float x, share; } list[] = {{292, 0}, {172, 0}, {135, 0.25f}, {98, 0.5f}, {24, 1}, {0, 1}, {61, 0.75f}, {171, 1.0f / 148}, {400, 0}, {98, 0.5f}};
+        for (const auto& [x, share] : list) {   // and out again, as often as it turns
+            r.Move(x);
+            CHECK(r.Turned() && std::abs(r.Share(172) - share) < 0.001f);
+        }
+        CHECK(std::abs(r.Share(240) - 142.0f / 216) < 0.001f);   // a wider strip
+    }
+    {   // a swipe that never got 80 DIP in shows nothing of it, and ends as it would without
+        SwipeReturn r;
+        for (const float x : {12.0f, 79.0f, 40.0f}) r.Move(x);
+        CHECK(!r.Turned() && r.Share(172) == 0);
+        for (const SwipeResult result : {SwipeResult::Commit, SwipeResult::Back, SwipeResult::Cancel, SwipeResult::Lost}) CHECK(r.Up(result) == result);
+    }
+    {   // let go after a turn: nearer than 80 DIP it opens the strip, also in a flick; from there on it does what it would without
+        SwipeReturn r;
+        for (const float x : {12.0f, 80.0f, 72.0f}) r.Move(x);
+        CHECK(r.Turned() && r.Up(SwipeResult::Cancel) == SwipeResult::Back && r.Up(SwipeResult::Commit) == SwipeResult::Back);
+        r.Move(10);
+        CHECK(r.Up(SwipeResult::Back) == SwipeResult::Back);
+        CHECK(r.Up(SwipeResult::Lost) == SwipeResult::Lost);   // nobody let go
+        r.Move(79.9f);
+        CHECK(r.Up(SwipeResult::Cancel) == SwipeResult::Back);
+        r.Move(80);
+        CHECK(r.Up(SwipeResult::Commit) == SwipeResult::Commit);
     }
     {   // the UI thread stalled: the finger may have moved on, and what it did is still waiting
         SwipePause p; p.Move(200, 400, 1000);

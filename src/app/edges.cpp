@@ -46,7 +46,7 @@ struct Taker {
     void (*end)(SwipeResult result);
 };
 constexpr Taker kTakers[] = {   // Edge's order
-    {{.commitDip = 80}, [](HMONITOR m, D2D1_POINT_2F) { return CardSwipeBegin(m); }, CardSwipeTrack, CardSwipeEnd},   // the previous window
+    {{.commitDip = kCardCommitDip}, [](HMONITOR m, D2D1_POINT_2F) { return CardSwipeBegin(m); }, CardSwipeTrack, CardSwipeEnd},   // the previous window
     // The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
     // recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
     {{.commitDip = look::kBarWidth / 2}, [](HMONITOR m, D2D1_POINT_2F) { return CharmsSwipeBegin(m); }, CharmsSwipeTrack, CharmsSwipeEnd},

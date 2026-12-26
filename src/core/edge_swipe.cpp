@@ -38,6 +38,21 @@ SwipeResult EdgeSwipe::Up(float inwardDip, uint64_t ms) {
 bool EdgeSwipe::Engaged() const { return engaged_; }
 float EdgeSwipe::MaxInward() const { return maxInward_; }
 
+void SwipeReturn::Move(float x) {
+    x_ = x;
+    max_ = std::max(max_, x);
+    turned_ = turned_ || (max_ >= kCardCommitDip && x <= max_ - 8);   // less is a finger that rests
+}
+
+float SwipeReturn::Share(float strip) const {
+    constexpr float all = SwipeParams{}.backDip;
+    return turned_ ? std::clamp((strip - x_) / (strip - all), 0.0f, 1.0f) : 0;
+}
+
+SwipeResult SwipeReturn::Up(SwipeResult result) const {
+    return turned_ && x_ < kCardCommitDip && result != SwipeResult::Lost ? SwipeResult::Back : result;
+}
+
 void SwipePause::Move(float x, float y, uint64_t ms) {
     constexpr float edge = SwipeParams{}.backDip;
     if (x <= edge || x_ <= edge || std::hypot(x - restX_, y - restY_) > 12) {   // at the edge, or just out of it, it begins anew

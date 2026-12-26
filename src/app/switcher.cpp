@@ -34,10 +34,11 @@ namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 using Clock = std::chrono::steady_clock;
 
-enum class State { Hidden, Open, Leaving };
+enum class State { Hidden, Open, Leaving, Coming };   // the last: with a finger (PeekSwitcher)
 constexpr UINT_PTR kLookTimer = 1, kHoldTimer = 2;   // on the strip's window
 constexpr UINT kLookMs = 250;            // how often it looks at what is open, and at the titles
 constexpr double kFillMs = 3;            // new pictures and titles take so long per frame at most, and one more
+constexpr double kComesMs = 167;         // with a finger that turned back close to the edge it comes to its place so fast
 constexpr int kUnderCard = 2;            // so many frames it stays under the card of the chosen window: that shows with its first
 constexpr ULONGLONG kTouchpadMs = 500;   // after a touchpad's fine step, a whole notch is the touchpad's too
 constexpr int kNothing = -1, kStart = -2;   // under a pointer, instead of an entry
@@ -79,6 +80,8 @@ LONG g_rowPx = 0;           // the row's height, which is the button's side
 
 bool g_moving = false;      // Frame runs
 float g_x = 0;              // the panels' place
+float g_share = 0;          // while it comes with a finger: how much of it shows
+int g_ready = 0;            // so many of Prepare's steps are done
 struct Slide {
     float from = 0, to = 0;
     Clock::time_point start;
@@ -331,6 +334,41 @@ void Carry() {   // the card is where the pointer has it, or on its way back
     AimCard(Px(g_drag.at.x), Px(g_wide));
 }
 
+void SlideTo(float x) { g_slide = {g_x, x, Clock::now()}; }
+
+void PrepareRow() {   // drawn on every opening, as the charms are: a new graphics device or DPI never leaves it blank
+    const ui::Monitor mon = ui::MonitorOf(g_monitor, 1);
+    const float side = float(g_rowPx) / mon.scale, wide = float(Px(g_wide)) / mon.scale, top = ui::Snap(mon.h - side, mon.scale);
+    const wuc::SpriteVisual back = ui::Fill(wide, side, look::kSwitcherColor);
+    g_light.Size({side, side});
+    const wuc::SpriteVisual logo = ui::Sprite(side, side, mon.scale, [side](ID2D1DeviceContext* dc) {
+        ui::StartLogo(dc, {0, 0, side, side}, side * look::kStartTipLogo, look::kText);
+    });
+    g_rowPanel.Children().RemoveAll();
+    for (const wuc::SpriteVisual& v : {back, g_light, logo}) {
+        v.Offset({0, top, 0});
+        g_rowPanel.Children().InsertAtTop(v);
+    }
+    g_row->Place(g_monitor, {0, top, wide, mon.h}, 1);
+}
+
+constexpr int kPrepared = 4;
+
+void Prepare() {   // the next step of putting its windows up, with nothing to be seen on them yet. Each can take some ms
+    const auto up = [](ui::Layer& layer, float bottom) {
+        layer.Place(g_monitor, {0, 0, g_wide, bottom}, SwitcherScale());
+        layer.Show(false);
+    };
+    switch (g_ready++) {
+    case 0: PrepareRow(); break;
+    case 1: up(*g_layer, g_mon.h); break;
+    case 2: up(*g_names, g_mon.h - Dip(g_rowPx)); break;
+    case 3:
+        g_row->Show(false);
+        RaiseEdges();
+    }
+}
+
 bool Frame() {   // one frame of whatever moves. False: nothing does any more
     if (g_state == State::Hidden) return false;
     const auto start = Clock::now();
@@ -338,9 +376,17 @@ bool Frame() {   // one frame of whatever moves. False: nothing does any more
         Hide();
         return false;
     }
-    const float t = float(MsSince(g_slide.start)) / float(motion::kEdgeUiMs);
-    g_x = t < 1 ? g_slide.from + (g_slide.to - g_slide.from) * MainCurveAt(t) : g_slide.to;
-    if (t >= 1 && g_state == State::Leaving) {
+    const bool coming = g_state == State::Coming;
+    if (coming && g_ready < kPrepared) {   // one per frame, under the finger
+        Prepare();
+        SlideTo(g_x);   // only now: it comes from there
+        g_stepMs = std::max(g_stepMs, MsSince(start));
+        return true;
+    }
+    const float t = float(MsSince(g_slide.start) / (coming ? kComesMs : double(motion::kEdgeUiMs)));
+    const float to = coming ? g_wide * (g_share - 1) : g_slide.to;
+    g_x = t < 1 ? g_slide.from + (to - g_slide.from) * MainCurveAt(t) : to;
+    if (g_state == State::Leaving && (t >= 1 || g_slide.from == g_slide.to)) {   // the latter: nothing of it had come yet
         Hide();
         return false;
     }
@@ -360,8 +406,6 @@ bool Kick() {   // from the next frame on. False: there is no frame clock
     if (!g_moving) g_moving = EveryFrame([](double) { return g_moving = Frame(); });
     return g_moving;
 }
-
-void SlideTo(float x) { g_slide = {g_x, x, Clock::now()}; }
 
 std::wstring TitleOf(HWND w) {
     wchar_t title[256] = L"";
@@ -795,24 +839,39 @@ void Create() {
     g_namesPanel.Children().InsertAtTop(g_namesList);
     g_rowPanel = c.CreateContainerVisual();
     g_row->Root().Children().InsertAtTop(g_rowPanel);
+    g_light = ui::Fill(1, 1, look::kHover);
 }
 
-void PrepareRow() {   // drawn on every opening, as the charms are: a new graphics device or DPI never leaves it blank
-    const ui::Monitor mon = ui::MonitorOf(g_monitor, 1);
-    g_rowScale = mon.scale;
-    g_rowPx = StartTipSide(g_monitor);
-    const float side = float(g_rowPx) / mon.scale, wide = float(Px(g_wide)) / mon.scale, top = ui::Snap(mon.h - side, mon.scale);
-    const wuc::SpriteVisual back = ui::Fill(wide, side, look::kSwitcherColor);
-    g_light = ui::Fill(side, side, look::kHover);
-    const wuc::SpriteVisual logo = ui::Sprite(side, side, mon.scale, [side](ID2D1DeviceContext* dc) {
-        ui::StartLogo(dc, {0, 0, side, side}, side * look::kStartTipLogo, look::kText);
-    });
-    g_rowPanel.Children().RemoveAll();
-    for (const wuc::SpriteVisual& v : {back, g_light, logo}) {
-        v.Offset({0, top, 0});
-        g_rowPanel.Children().InsertAtTop(v);
-    }
-    g_row->Place(g_monitor, {0, top, wide, mon.h}, 1);
+// What is in it, and where. Then it is coming, with none of it to be seen. False: there is nothing to list.
+bool Settle(HMONITOR monitor) {
+    const HWND front = WindowInFront();   // before one of ours changes that
+    std::vector<uintptr_t> open;
+    for (const HWND w : SwitchableWindows())
+        if (w != front && HasPicture(w)) open.push_back(uintptr_t(w));
+    if (open.empty()) return false;
+    Create();
+    if (g_state == State::Leaving) Hide();
+    if (!Kick()) return false;   // nothing would ever move it
+    CloseCharms(true);     // and any menu
+    ResetStartCorner();    // nor is the corner's tip up with it
+    DropHint();
+    g_front = front;
+    g_monitor = monitor;
+    g_mon = ui::MonitorOf(monitor, SwitcherScale());
+    g_wide = Dip(WidePx(g_mon));
+    g_x = -g_wide;
+    g_rowScale = ui::MonitorOf(monitor, 1).scale;
+    g_rowPx = StartTipSide(monitor);
+    g_background.Size({g_wide, g_mon.h});
+    g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
+    for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
+    Arrange();
+    g_scroll = 0;
+    g_stepMs = 0;
+    g_ready = 0;
+    Place();
+    g_state = State::Coming;
+    return true;
 }
 }   // namespace
 
@@ -844,42 +903,35 @@ void PollSwitcher(POINT cursor) {
 void OpenSwitcher(HMONITOR monitor, bool byMouse) {
     if (g_state == State::Open) return;
     const auto start = Clock::now();
-    const HWND front = WindowInFront();   // before one of ours changes that
-    std::vector<uintptr_t> open;
-    for (const HWND w : SwitchableWindows())
-        if (w != front && HasPicture(w)) open.push_back(uintptr_t(w));
-    if (open.empty()) return;
-    Create();
-    if (g_state == State::Leaving) Hide();
-    if (!Kick()) return;   // nothing would ever move it
-    CloseCharms(true);     // and any menu
-    ResetStartCorner();    // nor is the corner's tip up with it
-    DropHint();
+    const bool came = g_state == State::Coming;
+    if (!came && !Settle(monitor)) return;
+    while (g_ready < kPrepared) Prepare();
     if (!byMouse) ResetSwitcherCorner();   // the cursor doesn't matter
     ui::RememberForeground();
-    g_front = front;
-    g_monitor = monitor;
-    g_mon = ui::MonitorOf(monitor, SwitcherScale());
-    g_wide = Dip(WidePx(g_mon));
-    g_x = -g_wide;
-    g_background.Size({g_wide, g_mon.h});
-    g_frameColor.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(CurrentSettings().startAccent));
-    PrepareRow();
-    for (const uintptr_t w : Recent().Order(open, GetTickCount64())) Add(HWND(w));
-    Arrange();
-    g_scroll = 0;
-    g_stepMs = 0;
-    Place();
-    g_layer->Place(monitor, {0, 0, g_wide, g_mon.h}, SwitcherScale());
-    g_names->Place(monitor, {0, 0, g_wide, g_mon.h - Dip(g_rowPx)}, SwitcherScale());
     g_state = State::Open;
     g_active = g_layer->Show(true);
-    g_names->Show(false);
-    g_row->Show(false);
     RaiseEdges();
     SetTimer(g_layer->Hwnd(), kLookTimer, kLookMs, nullptr);
     SlideTo(0);
-    Log("switcher: open with %zu windows in %.1f ms%s", g_entries.size(), MsSince(start), g_active ? "" : "; Windows refused it the keyboard");
+    Kick();
+    Log("switcher: open with %zu windows in %.1f ms%s%s", g_entries.size(), MsSince(start), came ? ", with the finger" : "", g_active ? "" : "; Windows refused it the keyboard");
+}
+
+bool PeekSwitcher(HMONITOR monitor, float share) {
+    if (g_state == State::Open) return false;
+    const auto start = Clock::now();
+    if (g_state != State::Coming && !Settle(monitor)) return false;
+    g_share = share;
+    g_stepMs = std::max(g_stepMs, MsSince(start));
+    return Kick();
+}
+
+void EndPeek(bool animate) {
+    if (g_state != State::Coming) return;
+    g_state = State::Leaving;
+    SlideTo(-g_wide);
+    if (animate) Kick();
+    else Hide();
 }
 
 void CloseSwitcher(bool animate) {
@@ -891,7 +943,7 @@ void CloseSwitcher(bool animate) {
         SlideTo(-g_wide);
         Kick();
     }
-    if (animate) return;
+    if (animate) return;   // one that comes with a finger ends with that
     CloseMenu(false);   // also if it is still fading
     Hide();
 }
