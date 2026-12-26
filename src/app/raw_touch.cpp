@@ -93,8 +93,8 @@ std::vector<Contact> ReadContacts(HRAWINPUT input, HANDLE touchscreen) {
             if (HidP_GetUsages(HidP_Input, HID_USAGE_PAGE_DIGITIZER, s.link, usages, &usageCount, Preparsed(), report, length) != HIDP_STATUS_SUCCESS) usageCount = 0;
             const auto has = [&](USAGE usage) { return std::find(usages, usages + usageCount, usage) != usages + usageCount; };
             const bool down = has(HID_USAGE_DIGITIZER_TIP_SWITCH);
-            if (down && s.confidence && !has(kConfidence)) continue;   // a palm. An end counts all the same: it may say nothing else
-            contacts.push_back({id, float(LONG(x) - s.minX) / float(s.maxX - s.minX), float(LONG(y) - s.minY) / float(s.maxY - s.minY), down});
+            const bool palm = down && s.confidence && !has(kConfidence);   // an end may say nothing else
+            contacts.push_back({id, float(LONG(x) - s.minX) / float(s.maxX - s.minX), float(LONG(y) - s.minY) / float(s.maxY - s.minY), down, palm});
         }
     }
     return contacts;

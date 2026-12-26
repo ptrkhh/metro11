@@ -2,6 +2,7 @@
 #include <shellscalingapi.h>
 #include <hidusage.h>
 #include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <limits>
 #include <map>
@@ -68,6 +69,7 @@ struct Gesture {   // the one touch swipe in progress; strip < 0 when there is n
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
 constexpr size_t kTrackMost = 60;
+constexpr float kOneFingerDip = 24;   // two fingers are never so near
 constexpr uint64_t kSilentMs = 200;   // a contact the touchscreen says nothing of for so long has gone: a finger at rest is reported too
 std::map<UINT32, uint64_t> g_contacts;   // the touchscreen's that are down, and when it last said so
 
@@ -218,7 +220,8 @@ void OnContact(const Contact& c, uint64_t now, bool through) {
     Gesture& g = g_gesture;
     POINT at{};
     if (g.strip == 0) {
-        if (c.down && !known) {   // a second finger, or the first one's end never came
+        // A second finger, or the first one's end never came. A palm beside it changes nothing, but as one it swipes no more.
+        if (c.down && (c.palm ? c.id == g.id : !known)) {
             EndGesture(SwipeResult::Lost);
         } else if (c.id == g.id && !c.down) {
             EndGesture(g.swipe.Up(g.lastDip, now));
@@ -228,10 +231,15 @@ void OnContact(const Contact& c, uint64_t now, bool through) {
         }
         return;
     }
-    if (!c.down || known || g.strip >= 0 || through || !Where(c, at)) return;
+    if (!c.down || c.palm || known || g.taken || through || !Where(c, at)) return;   // what began as a palm stays the app's: it is known
     for (const Strip& t : g_strips)
         if ((PtInRect(&t.rect, at) != FALSE) != (t.edge == Edge::Top)) return;   // not on the top one, or on a side one too: the corners are theirs
-    if (!ScreenLocked()) Down(0, c.id, at, now);
+    // On a side strip nobody took it: a thumb that rests there gives way. Unless it is this very finger, in the corner, which
+    // both of them see, a pixel or so apart.
+    const float apart = float(std::max(std::abs(at.x - g.at.x), std::abs(at.y - g.at.y))) * 96.0f / float(g_strips.front().dpi);
+    if ((g.strip >= 0 && apart < kOneFingerDip) || ScreenLocked()) return;
+    LoseSwipe();
+    Down(0, c.id, at, now);
 }
 
 LRESULT CALLBACK StripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

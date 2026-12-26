@@ -25,6 +25,10 @@ struct WindowFacts {
 // keyboard.
 bool IsFullSize(const RECT& window, const RECT& work);
 
+// More than half of `window` lies under these, together. Two apps side by side can overlap, if one has a least width that is
+// more than half of the screen, and both are still in sight.
+bool IsCovered(const RECT& window, const std::vector<RECT>& above);
+
 bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions);   // exe names, any case
 
 // Spec 9.8: only resizable main windows are managed: top-level, visible, unowned, not a tool window,

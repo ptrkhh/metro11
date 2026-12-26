@@ -160,4 +160,14 @@ int main() {
         w.Forget(1);
         CHECK(!w.GaveUp(1, normalSize) && w.Look(1, 96000, normalSize) == Maximize);
     }
+    {   // covered: by more than half
+        const RECT left{0, 0, 750, 1000}, right{450, 0, 1200, 1000}, whole{0, 0, 1200, 1000};
+        CHECK(!IsCovered(left, {}) && !IsCovered(left, {{750, 0, 1200, 1000}}) && !IsCovered({}, {whole}));
+        CHECK(!IsCovered(left, {right}) && !IsCovered(right, {left}));   // each as narrow as it goes, on a screen of 1200
+        CHECK(IsCovered(left, {whole}) && IsCovered(right, {left, whole}) && IsCovered(left, {left}));
+        CHECK(!IsCovered(left, {{375, 0, 1200, 1000}}) && IsCovered(left, {{374, 0, 1200, 1000}}));
+        CHECK(IsCovered(left, {{0, 0, 225, 1000}, right}));   // 40% and another 30%
+        CHECK(!IsCovered(left, {right, right, {500, 100, 700, 900}}));   // the same 40%
+        CHECK(!IsCovered(whole, {{300, 200, 900, 800}}));   // a hole in the middle, 30%
+    }
 }

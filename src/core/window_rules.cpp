@@ -12,11 +12,26 @@ constexpr const wchar_t* kShellClasses[] = {
 };
 constexpr int kNearlyPx = 8;         // "a few pixels less" of IsFullSize
 constexpr uint64_t kSettleMs = 1000;
+
+long long Uncovered(const RECT& r, const RECT* above, size_t n) {   // so many of its pixels lie under none of these
+    for (; n; ++above, --n) {
+        RECT in{};
+        if (!IntersectRect(&in, &r, above)) continue;
+        const auto rest = [&](const RECT& part) { return Uncovered(part, above + 1, n - 1); };   // of `r` around that one
+        return rest({r.left, r.top, r.right, in.top}) + rest({r.left, in.bottom, r.right, r.bottom}) +
+               rest({r.left, in.top, in.left, in.bottom}) + rest({in.right, in.top, r.right, in.bottom});
+    }
+    return static_cast<long long>(r.right - r.left) * (r.bottom - r.top);
+}
 }   // namespace
 
 bool IsFullSize(const RECT& window, const RECT& work) {
     return window.right - window.left >= work.right - work.left - kNearlyPx &&
            window.bottom - window.top >= work.bottom - work.top - kNearlyPx;
+}
+
+bool IsCovered(const RECT& window, const std::vector<RECT>& above) {
+    return 2 * Uncovered(window, above.data(), above.size()) < Uncovered(window, nullptr, 0);
 }
 
 bool IsExcluded(const std::wstring& exe, const std::vector<std::wstring>& exclusions) {

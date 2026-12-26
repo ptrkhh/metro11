@@ -1,16 +1,15 @@
 #include "windows.h"
 #include <dwmapi.h>
-#include <algorithm>
 #include <cwchar>
 #include <iterator>
 #include "launch.h"
 #include "maximizer.h"
 #include "start.h"
 #include "ui.h"
+#include "window_rules.h"
 
 namespace {
-constexpr LONG kOverlapPx = 2;   // two snapped halves count as side by side if they overlap by no more than this
-HWND g_wentTo = nullptr;         // GoTo's last
+HWND g_wentTo = nullptr;   // GoTo's last
 
 bool OnTop(HWND w) { return (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
 
@@ -18,11 +17,6 @@ bool Switchable(HWND w) {   // Alt+Tab's rule
     wchar_t title[2] = L"";
     return (Candidate(w) || ((GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_APPWINDOW) && OnScreen(w) && !ui::IsOurs(w))) &&
            InternalGetWindowText(w, title, 2) > 0;   // doesn't ask the window, which may hang
-}
-
-bool Overlap(const RECT& a, const RECT& b) {
-    RECT both{};
-    return IntersectRect(&both, &a, &b) && both.right - both.left > kOverlapPx && both.bottom - both.top > kOverlapPx;
 }
 }   // namespace
 
@@ -71,9 +65,9 @@ std::vector<HWND> OutOfSight() {
     std::erase_if(all, [&](HWND w) {   // from the top down
         if (IsIconic(w)) return false;
         const RECT at = VisibleFrame(w);
-        const bool covered = std::any_of(above.begin(), above.end(), [&at](const RECT& r) { return Overlap(at, r); });
+        const bool inSight = w != front && IsWindowArranged(w) && !IsCovered(at, above);
         if (!OnTop(w)) above.push_back(at);   // a small floating video hides no app
-        return w != front && !covered && IsWindowArranged(w);
+        return inSight;
     });
     return all;
 }
