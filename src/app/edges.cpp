@@ -3,10 +3,8 @@
 #include <hidusage.h>
 #include <algorithm>
 #include <cstdlib>
-#include <format>
 #include <limits>
 #include <map>
-#include <string>
 #include <utility>
 #include <vector>
 #include "card.h"
@@ -63,12 +61,10 @@ struct Gesture {   // the one touch swipe in progress; strip < 0 when there is n
     float lastDip = 0;
     uint64_t lastMs = 0;
     uint64_t downMs = 0;
-    std::vector<std::pair<float, uint64_t>> track;   // where the finger was, and when, for the log
     bool begun = false, taken = false;   // it engaged; the edge's taker took it
 } g_gesture;
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
-constexpr size_t kTrackMost = 60;
 constexpr float kOneFingerDip = 24;   // two fingers are never so near
 constexpr uint64_t kSilentMs = 200;   // a contact the touchscreen says nothing of for so long has gone: a finger at rest is reported too
 std::map<UINT32, uint64_t> g_contacts;   // the touchscreen's that are down, and when it last said so
@@ -85,13 +81,7 @@ void EndGesture(SwipeResult r) {
     static constexpr const char* kEdges[] = {"left", "right", "top"};
     const Edge edge = g_strips[g_gesture.strip].edge;
     const Gesture g = std::exchange(g_gesture, Gesture{});   // over before the taker hears of it: it can't end twice
-    std::string track;   // DIP@ms, at most kTrackMost of them, the first and the last among them
-    const size_t all = g.track.size(), shown = std::min(all, kTrackMost);
-    for (size_t i = 0; i < shown; ++i) {
-        const auto& [dip, ms] = g.track[shown < all ? i * (all - 1) / (shown - 1) : i];
-        track += std::format(" {:.0f}@{}", dip, ms - g.downMs);
-    }
-    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms:%s", kEdges[int(edge)], kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs), track.c_str());
+    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms", kEdges[int(edge)], kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs));
     if (g.taken) kTakers[int(edge)].end(r);
 }
 
@@ -101,7 +91,6 @@ void Sample(POINT at, uint64_t ms) {   // where the gesture's finger is now
     g.at = at;
     g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, at);
     g.lastMs = ms;
-    g.track.push_back({g.lastDip, ms});
 }
 
 void Down(int strip, UINT32 id, POINT at, uint64_t ms) {

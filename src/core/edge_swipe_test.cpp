@@ -1,6 +1,8 @@
 #include "check.h"
 #include "edge_swipe.h"
 #include <cmath>
+#include <limits>
+#include <vector>
 
 int main() {
     {   // a tap at the edge stays a tap
@@ -29,6 +31,42 @@ int main() {
         EdgeSwipe s; s.Down(2, 0); s.Move(3, 150);
         CHECK(s.Up(3, 400) == SwipeResult::Cancel);
         CHECK(!s.Engaged());
+    }
+    {   // swipes recorded on the device in December 2026 (metro11.log): DIPs from the edge and ms, the last one as it was let go
+        struct Sample { float dip; uint64_t ms; };
+        using Track = std::vector<Sample>;
+        constexpr SwipeParams left{.commitDip = kCardCommitDip}, right{.commitDip = 43}, top{.flickDipPerMs = std::numeric_limits<float>::infinity()};   // as in edges.cpp
+        const Track slow{{0, 0}, {0, 15}, {0, 24}, {0, 32}, {0, 39}, {0, 48}, {5, 56}, {8, 63}, {12, 72}, {17, 80},
+                    {22, 88}, {27, 96}, {32, 104}, {37, 112}, {41, 120}, {44, 128}, {47, 136}, {50, 144}, {53, 152},
+                    {56, 160}, {58, 168}, {60, 176}, {62, 184}, {64, 192}, {65, 200}, {66, 208}, {67, 216}, {69, 224},
+                    {70, 232}, {70, 240}, {71, 248}, {73, 256}, {74, 264}, {77, 272}, {80, 280}, {84, 288}, {89, 296},
+                    {94, 304}, {101, 312}, {107, 320}, {114, 328}, {122, 336}, {132, 344}, {143, 352}, {157, 360},
+                    {171, 368}, {186, 377}, {186, 385}};
+        const struct { SwipeParams params; Track at; SwipeResult result; } list[] = {
+            // quick
+            {left, {{0, 0}, {20, 15}, {42, 24}, {72, 31}, {105, 39}, {135, 48}, {162, 55}, {188, 64}, {188, 72}}, SwipeResult::Commit},
+            {left, slow, SwipeResult::Commit},
+            // the same, let go half way: of that the log has none
+            {left, Track(slow.begin(), slow.begin() + 31), SwipeResult::Cancel},
+            // in, and back out
+            {left, {{0, 0}, {0, 15}, {0, 23}, {10, 31}, {20, 39}, {33, 47}, {45, 55}, {57, 63}, {68, 71}, {78, 79},
+                    {89, 87}, {98, 95}, {107, 103}, {115, 111}, {122, 119}, {126, 127}, {131, 135}, {134, 143},
+                    {137, 151}, {138, 159}, {139, 167}, {139, 175}, {139, 183}, {139, 191}, {139, 199}, {139, 207},
+                    {121, 215}, {106, 223}, {90, 231}, {78, 239}, {65, 247}, {52, 255}, {40, 263}, {28, 272},
+                    {18, 279}, {12, 288}, {8, 296}, {6, 303}, {3, 311}, {2, 319}, {0, 327}, {0, 336}}, SwipeResult::Back},
+            // a tap at the right edge
+            {right, {{3, 0}, {8, 16}, {8, 24}}, SwipeResult::Tap},
+            // from the top, where only how far in it is let go counts
+            {top, {{0, 0}, {0, 0}, {0, 15}, {14, 15}, {23, 31}, {35, 31}, {46, 47}, {59, 47}, {70, 62}, {82, 62},
+                    {95, 78}, {107, 78}, {120, 93}, {133, 93}, {144, 109}, {157, 109}, {166, 125}, {178, 125},
+                    {186, 140}, {195, 140}, {202, 156}, {208, 156}, {214, 172}, {218, 172}}, SwipeResult::Commit},
+        };
+        for (const auto& [params, at, result] : list) {
+            EdgeSwipe s(params);
+            s.Down(at.front().dip, at.front().ms);
+            for (size_t i = 1; i + 1 < at.size(); ++i) s.Move(at[i].dip, at[i].ms);
+            CHECK(s.Up(at.back().dip, at.back().ms) == result);
+        }
     }
     {   // a finger that rests has paused after 300 ms, and that stays so
         SwipePause p; p.Move(200, 400, 1000);
