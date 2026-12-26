@@ -95,6 +95,7 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | S20 | x64 build under emulation: S1, S4, S5 | The same. |  |
 | S22 | Over Start: Win+C, then tap Start beside the bar; Win+I, then tap Start beside the pane | The bar or pane closes; Start stays, and gets the tap. | partly 2026-12-23 (95f4952), scripted: the bar, by tap and by right click. By hand: the pane |
 | S23 | Over Start: Win+I > Volume, then Esc; again, then Alt+Tab to an app | Start stays under the pane and Quick Settings; the Alt+Tab closes everything of ours. | partly 2026-12-23 (abfa59b), scripted: Volume, then Esc. By hand: Alt+Tab |
+| S24 | Snap two apps side by side, then open each from its tile, from All Apps and from Search over Start; the same with one that was snapped and then minimized, and with one that keeps its last place when it is closed and started again; an excluded app that is snapped | It comes maximized, and the flip never shows it as a half. The excluded one stays a half. |  |
 | S21 | Account menu > Sign out (last, only with the user's consent: it ends the session) | Windows signs out; the next sign-in finds the mode's settings in place. | not run: the user said no |
 
 ## Customizing Start (plan 4b)

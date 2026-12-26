@@ -248,7 +248,7 @@ Four parts:
 - **Tiles:** small, medium, wide and large. Static: icon and name [U].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
-- **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. Each tile has its own switch, "Always open a new window", in its menu; it is off for every tile at first [U, 2026-12-23].
+- **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. Its window is always maximized then, also if it was snapped or minimized as a half; the same from All Apps and from Windows Search over Start [U, 2026-12-27]. Excluded, fixed-size and administrators' windows stay as they are. Each tile has its own switch, "Always open a new window", in its menu; it is off for every tile at first [U, 2026-12-23].
 - **Desktop tile:** shows the desktop, like Win+D.
 - **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", the same items for its app as in All Apps (Uninstall, and for desktop apps Open file location and Run as administrator) [U, 2026-12-24], Unpin from Start [U, 2026-12-23]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom); also Ctrl + mouse wheel and a "-" button at the bottom right. Tap a group to go to it, drag one to move it [U, 2026-12-23].
@@ -308,7 +308,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 - Only resizable main windows get maximized: top-level, visible, unowned, not a tool window, resizable with a maximize box, not cloaked, not ours, not shell UI. Dialogs, fixed-size windows and popups are left alone [P]. The exception is the shell's own Open/Save file pickers and folder pickers: they are maximized too, for room to work by touch, as Windows 8's pickers were full screen [U].
 - Title bars stay [P].
 - Minimize is allowed. A restored window comes back maximized [P].
-- Windows snapped by Windows 11 (halves, thirds, quarters, snap layouts) are left alone [U].
+- Windows snapped by Windows 11 (halves, thirds, quarters, snap layouts) are left alone [U], until the app is opened from Start (9.5).
 - Apply the rule when a window appears, when it is restored, and when a move or resize ends without a snap.
 - Work from outside the apps, through window events [P]. Elevated windows only with the admin helper [P].
 - A window that is maximized, but was then made smaller by its app, is maximized again, after a second [U, 2026-12-24].
@@ -351,7 +351,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - The user has a Windows 8.1 ISO. A Windows 8.1 virtual machine on an x64 PC records motion triggered by mouse or keyboard. The 2-in-1 can't run 8.1, because 8.1 has no ARM64 version.
   - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
   - The user's eye, on the 2-in-1, is the final judge.
-- Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window flips the same way, to a picture of that window as it is; where a picture is difficult, a minimized or protected window say, to the icon. Pictures stay in memory and go with the splash [U, 2026-12-23].
+- Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window flips the same way, to a picture of that window as it is, or of the maximized one if it was snapped or minimized [U, 2026-12-27]; where a picture is difficult, a minimized or protected window say, to the icon. Pictures stay in memory and go with the splash [U, 2026-12-23].
 - Animations run on the system compositor, so they stay smooth when our UI thread is busy [P]. Except live pictures of windows: the compositor can't move those, so metro11 does, once per frame (measured 2026-12-24).
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.

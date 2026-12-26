@@ -295,7 +295,7 @@ void OpenApp(const App& app, const std::shared_ptr<const std::vector<App>>& apps
     if (tapped) tapped.IsVisible(false);   // the splash's card takes its place
     const float scrolled = ui::Snap(PageScroller().Position(), StartMon().scale);
     OpenSplash(StartMonitor(), app, apps, window, {at.left - scrolled, at.top, at.right - scrolled, at.bottom}, face,
-               hide, open, faceColor);   // Start's background stays until the card covers it
+               hide, open, faceColor, true);   // Start's background stays until the card covers it
 }
 
 // What was opened from Windows Search comes up under Start: its app's logo turns into its splash from where Search was, and

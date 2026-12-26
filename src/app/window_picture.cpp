@@ -23,7 +23,7 @@ using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
 constexpr milliseconds kLimit{400};     // from the tap: later than that, the flip is nearly over
-constexpr milliseconds kNotBlank{60};   // a restored window's first frame can be blank; this much later it isn't
+constexpr milliseconds kNotBlank{60};   // a restored or maximized window's first frame can be blank; this much later it isn't
 constexpr DWORD kPollMs = 5;
 
 std::mutex g_lock;
@@ -40,7 +40,7 @@ struct Capture {   // closed however it ends
 };
 
 // Null, or why there is no picture. Throws winrt::hresult_error, or std::bad_alloc.
-const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point until, WindowPicture& picture) {
+const char* Take(HWND window, HWND notify, bool minimized, bool maximizing, Clock::time_point until, WindowPicture& picture) {
     DWORD affinity = WDA_NONE;
     if (!GetWindowDisplayAffinity(window, &affinity)) return "Windows doesn't say whether it is protected";
     if (affinity != WDA_NONE) return "it is protected";
@@ -54,8 +54,8 @@ const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point unt
     winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(),
                                                               reinterpret_cast<IInspectable**>(winrt::put_abi(wrapped))));
 
-    while (IsIconic(window)) {
-        if (Clock::now() >= until) return "it is still minimized";
+    while (IsIconic(window) || (maximizing && !IsZoomed(window))) {
+        if (Clock::now() >= until) return IsIconic(window) ? "it is still minimized" : "it isn't maximized yet";
         Sleep(kPollMs);
     }
     if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(notify, MONITOR_DEFAULTTONEAREST))
@@ -75,7 +75,7 @@ const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point unt
     Clock::time_point enough = until;
     for (;; Sleep(kPollMs)) {
         while (const auto frame = capture.pool.TryGetNextFrame()) {
-            if (!newest) enough = minimized ? std::min(until, Clock::now() + kNotBlank) : Clock::now();
+            if (!newest) enough = minimized || maximizing ? std::min(until, Clock::now() + kNotBlank) : Clock::now();
             newest = frame;
         }
         if (Clock::now() >= enough) break;
@@ -121,22 +121,22 @@ const char* Take(HWND window, HWND notify, bool minimized, Clock::time_point unt
 }
 }   // namespace
 
-void TakePicture(HWND window, HWND notify, WPARAM id) {
+void TakePicture(HWND window, HWND notify, WPARAM id, bool maximizing) {
     {
         const std::lock_guard lock(g_lock);
         g_newest = id;
         g_picture = {};
     }
-    std::thread([window, notify, id, minimized = IsIconic(window) != FALSE, start = Clock::now()] {
+    std::thread([window, notify, id, maximizing, minimized = IsIconic(window) != FALSE, start = Clock::now()] {
         const auto ms = [&] { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
         try {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             WindowPicture picture;
-            if (const char* why = Take(window, notify, minimized, start + kLimit, picture)) {
+            if (const char* why = Take(window, notify, minimized, maximizing, start + kLimit, picture)) {
                 Log("picture: none of the window after %.0f ms: %s", ms(), why);
             } else {
                 Log("picture: %dx%d of the window in %.0f ms%s", picture.pixels.w, picture.pixels.h, ms(),
-                    minimized ? ", it was minimized" : "");
+                    maximizing ? ", it was being maximized" : minimized ? ", it was minimized" : "");
                 {
                     const std::lock_guard lock(g_lock);
                     if (id == g_newest) g_picture = std::move(picture);
