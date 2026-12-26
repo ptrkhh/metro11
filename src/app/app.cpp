@@ -3,7 +3,6 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <string>
@@ -34,11 +33,7 @@
 namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kCmdExport = 3, kCmdImport = 4;                       // the Start layout, to a file and back
-constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdWidth = 100;   // kCmdWidth + DIP: the right edge's width
-constexpr int kWidths[] = {2, 4, 6, 8};   // the tray menu's right-edge widths, DIP
-constexpr UINT kCmdSize = 1000;                                     // kCmdSize + percent: the charms' size
-constexpr int kSizes[] = {100, 120, 140};                           // the tray menu's charms and Start sizes, %
-constexpr UINT kCmdStartSize = 2000;                                // kCmdStartSize + percent: Start's size
+constexpr UINT kCmdToggleMode = 1, kCmdQuit = 2, kCmdChoice = 100;   // from kCmdChoice on: the choices of Options(), in the menu's order
 constexpr UINT_PTR kPollTimer = 1;   // the cursor poll: click-through strips and the corners
 constexpr UINT_PTR kSigninTimer = 2;   // sign-in: waits for the desktop, then opens Start
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -141,12 +136,50 @@ void OnDisplayChange() {
     RefreshEdges();
 }
 
-void QuitNow() {
-    if (g_settings.mode) ExitModeNow();   // "stop for now": the setting stays, so the next start enters again
-    PostQuitMessage(0);
+// Everything that has a size of its own is made for it as it opens. So what is open closes, or is made anew where it is: Start,
+// and the pane, which the choice may come from.
+void Choose(const wchar_t* option, const std::wstring& choice, float Settings::*setting, float value) {
+    CloseBar(false);
+    CloseSwitcher(false);
+    const float start = ui::StartScale();
+    ChangeSettings([setting, value](Settings& s) { s.*setting = value; });
+    if (ui::StartScale() != start) RelayoutStart();
+    RedrawPane();
+    Log("app: %ls %ls", option, choice.c_str());
+}
+}   // namespace
+
+std::vector<Option> Options() {
+    struct Kind {
+        std::vector<int> choices;
+        float one;   // so many of them are 1 in the settings
+        const wchar_t *unit, *note;
+    };
+    const Kind size{{100, 120, 140}, 100, L"%", L" (Windows' scale)"}, width{{2, 4, 6, 8}, 1, L" DIP", L" (default)"};
+    const auto option = [](const wchar_t* name, float Settings::*setting, const Kind& kind) {
+        Option o{name};
+        for (const int n : kind.choices) {
+            const std::wstring choice = std::to_wstring(n) + kind.unit;
+            const float value = float(n) / kind.one;
+            o.choices.push_back({choice, value == Settings{}.*setting ? kind.note : L"", value == g_settings.*setting,
+                                 [=] { Choose(name, choice, setting, value); }});
+        }
+        return o;
+    };
+    return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, size),
+            option(L"Switcher size", &Settings::switcherScale, size), option(L"Right edge width", &Settings::rightStripDip, width)};
 }
 
-}   // namespace
+void ExportToFile() {
+    if (!ExportLayout(g_hwnd)) NotifyStart(L"Start has no tiles, so there is nothing to export.");
+}
+
+void ImportFromFile() { ImportLayout(g_hwnd); }
+
+void QuitNow() {
+    if (g_settings.mode) ExitModeNow();
+    PostQuitMessage(0);
+}
 
 const Settings& CurrentSettings() { return g_settings; }
 
@@ -184,27 +217,17 @@ void ShowMenu(HWND hwnd, POINT at) {
     showing = true;
     const HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_modeApplied ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
-    const HMENU widths = CreatePopupMenu();   // destroyed with the menu
-    for (const int dip : kWidths) {
-        const std::wstring label = std::to_wstring(dip) + L" DIP" + (float(dip) == kRightStripDip ? L" (default)" : L"");
-        AppendMenuW(widths, MF_STRING | (float(dip) == g_settings.rightStripDip ? MF_CHECKED : 0u), kCmdWidth + dip,
-                    label.c_str());
+    std::vector<Option> options = Options();
+    std::rotate(options.begin(), options.end() - 1, options.end());   // the right edge's width stays the first one here
+    std::vector<std::function<void()>> choose;   // by the command, from kCmdChoice on
+    for (const Option& o : options) {
+        const HMENU choices = CreatePopupMenu();   // destroyed with the menu
+        for (const Choice& c : o.choices) {
+            AppendMenuW(choices, MF_STRING | (c.chosen ? MF_CHECKED : 0u), kCmdChoice + choose.size(), (c.name + c.note).c_str());
+            choose.push_back(c.choose);
+        }
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(choices), o.name);
     }
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Right edge width");
-    const HMENU sizes = CreatePopupMenu();   // destroyed with the menu
-    for (const int pct : kSizes) {
-        const std::wstring label = std::to_wstring(pct) + L"%" + (pct == 100 ? L" (Windows' scale)" : L"");
-        AppendMenuW(sizes, MF_STRING | (std::lround(g_settings.charmsScale * 100) == pct ? MF_CHECKED : 0u),
-                    kCmdSize + pct, label.c_str());
-    }
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"Charms size");
-    const HMENU startSizes = CreatePopupMenu();   // destroyed with the menu
-    for (const int pct : kSizes) {
-        const std::wstring label = std::to_wstring(pct) + L"%" + (pct == 100 ? L" (Windows' scale)" : L"");
-        AppendMenuW(startSizes, MF_STRING | (std::lround(g_settings.startScale * 100) == pct ? MF_CHECKED : 0u),
-                    kCmdStartSize + pct, label.c_str());
-    }
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(startSizes), L"Start size");
     const UINT files = g_modeApplied ? MF_STRING : MF_STRING | MF_GRAYED;   // the layout is only loaded with the mode
     AppendMenuW(menu, files, kCmdExport, L"Export Start layout...");
     AppendMenuW(menu, files, kCmdImport, L"Import Start layout...");
@@ -217,27 +240,9 @@ void ShowMenu(HWND hwnd, POINT at) {
     showing = false;
     if (cmd == kCmdToggleMode) SetMode(!g_modeApplied);   // after a failed start the mode is set but not running: Enter tries again
     else if (cmd == kCmdQuit) QuitNow();
-    else if (cmd == kCmdExport) {
-        if (!ExportLayout(hwnd)) g_tray.Notify(L"Start layout", L"Start has no tiles, so there is nothing to export.");
-    }
-    else if (cmd == kCmdImport) ImportLayout(hwnd);
-    else if (cmd > kCmdWidth && cmd <= kCmdWidth + 16) {
-        const float dip = float(cmd - kCmdWidth);
-        ChangeSettings([dip](Settings& s) { s.rightStripDip = dip; });
-        Log("app: right edge width %g DIP", double(dip));
-    }
-    else if (cmd > kCmdSize && cmd <= kCmdSize + 200) {
-        const float scale = float(cmd - kCmdSize) / 100;
-        CloseCharms(false);   // the next opening draws at the new size
-        ChangeSettings([scale](Settings& s) { s.charmsScale = scale; });
-        Log("app: charms size %d%%", int(cmd - kCmdSize));
-    }
-    else if (cmd > kCmdStartSize && cmd <= kCmdStartSize + 200) {
-        const float scale = float(cmd - kCmdStartSize) / 100;
-        CloseStart(false);   // the next opening draws at the new size
-        ChangeSettings([scale](Settings& s) { s.startScale = scale; });
-        Log("app: Start size %d%%", int(cmd - kCmdStartSize));
-    }
+    else if (cmd == kCmdExport) ExportToFile();
+    else if (cmd == kCmdImport) ImportFromFile();
+    else if (cmd >= kCmdChoice) choose[cmd - kCmdChoice]();
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

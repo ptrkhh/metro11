@@ -9,7 +9,7 @@ void OpenSwitcher(HMONITOR monitor, bool byMouse = false);
 // The corner's hint goes too, at once. The strip gives the foreground back if it has it. animate false: it goes at once, also
 // when it is sliding out already (mode exit, display change).
 void CloseSwitcher(bool animate);
-float SwitcherScale();                  // the size of all this, times Windows' scale: the Charms size
+float SwitcherScale();                  // the size of all this, times Windows' scale: the option "Switcher size"
 bool SwitcherOpen();                    // not once it is on its way out
 HWND SwitcherWindow();                  // null unless it is open
 // The top-left corner's hint: a live picture of the window that a swipe would bring, if there is one. A click goes there, and

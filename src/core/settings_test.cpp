@@ -106,6 +106,17 @@ int main() {
     CHECK(!SettingsFromJson("{\"appsByDate\":\"yes\"}").has_value());
     CHECK(SettingsFromJson("{\"startScale\":1.5}")->startScale == 1.0f);
     CHECK(!SettingsFromJson("{\"startScale\":\"big\"}").has_value());
+    // the switcher's size [U]: saved and read; missing or out of range: 1; not a number: broken
+    CHECK(Settings{}.switcherScale == 1.0f);
+    Settings strip;
+    strip.switcherScale = 1.4f;
+    CHECK(SettingsToJson(strip).find("\"switcherScale\":1.4") != std::string::npos);
+    CHECK(SettingsFromJson(SettingsToJson(strip)) == strip);
+    CHECK(SettingsFromJson("{\"switcherScale\":1.2}")->switcherScale == 1.2f);
+    CHECK(SettingsFromJson("{\"charmsScale\":1.2,\"startScale\":1.4}")->switcherScale == 1.0f);
+    CHECK(SettingsFromJson("{\"switcherScale\":1.5}")->switcherScale == 1.0f);
+    CHECK(SettingsFromJson("{\"switcherScale\":0.9}")->switcherScale == 1.0f);
+    CHECK(!SettingsFromJson("{\"switcherScale\":\"big\"}").has_value());
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":true}") == Settings{});
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}") == Settings{});

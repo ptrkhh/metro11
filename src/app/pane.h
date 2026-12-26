@@ -1,10 +1,11 @@
 #pragma once
 #include <windows.h>
 
-enum class Page { Settings, About, Personalize };
+enum class Page { Settings, About, Personalize, Options };
 
-// The Settings charm's pane (spec 9.4) and its About and Personalize pages, at the right edge of `monitor`. UI thread only.
+// The Settings charm's pane (spec 9.4) and its other pages, at the right edge of `monitor`. UI thread only.
 void OpenPane(HMONITOR monitor, Page page);
+void RedrawPane();   // in place, if open: what it shows or the Charms size has changed. The keyboard stays on its item
 void ClosePane(bool animate);
 bool PaneOpen();
 bool PaneTakeForeground();   // false: Windows refused, or it isn't open

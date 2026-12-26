@@ -24,7 +24,7 @@ struct Monitor {
     float scale = 1;      // its DPI / 96, times the size
     float w = 0, h = 0;   // its size in our DIPs
 };
-// `size` multiplies Windows' scale: the tray's Charms size for the charms, pane and menus, its Start size for Start.
+// `size` multiplies Windows' scale: the Charms size for the charms, pane and menus, the Start and the Switcher size for those.
 // Our DIPs are Windows' DIPs divided by it, so everything one surface draws grows together. Edge strips and corner
 // zones stay in Windows' DIPs.
 Monitor MonitorOf(HMONITOR m, float size);

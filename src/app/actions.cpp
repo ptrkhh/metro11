@@ -20,7 +20,7 @@ void SendKeys(std::initializer_list<WORD> keys) {
 }
 
 constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
-                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop", "Personalize"};
+                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop", "Personalize", "Options"};
 }   // namespace
 
 INPUT KeyInput(WORD vk, bool up) {
@@ -79,6 +79,9 @@ void Do(Action action, HMONITOR monitor) {
         break;
     case Action::Personalize:   // Start colours and background [U]
         OpenPane(monitor, Page::Personalize);
+        break;
+    case Action::Options:   // what the tray menu has too [U]
+        OpenPane(monitor, Page::Options);
         break;
     }
 }

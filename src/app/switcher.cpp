@@ -65,7 +65,7 @@ bool g_active = false;      // it has the foreground (see SwitcherForeground)
 bool g_told = false;        // that Windows doesn't let us close an administrator's app
 HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
-float g_rowScale = 1;       // Windows' own: the button is as the corner's tip, whatever the Charms size
+float g_rowScale = 1;       // Windows' own: the button is as the corner's tip, whatever the Switcher size
 LONG g_rowPx = 0;           // the row's height, which is the button's side
 
 bool g_moving = false;      // Frame runs
@@ -710,7 +710,7 @@ void CloseSwitcher(bool animate) {
     Hide();
 }
 
-float SwitcherScale() { return ui::UiScale(); }
+float SwitcherScale() { return CurrentSettings().switcherScale; }
 bool SwitcherOpen() { return g_state == State::Open; }
 HWND SwitcherWindow() { return g_state == State::Open ? g_layer->Hwnd() : nullptr; }
 

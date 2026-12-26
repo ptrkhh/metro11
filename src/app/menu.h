@@ -12,7 +12,7 @@ struct MenuItem {
     bool line = false;      // a thin line above it
 };
 
-// A white popup menu (Windows 8.1's) on `monitor`, drawn at Windows' scale times `size` (the Charms or Start size).
+// A white popup menu (Windows 8.1's) on `monitor`, drawn at Windows' scale times `size` (the Charms, Start or Switcher size).
 // It is as wide as its longest name needs, and sits against `anchor` (DIPs at that size from the monitor's top-left):
 // below it when `below`, else above, or on the other side when there is no room, and always fully on screen. It takes the
 // keyboard: Up, Down, Enter, Esc; opened by `keyboard`, it starts with its first item highlighted. A tap on another

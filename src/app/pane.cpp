@@ -1,4 +1,5 @@
 #include "pane.h"
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -24,12 +25,20 @@
 #include "start_palette.h"
 #include "status.h"
 #include "switcher.h"
+#include "tile_color.h"
 #include "ui.h"
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
 
 constexpr wchar_t kReleases[] = L"https://github.com/ptrkhh/metro11/releases";
+
+// By Page: its name for the log, and the least height it fits in, in DIPs. A screen that is lower at the Charms size gets the
+// pane drawn smaller, by as much as it takes.
+constexpr struct {
+    const char* name;
+    float height;
+} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 576}};
 
 struct Item {   // something to tap, click or reach with the keyboard
     D2D1_RECT_F rect;   // DIPs from the pane's top-left
@@ -45,7 +54,8 @@ Page g_page = Page::Settings;
 bool g_open = false;
 bool g_paneActive = false;   // the pane has the foreground (see OnForeground)
 HMONITOR g_monitor = nullptr;
-ui::Monitor g_mon{};
+float g_size = 1;   // times Windows' scale: the Charms size, or less (kPages)
+ui::Monitor g_mon{};   // at that size
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
 float g_downX = 0, g_downY = 0;
 std::optional<UINT32> g_pointer;   // the pointer whose first button made the press
@@ -147,8 +157,9 @@ void BuildSettings() {
     AddText(L"Settings", look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad, top, right, top + 40});
     AddText(L"Windows 8 mode", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText, {pad, top + 40, right, top + 64});
     AddLink(top + 88, L"Personalize", look::kPaneItem, [m] { Do(Action::Personalize, m); });
-    AddLink(top + 88 + look::kPaneItemHeight, L"Exit Windows 8 mode", look::kPaneItem, [m] { Do(Action::ExitMode, m); });
-    AddLink(top + 88 + 2 * look::kPaneItemHeight, L"About", look::kPaneItem, [m] { Do(Action::About, m); });
+    AddLink(top + 88 + look::kPaneItemHeight, L"Options", look::kPaneItem, [m] { Do(Action::Options, m); });
+    AddLink(top + 88 + 2 * look::kPaneItemHeight, L"Exit Windows 8 mode", look::kPaneItem, [m] { Do(Action::ExitMode, m); });
+    AddLink(top + 88 + 3 * look::kPaneItemHeight, L"About", look::kPaneItem, [m] { Do(Action::About, m); });
 
     // Six quick buttons above "Change PC settings", each with its value under the icon.
     const Network net = GetNetwork();
@@ -185,13 +196,17 @@ void BuildSettings() {
     AddLink(linkTop, L"Change PC settings", look::kPaneSubtitle, [m] { Do(Action::PcSettings, m); });
 }
 
-void BuildAbout() {
+void AddPageTitle(const wchar_t* title) {   // with the arrow back to Settings before it
     const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
-    const HMONITOR m = g_monitor;
-    AddItem({pad - 12, top, pad + 28, top + 40}, [m] { OpenPane(m, Page::Settings); }, [](ID2D1DeviceContext* dc) {
+    AddItem({pad - 12, top, pad + 28, top + 40}, [m = g_monitor] { OpenPane(m, Page::Settings); }, [](ID2D1DeviceContext* dc) {
         ui::Glyph(dc, glyph::kBack, 20, {0, 0, 40, 40}, look::kText);
     });
-    AddText(L"About", look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad + 36, top, right, top + 40});
+    AddText(title, look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad + 36, top, right, top + 40});
+}
+
+void BuildAbout() {
+    const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
+    AddPageTitle(L"About");
     const float y = top + 72;
     AddText(L"metro11 " METRO11_VERSION, look::kPaneItem, DWRITE_FONT_WEIGHT_SEMI_LIGHT, look::kText, {pad, y, right, y + 32});
     AddText(L"Windows 8.1's touch UI on Windows 11.", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kDimText,
@@ -204,23 +219,19 @@ void BuildAbout() {
             {pad, y + 124, right, y + 148});
 }
 
-// A frame `t` DIPs thick just inside a square of side `size`.
-void Frame(ID2D1DeviceContext* dc, float size, float t, uint32_t argb) {
-    ui::FillRect(dc, {0, 0, size, t}, argb);
-    ui::FillRect(dc, {0, size - t, size, size}, argb);
-    ui::FillRect(dc, {0, 0, t, size}, argb);
-    ui::FillRect(dc, {size - t, 0, size, size}, argb);
+// A frame `t` DIPs thick just inside a box of w x h.
+void Frame(ID2D1DeviceContext* dc, float w, float h, float t, uint32_t argb) {
+    ui::FillRect(dc, {0, 0, w, t}, argb);
+    ui::FillRect(dc, {0, h - t, w, h}, argb);
+    ui::FillRect(dc, {0, 0, t, h}, argb);
+    ui::FillRect(dc, {w - t, 0, w, h}, argb);
 }
 
-// ponytail: no scrolling, so the page doesn't fit a screen shorter than 612 DIPs.
 void BuildPersonalize() {
     const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
     const HMONITOR m = g_monitor;
     const Settings& s = CurrentSettings();
-    AddItem({pad - 12, top, pad + 28, top + 40}, [m] { OpenPane(m, Page::Settings); }, [](ID2D1DeviceContext* dc) {
-        ui::Glyph(dc, glyph::kBack, 20, {0, 0, 40, 40}, look::kText);
-    });
-    AddText(L"Personalize", look::kPaneTitle, DWRITE_FONT_WEIGHT_LIGHT, look::kText, {pad + 36, top, right, top + 40});
+    AddPageTitle(L"Personalize");
     const float gap = 6, cell = std::floor((right - pad - 6 * gap) / 7);   // 7 to a row
     // One grid of the 25 schemes' colours. The chosen one is framed in white; a tap saves it and redraws Start.
     const auto grid = [&](float y, const std::wstring& label, bool accent) {
@@ -238,8 +249,8 @@ void BuildPersonalize() {
                 OpenPane(m, Page::Personalize);   // redraw the page: the frame moves
             }, [c, chosen, cell](ID2D1DeviceContext* dc) {
                 ui::FillRect(dc, {0, 0, cell, cell}, c);
-                if (chosen) Frame(dc, cell, 2, look::kText);
-                else if (c == look::kPaneColor) Frame(dc, cell, 1, look::kDimText);   // else it is a hole in the grid
+                if (chosen) Frame(dc, cell, cell, 2, look::kText);
+                else if (c == look::kPaneColor) Frame(dc, cell, cell, 1, look::kDimText);   // else it is a hole in the grid
             });
         }
         return y + 4 * cell + 3 * gap;
@@ -261,6 +272,34 @@ void BuildPersonalize() {
         ui::Text(dc, on ? L"On" : L"Off", look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {64, 40, w - 8, 68}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
+}
+
+// What the tray menu has too: app.cpp has the lists, and does the work.
+void BuildOptions() {
+    const float pad = look::kPanePad, gap = look::kQuickGap, h = look::kPaneItemHeight;
+    const float apart = std::clamp(8 + (g_mon.h - kPages[int(Page::Options)].height) / 5, 8.0f, 24.0f);   // closer together on a low screen
+    const uint32_t accent = CurrentSettings().startAccent;
+    AddPageTitle(L"Options");
+    float y = look::kPaneTop + 72;
+    const auto row = [&](const wchar_t* name, const std::vector<Choice>& choices) {   // side by side under their name
+        AddText(name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kText, {pad, y, look::kPaneWidth - pad, y + 24});
+        y += 32;
+        const float n = float(choices.size()), w = (look::kPaneWidth - 2 * pad - (n - 1) * gap) / n;
+        float x = pad;
+        for (const Choice& c : choices) {
+            AddItem({x, y, x + w, y + h}, c.choose, [&](ID2D1DeviceContext* dc) {
+                ui::FillRect(dc, {0, 0, w, h}, c.chosen ? accent : look::kQuickColor);
+                if (c.chosen && accent == kStartSchemes[1].accent) Frame(dc, w, h, 2, look::kText);   // that grey is the other buttons'
+                ui::Text(dc, c.name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, c.chosen ? TileTextColor(accent) : look::kText,
+                         DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            });
+            x += w + gap;
+        }
+        y += h + apart;
+    };
+    for (const Option& o : Options()) row(o.name, o.choices);
+    row(L"Start layout", {{.name = L"Export", .choose = ExportToFile}, {.name = L"Import", .choose = ImportFromFile}});
+    AddLink(g_mon.h - look::kPaneBottom - h, L"Quit metro11", look::kPaneSubtitle, QuitNow);
 }
 
 int ItemAt(D2D1_POINT_2F p) {   // p: DIPs from the monitor's top-left
@@ -342,9 +381,9 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         const int n = int(g_items.size());
-        if (wp == VK_UP || (wp == VK_TAB && GetKeyState(VK_SHIFT) < 0)) {
+        if (wp == VK_UP || wp == VK_LEFT || (wp == VK_TAB && GetKeyState(VK_SHIFT) < 0)) {
             g_focus = g_focus <= 0 ? n - 1 : g_focus - 1;
-        } else if (wp == VK_DOWN || wp == VK_TAB) {
+        } else if (wp == VK_DOWN || wp == VK_RIGHT || wp == VK_TAB) {
             g_focus = (g_focus + 1) % n;
         } else if ((wp == VK_RETURN || wp == VK_SPACE) && g_focus >= 0) {
             Invoke(g_focus);
@@ -363,7 +402,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
 }   // namespace
 
 void OpenPane(HMONITOR m, Page page) {
-    const bool redraw = g_open && page == g_page && m == g_monitor;   // a swatch or the switch was tapped
+    const bool redraw = g_open && page == g_page && m == g_monitor;   // what it shows has changed
     CloseBar(true);   // the bar gives way to the pane
     if (!g_open) ui::RememberForeground();
     if (!g_layer) {
@@ -376,7 +415,8 @@ void OpenPane(HMONITOR m, Page page) {
                                        WINEVENT_OUTOFCONTEXT);
     ++g_generation;
     g_monitor = m;
-    g_mon = ui::MonitorOf(m);
+    g_size = std::min(ui::UiScale(), ui::MonitorOf(m, 1).h / kPages[int(page)].height);
+    const float was = std::exchange(g_mon, ui::MonitorOf(m, g_size)).scale;
     g_page = page;
     if (!redraw) g_focus = -1;   // a redraw has the same items: the keyboard keeps its place
     g_hover = g_pressed = -1;
@@ -386,20 +426,27 @@ void OpenPane(HMONITOR m, Page page) {
     g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, look::kPaneColor));
     if (page == Page::Settings) BuildSettings();
     else if (page == Page::About) BuildAbout();
-    else BuildPersonalize();
+    else if (page == Page::Personalize) BuildPersonalize();
+    else BuildOptions();
     g_highlight = ui::Fill(1, 1, look::kHover);   // laid over the items
     g_panel.Children().InsertAtTop(g_highlight);
     SetHighlight();
-    g_layer->Place(m, {PanelX(), 0, g_mon.w, g_mon.h});
+    g_layer->Place(m, {PanelX(), 0, g_mon.w, g_mon.h}, g_size);
     if (!redraw) ui::JumpX(g_panel, PanelX() + motion::kPanelDip);
+    else if (g_mon.scale != was) ui::JumpX(g_panel, PanelX());
     const bool keyboard = g_layer->Show(true);
     g_paneActive = keyboard;   // its WM_ACTIVATE came before g_open, so PaneMessage skipped it
     CloseSwitcher(true);
     RaiseEdges();
     if (!redraw) ui::Move(g_panel, L"Offset.X", PanelX(), motion::kPanelMs);
     g_open = true;
-    Log("pane: %s%s", page == Page::Settings ? "settings" : page == Page::About ? "about" : "personalize",
-        keyboard ? "" : "; Windows refused it the keyboard");
+    Log("pane: %s%s", kPages[int(page)].name, keyboard ? "" : "; Windows refused it the keyboard");
+}
+
+void RedrawPane() {
+    if (!g_open) return;
+    g_layer->Show(false);   // at once: Start, laid out anew, lies over it
+    OpenPane(g_monitor, g_page);
 }
 
 void ClosePane(bool animate) {
@@ -438,7 +485,7 @@ void OpenPowerMenu() {
     if (!g_open) return;
     const HWND window = g_layer->Hwnd();
     const D2D1_RECT_F anchor{PanelX() + g_powerRect.left, g_powerRect.top, PanelX() + g_powerRect.right, g_powerRect.bottom};
-    OpenMenu(g_monitor, ui::UiScale(), anchor, false, PowerMenu(window), window, CharmsLostForeground);
+    OpenMenu(g_monitor, g_size, anchor, false, PowerMenu(window), window, CharmsLostForeground);
 }
 
 void KeepPaneForWindowsPanel() {
