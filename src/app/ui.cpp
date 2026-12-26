@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <vector>
 #include "app.h"
 #include "files.h"
 #include "look.h"
@@ -33,6 +34,7 @@ winrt::com_ptr<ID2D1PathGeometry> g_logo;
 HWND g_previous = nullptr;
 HWND g_home = nullptr;   // Start or a starting app's splash, while it is up
 HWND g_inPlace = nullptr;   // ActivateInPlace is activating it (see Layer::Proc)
+std::vector<HWND> g_outOfPictures;   // see OutOfPictures
 float g_uiScale = 1;   // the charms size (tray menu)
 float g_startScale = 1;   // the Start size (tray menu)
 
@@ -362,6 +364,22 @@ bool CursorSuppressed() {
     return GetCursorInfo(&ci) && (ci.flags & CURSOR_SUPPRESSED);
 }
 
+void OutOfPictures() {
+    EnumThreadWindows(
+        GetCurrentThreadId(),
+        [](HWND w, LPARAM) -> BOOL {
+            if (IsWindowVisible(w) && SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE)) g_outOfPictures.push_back(w);
+            return TRUE;
+        },
+        0);
+}
+
+void BackInPictures() {   // a hidden one stays on the list, for Layer::Show
+    std::erase_if(g_outOfPictures, [](HWND w) {
+        return !IsWindow(w) || (IsWindowVisible(w) && SetWindowDisplayAffinity(w, WDA_NONE));
+    });
+}
+
 Layer::Layer(DWORD exStyle, Handler handler) : handler_(std::move(handler)) {
     static const bool registered = [] {
         WNDCLASSW wc{};
@@ -414,6 +432,7 @@ void Layer::Place(HMONITOR monitor, D2D1_RECT_F r, float size) {
 
 bool Layer::Show(bool activate) {
     SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (std::erase(g_outOfPictures, hwnd_)) SetWindowDisplayAffinity(hwnd_, WDA_NONE);   // only now that it isn't hidden
     return !activate || Activate(hwnd_);
 }
 

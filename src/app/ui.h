@@ -98,6 +98,12 @@ HWND PreviousForeground();   // the window RememberForeground kept
 void SetPreviousForeground(HWND w);   // instead of that one: the app that has started since
 bool CursorSuppressed();      // Windows hides the cursor while touch or pen is in use
 
+// Our windows that are on the screen stay out of pictures of it until BackInPictures. A layer that is hidden by then comes
+// back as it is shown next: SetWindowDisplayAffinity(WDA_NONE) on a hidden window, even if it changes nothing, makes Windows
+// give that window all touch meant for what lies below it (docs/hidden-layer-touch-findings.md).
+void OutOfPictures();
+void BackInPictures();
+
 // A borderless topmost tool window showing a composition visual tree. Hidden until Show. Lives as long as the app.
 class Layer {
 public:

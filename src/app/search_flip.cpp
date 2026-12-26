@@ -41,17 +41,6 @@ struct Opened {
     SearchOpening opening;
 } g_now;
 
-// Our own windows (the charms, as Search was opened from them) aren't in the picture.
-void HideFromPicture(bool hide) {
-    EnumThreadWindows(
-        GetCurrentThreadId(),
-        [](HWND w, LPARAM hide) -> BOOL {
-            if (!hide || IsWindowVisible(w)) SetWindowDisplayAffinity(w, hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
-            return TRUE;
-        },
-        hide);
-}
-
 // On a worker thread: it takes some 20 ms, and Search is on its way in.
 void TakeScreen(RECT px, HWND notify, unsigned id) {
     std::thread([px, notify, id] {
@@ -132,7 +121,7 @@ bool CoverMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     switch (msg) {
     case kScreenMessage: {
         const std::unique_ptr<Pixels> taken(reinterpret_cast<Pixels*>(lp));
-        HideFromPicture(false);
+        ui::BackInPictures();
         if (wp != g_generation || taken->Empty()) return true;
         const ui::Monitor& mon = g_now.mon;
         g_cover->Place(g_now.monitor, {0, 0, mon.w, mon.h}, ui::StartScale());
@@ -187,7 +176,7 @@ void SearchFlipForeground(HWND w) {
         g_now.before = WindowInFront();
         g_now.monitor = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
         g_now.mon = ui::MonitorOf(g_now.monitor, ui::StartScale());
-        HideFromPicture(true);
+        ui::OutOfPictures();   // the charms, as Search was opened from them
         TakeScreen(g_now.mon.px, g_cover->Hwnd(), g_generation);
         return;
     }
@@ -201,6 +190,7 @@ void SearchFlipForeground(HWND w) {
 
 void EndSearchFlip() {
     if (!g_now.search) return;
+    ui::BackInPictures();   // in case no picture came
     ++g_generation;
     KillTimer(g_cover->Hwnd(), kLookTimer);
     g_cover->Hide();
