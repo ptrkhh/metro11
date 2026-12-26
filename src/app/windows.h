@@ -15,7 +15,7 @@ HWND SwitchableOf(HWND w);   // the one that w belongs to: w itself, or the wind
 HWND WindowInFront();
 std::vector<HWND> OutOfSight();   // SwitchableWindows without the snapped ones in sight beside the one in front
 // It belongs to no window the user can switch to, and isn't the desktop or the taskbar: a view of Windows' own (Search, Task
-// View, Snap Assist, the snipping overlay), or a window of ours.
+// View, Snap Assist, the snipping overlay), a window of ours, or another program's without a title or a place in Alt+Tab.
 bool IsView(HWND w);
 bool WindowsViewAt(POINT at);     // one of Windows' own is in front there. `at` is on the screen
 bool HasPicture(HWND w);          // some programs have a window with a title but of size 0: there is nothing to show of it

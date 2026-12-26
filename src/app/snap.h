@@ -11,8 +11,9 @@ bool CanSnap(HWND w);   // resizable, with a maximize box, and no dialog open: t
 // latest, and once in any case; before this returns if Windows refuses at once. An administrator's window refuses first of all,
 // and stays as it was; one that may not come to the front was asked to maximize before that. If it fails later, the window
 // stays maximized, or at the top if that was on its way to the bottom.
-// There is a second try, once: if something of Windows' own, like Snap Assist, takes the foreground, the window is brought back to
-// the front; and if nothing comes of the keys, they are sent again. If another app or one of ours takes it, that is the end.
+// There is a second try, once: if something of Windows' shell, like Snap Assist, takes the foreground, the window is brought back to
+// the front, but not while the user holds Win, Ctrl, Alt or Shift; and if nothing comes of the keys, they are sent again. If any
+// other window takes it, another program's or one of ours, that is the end.
 // The user is told of each of the two kinds of failure once per start of the mode. One at a time: a new one ends the last one, as
 // EndSnap does.
 void SnapWindow(HWND w, DropPlace half, std::function<void(bool)> done);

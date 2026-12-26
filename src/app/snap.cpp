@@ -8,7 +8,7 @@
 #include "files.h"
 #include "launch.h"
 #include "maximizer.h"
-#include "pane.h"
+#include "same_text.h"
 #include "ui.h"
 #include "windows.h"
 
@@ -36,7 +36,11 @@ struct Snap {
 UINT_PTR g_timer = 0;
 bool g_toldAdmin = false, g_toldOther = false;
 
-bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+bool KeyHeld() {   // by the user: one that would change our keys, or that Alt+Tab is under way with
+    for (const int vk : {VK_LWIN, VK_RWIN, VK_CONTROL, VK_MENU, VK_SHIFT})
+        if (GetAsyncKeyState(vk) & 0x8000) return true;
+    return false;
+}
 ULONGLONG Ms() { return GetTickCount64() - g_snap.began; }
 bool Late() { return Ms() > kLimitMs[g_snap.second][int(g_snap.step)]; }
 const char* Name() { return g_snap.half == DropPlace::Left ? "left" : g_snap.half == DropPlace::Right ? "right" : g_snap.half == DropPlace::Top ? "top" : "bottom"; }
@@ -84,9 +88,9 @@ void BeginSecond(const char* what) {   // the log tells what else was on the scr
     Log("snap: %ls %s: second try after %llu ms, %s; of Windows' own on the screen:%ls", g_snap.program.c_str(), Name(), Ms(), what, others.empty() ? L" nothing" : others.c_str());
 }
 
-// Something of Windows' own, as Snap Assist, that can go when the app comes back to the front. Not what the user has opened or
-// that is always there: Search, the lock screen, the desktop, the taskbar.
-bool InTheWay(HWND front) { return IsView(front) && !ui::IsOurs(front) && !IsSearchWindow(front) && ExeName(front) != L"LockApp.exe"; }
+// Something of Windows' shell, that can go when the app comes back to the front: Snap Assist, Task View. Not the desktop or the
+// taskbar, and no other program's window without a title, a launcher's say: the user may be typing there.
+bool InTheWay(HWND front) { return IsView(front) && SameText(ExeName(front), L"explorer.exe"); }
 
 void BringBack() {
     BeginSecond("back to the front");
@@ -95,29 +99,29 @@ void BringBack() {
 }
 
 // Whether the app has the foreground. If not, something of Windows' own is in the way, and the app is brought back, once: with one of
-// the next ticks the snap goes on where it was. Or this ends it, and the log says `why`.
+// the next ticks the snap goes on where it was. Not while a key is held: that would end the user's Alt+Tab. Or this ends it, and the
+// log says `why`.
 bool InFront(const char* why) {
     const HWND front = GetForegroundWindow();
     if (front == g_snap.window) {
         g_snap.backMs = 0;
         return true;
     }
-    const bool inTheWay = InTheWay(front);
-    if (!Late() && (!front || (inTheWay && g_snap.backMs && Ms() - g_snap.backMs < kComesMs))) return false;   // on its way from one to the other
+    const bool inTheWay = InTheWay(front), held = inTheWay && !g_snap.second && KeyHeld();
+    if (!Late() && (!front || held || (inTheWay && g_snap.backMs && Ms() - g_snap.backMs < kComesMs))) return false;   // on its way from one to the other
     LogFront();
-    if (inTheWay && !g_snap.second) BringBack();
-    else Fail(why);
+    if (inTheWay && !g_snap.second && !held) BringBack();
+    else Fail(held ? "a key was held" : why);
     return false;
 }
 
 // Sends the arrow with Win, unless the user holds a key that would change it. With up and down the left Alt key is held too, from
 // after Win until before it: so no app opens its menu, and Win alone never counts.
 bool Press(WORD arrow) {
-    for (const int vk : {VK_LWIN, VK_RWIN, VK_CONTROL, VK_MENU, VK_SHIFT})
-        if (Held(vk)) {
-            if (Late()) Fail("a key was held");
-            return false;
-        }
+    if (KeyHeld()) {
+        if (Late()) Fail("a key was held");
+        return false;
+    }
     if (!InFront("it lost the foreground")) return false;   // right before the keys: they go to whatever has it
     if (!(arrow == VK_UP || arrow == VK_DOWN ? SendKeys({VK_LWIN, VK_MENU, arrow}) : SendKeys({VK_LWIN, arrow}))) {
         Fail("Windows took no keys");
@@ -134,14 +138,8 @@ WORD FirstArrow() { return g_snap.half == DropPlace::Left ? VK_LEFT : g_snap.hal
 // something else, and Win+Alt+Down restores a maximized window.
 void PressAgain(WORD arrow) {
     if (g_snap.pressed || Ms() - g_snap.sentMs < kAgainMs || !(arrow == VK_DOWN ? Lies(DropPlace::Top) : IsZoomed(g_snap.window))) return;
-    if (GetForegroundWindow() != g_snap.window) {
-        if (!g_snap.second && InTheWay(GetForegroundWindow())) {
-            LogFront();
-            BringBack();
-        }
-        return;
-    }
-    if (!g_snap.second) BeginSecond("the same keys again");
+    if (!InFront("it lost the foreground")) return;
+    if (!g_snap.second) return BeginSecond("the same keys again");   // that takes a moment: whether they are still needed, the next tick sees
     if (Press(arrow)) Log("snap: %ls %s: the same keys sent again after %llu ms", g_snap.program.c_str(), Name(), Ms());
 }
 
