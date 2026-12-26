@@ -21,6 +21,22 @@ const m = new WSB.RootViewModel, ids = all => all.map(i => i.id).join();
 m.items = ['a', 'title', 'b', 'button', 'none'].map(id => ({ id }));
 assert.equal(ids(m.getSelectableItems()), 'a,b,none');
 assert.deepEqual(m.getSelectableItemsByGroup().map(ids), ['a,b,none']);
+const drags = pointerType => {   // whether a row can be dragged with it. No type: a finger whose press the page wasn't told
+  let stopped = false;
+  if (pointerType) document.onpointerdown?.({ pointerType });
+  document.ondragstart?.({ preventDefault: () => { stopped = true; } });
+  return !stopped;
+};
+assert.equal(drags('touch'), false);   // a hold opens the menu instead
+assert.equal(drags('mouse'), true);
+assert.equal(drags(), false);
+document.onpointerdown({ pointerType: 'mouse' });   // a click
+document.onpointerup();
+assert.equal(drags(), false);
+document.onpointerdown = document.onpointerup = document.ondragstart = null;   // the page stays loaded as the mod is updated: as an older one left it
+page('b');
+assert.equal(drags('touch'), false);
 look = null;
 assert.equal(ids(m.getSelectableItems()), 'a,title,b,button,none');
+assert.equal(drags('touch'), true);
 console.log('search-look page script ok');

@@ -150,6 +150,15 @@ constexpr wchar_t kPage[] = LR"js(
     document.head.append(style);
   }
   if (style.textContent !== css) style.textContent = css;
+  // A held finger would drag the row: Windows then waits for a mouse button to be let go, Search hangs and the menu doesn't
+  // open. So only a mouse or pen drags, right after its press: once a drag has hung, the page isn't told of a finger's. Set
+  // each time: the page stays loaded as the mod is updated.
+  document.onpointerdown = e => { model.metro11Drag = e.pointerType != 'touch'; };
+  document.onpointerup = () => { model.metro11Drag = false; };
+  document.ondragstart = e => {
+    if (!model.metro11Drag && document.getElementById('metro11')) e.preventDefault();
+    model.metro11Drag = false;
+  };
   if (model.metro11) return true;
   model.metro11 = true;
   const seen = item => {
