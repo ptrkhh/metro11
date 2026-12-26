@@ -326,6 +326,8 @@ void CloseSplash(bool animate) {
              });
 }
 
+bool SplashOpen() { return g_open; }
+
 void CharmsLostForeground() {
     if (g_open) g_launch.charmsLost = true;
     else CloseCharms(true);

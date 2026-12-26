@@ -10,7 +10,9 @@ bool Has(const std::vector<uintptr_t>& v, uintptr_t w) { return std::find(v.begi
 void RecentWindows::Front(uintptr_t w, uint64_t nowMs) {
     Expire(nowMs);
     if (At(w)) return;   // the walk's own swipe brought it
-    Stop();
+    // Before the first swipe is made, the one it begins from may come to the front again, as when the charms close under the
+    // finger: the walk stays.
+    if (wentMs_ || walk_.empty() || walk_[0] != w) Stop();
     Top(w);
 }
 

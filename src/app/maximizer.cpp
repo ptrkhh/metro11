@@ -20,20 +20,6 @@ HWND g_moving = nullptr;   // the window in a move or resize, if any
 std::unordered_set<HWND> g_later;   // the windows to look at again
 UINT_PTR g_timer = 0;               // runs only while there are any
 
-std::wstring ExeName(HWND w) {
-    if (const auto it = g_exeNames.find(w); it != g_exeNames.end()) return it->second;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(w, &pid);
-    std::wstring name;
-    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
-        wchar_t path[MAX_PATH];
-        DWORD size = MAX_PATH;
-        if (QueryFullProcessImageNameW(process, 0, path, &size)) name = std::filesystem::path(path).filename().wstring();
-        CloseHandle(process);
-    }
-    return g_exeNames[w] = name;
-}
-
 WindowFacts Facts(HWND w) {
     const LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE), ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
     WindowFacts f;
@@ -176,11 +162,32 @@ void StartMaximizer(const std::vector<std::wstring>& exclusions) {
     EnumWindows([](HWND w, LPARAM) -> BOOL { MaybeMaximize(w); return TRUE; }, 0);
 }
 
+std::wstring ExeName(HWND w) {
+    if (const auto it = g_exeNames.find(w); it != g_exeNames.end()) return it->second;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    std::wstring name;
+    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t path[MAX_PATH];
+        DWORD size = MAX_PATH;
+        if (QueryFullProcessImageNameW(process, 0, path, &size)) name = std::filesystem::path(path).filename().wstring();
+        CloseHandle(process);
+    }
+    return g_exeNames[w] = name;
+}
+
 bool FillsScreen(HWND w) {
     WindowFacts f = Facts(w);
     f.exe = ExeName(w);
     return f.maximized || f.arranged || f.coversMonitor || g_guard.GaveUp(uintptr_t(w), f.shrunk) ||
            IsExcluded(f.exe, g_exclusions) || (f.shrunk.cx && !IsManaged(f, g_exclusions));   // shrunk, and not ours to maximize
+}
+
+bool WillMaximize(HWND w) {
+    WindowFacts f = Facts(w);
+    if (!NeedsMaximize(f, {})) return false;   // the cheap checks first
+    f.exe = ExeName(w);
+    return NeedsMaximize(f, g_exclusions) && !g_guard.GaveUp(uintptr_t(w), f.shrunk);
 }
 
 void StopMaximizer() {

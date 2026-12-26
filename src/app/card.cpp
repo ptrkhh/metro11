@@ -1,0 +1,219 @@
+#include "card.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include "charms.h"
+#include "edges.h"
+#include "files.h"
+#include "maximizer.h"
+#include "picture.h"
+#include "splash.h"
+#include "start.h"
+#include "start_edit.h"
+#include "turn.h"
+#include "ui.h"
+#include "windows.h"
+
+namespace {
+using Clock = std::chrono::steady_clock;
+
+constexpr float kWidth = 0.4f;     // of the monitor's
+constexpr double kLandMs = 250;    // it grows for so long
+constexpr double kLandedMs = 300;  // and is gone by then, also if its window isn't there
+constexpr int kBackMs = 167;       // back out at the edge
+
+std::unique_ptr<ui::Layer> g_layer;
+unsigned g_generation = 0;   // of what moves the card: a step of an older one ends
+struct Card {
+    HWND window = nullptr;   // null: there is no card
+    HMONITOR monitor = nullptr;
+    ui::Monitor mon;
+    std::unique_ptr<LivePicture> picture;
+    SIZE size{};             // CardSize
+    RECT at{};
+    bool held = false;       // until it lands or leaves
+    // for the log
+    std::wstring program;
+    int frames = 0;          // while it was held
+    double openMs = 0, heldMs = 0, longestMs = 0;   // longest: from one of those frames to the next
+    double frontMs = -1;     // from letting go to its window being in front; -1: it wasn't
+    const char* end = "closed under the finger";
+} g_card;
+
+double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+
+void Run(std::function<bool(double ms)> step) {   // instead of what moved the card before
+    EveryFrame([generation = ++g_generation, step = std::move(step)](double ms) { return generation == g_generation && step(ms); });
+}
+
+void Show(const RECT& at) {
+    g_card.at = at;
+    if (!IsRectEmpty(&at)) g_card.picture->Place(at);
+}
+
+RECT Between(const RECT& from, const RECT& to, double share) {   // share: of the time
+    const float way = MainCurveAt(float(share));
+    const auto at = [way](LONG a, LONG b) { return a + std::lround(float(b - a) * way); };
+    return {at(from.left, to.left), at(from.top, to.top), at(from.right, to.right), at(from.bottom, to.bottom)};
+}
+
+// Where the window is, or will be, by what is known in this frame.
+RECT Destination() {
+    MONITORINFO mi{sizeof mi, g_card.mon.px, g_card.mon.px};
+    GetMonitorInfoW(g_card.monitor, &mi);
+    const RECT& work = mi.rcWork;
+    const POINT corner{g_card.mon.px.left, g_card.mon.px.top};
+    const SIZE size = g_card.picture->Source();
+    RECT r = VisibleFrame(g_card.window);
+    if (WillMaximize(g_card.window)) {
+        r = work;
+    } else if (IsIconic(g_card.window) || std::abs(r.right - r.left - size.cx) > 2 || std::abs(r.bottom - r.top - size.cy) > 2) {
+        // Minimized, or just restored, and still with its icon's rectangle. It comes back as big as its picture: if that isn't
+        // the whole screen, where to shows only then. Until then the card grows where it is.
+        const LONG x = corner.x + (g_card.at.left + g_card.at.right - size.cx) / 2, y = corner.y + (g_card.at.top + g_card.at.bottom - size.cy) / 2;
+        r.left = std::max(work.left, std::min(x, work.right - size.cx));
+        r.top = std::max(work.top, std::min(y, work.bottom - size.cy));
+        r.right = r.left + size.cx;
+        r.bottom = r.top + size.cy;
+    }
+    OffsetRect(&r, -corner.x, -corner.y);
+    return r;
+}
+
+bool Hold(double ms) {
+    if (!IsWindow(g_card.window)) {   // its picture went with it
+        CloseCard();
+        return false;
+    }
+    ++g_card.frames;
+    g_card.longestMs = std::max(g_card.longestMs, ms - g_card.heldMs);
+    g_card.heldMs = ms;
+    Show(g_card.at);
+    return true;
+}
+}   // namespace
+
+void WarmCard() {
+    if (g_layer) return;
+    g_layer = std::make_unique<ui::Layer>(WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT, nullptr);   // the last two: input goes through it
+    SetLayeredWindowAttributes(g_layer->Hwnd(), 0, 255, LWA_ALPHA);
+}
+
+bool OpenCard(HMONITOR monitor, HWND window) {
+    CloseCard();
+    const auto start = Clock::now();
+    WarmCard();
+    auto picture = std::make_unique<LivePicture>(g_layer->Hwnd(), window);
+    const SIZE source = picture->Source();
+    if (source.cx <= 0 || source.cy <= 0) return false;
+    const ui::Monitor mon = ui::MonitorOf(monitor, 1);   // edges and their fingers are in Windows' DIPs
+    const float w = float(mon.px.right - mon.px.left), h = float(mon.px.bottom - mon.px.top);
+    const float scale = std::min(w * kWidth / float(source.cx), h / float(source.cy));   // a narrow window's is as high as the monitor at most
+    g_card.window = window;
+    g_card.monitor = monitor;
+    g_card.mon = mon;
+    g_card.picture = std::move(picture);
+    g_card.size = {std::lround(float(source.cx) * scale), std::lround(float(source.cy) * scale)};
+    g_card.held = true;
+    g_card.program = ExeName(window);
+    g_layer->Place(monitor, {0, 0, mon.w, mon.h}, 1);
+    g_layer->Show(false);
+    RaiseEdges();
+    g_card.openMs = MsSince(start);
+    Run(Hold);
+    return true;
+}
+
+SIZE CardSize() { return g_card.size; }
+
+void MoveCard(const RECT& at) {
+    if (g_card.held) g_card.at = at;
+}
+
+bool LandCard() {
+    if (!g_card.held) return false;
+    const auto letGo = Clock::now();
+    const HWND window = g_card.window;
+    const bool start = StartOpen();
+    if (!GoTo(window)) return false;
+    if (g_card.window != window) return true;   // closed meanwhile
+    g_card.held = false;
+    g_card.end = "landed";
+    if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != g_card.monitor) {   // it is in front, but not here
+        CloseCard();
+        return true;
+    }
+    Run([letGo, start, from = g_card.at, to = Destination(), fromMs = 0.0](double ms) mutable {
+        const HWND w = g_card.window;
+        const bool front = !IsIconic(w) && SwitchableOf(GetForegroundWindow()) == w;
+        if (front && g_card.frontMs < 0) g_card.frontMs = MsSince(letGo);
+        const RECT now = Destination();
+        const bool there = EqualRect(&g_card.at, &now);   // since the last frame
+        if (ms >= kLandedMs || !IsWindow(w) || (ms >= kLandMs && there && front && FillsScreen(w))) {
+            if (start && !StartOpen()) CloseStart(false);   // its background would still be fading, over the window
+            CloseCard();
+            return false;
+        }
+        if (!EqualRect(&now, &to)) {   // on from here, in the time that is left
+            from = g_card.at;
+            to = now;
+            fromMs = ms;
+        }
+        Show(ms < kLandMs ? Between(from, to, (ms - fromMs) / (kLandMs - fromMs)) : to);
+        return true;
+    });
+    return true;
+}
+
+void LeaveCard(const RECT& to, int ms) {
+    if (!g_card.held) return;
+    g_card.held = false;
+    g_card.end = "back";
+    Run([from = g_card.at, to, all = double(ms)](double ms) {
+        if (ms < all) {
+            Show(Between(from, to, ms / all));
+            return true;
+        }
+        CloseCard();
+        return false;
+    });
+}
+
+void CloseCard() {
+    if (!g_card.window) return;
+    ++g_generation;
+    g_layer->Hide();
+    const Card card = std::exchange(g_card, Card{});
+    Log("card: %ls %s, open in %.1f ms, %d frames in %.0f ms, the longest %.1f ms; in front after %.0f ms", card.program.c_str(), card.end,
+        card.openMs, card.frames, card.heldMs, card.longestMs, card.frontMs);
+}
+
+bool CardSwipeBegin(HMONITOR monitor) {
+    if (SplashOpen() || Dragging()) return false;
+    const HWND window = PreviousWindow();
+    if (!window) return false;
+    const bool charms = CharmsShowing();
+    CloseCharms(true);   // and any menu
+    if (charms) ui::RestoreForeground();
+    return OpenCard(monitor, window);
+}
+
+void CardSwipeTrack(D2D1_POINT_2F finger) {   // the card's right edge and its middle stay at the finger
+    const SIZE size = g_card.size;
+    const LONG right = std::lround(finger.x * g_card.mon.scale), top = std::lround(finger.y * g_card.mon.scale) - size.cy / 2;
+    MoveCard({right - size.cx, top, right, top + size.cy});
+}
+
+void CardSwipeEnd(SwipeResult result) {
+    if (!g_card.held) return;   // it closed under the finger
+    const HWND window = g_card.window;
+    if (result == SwipeResult::Commit && LandCard()) {
+        Recent().Went(uintptr_t(window), GetTickCount64());
+        return;
+    }
+    const RECT at = g_card.at;
+    LeaveCard({at.left - at.right, at.top, 0, at.bottom}, kBackMs);
+}

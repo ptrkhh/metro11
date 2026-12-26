@@ -42,4 +42,53 @@ int main() {
             at = next;
         }
     }
+    {   // the current one comes to the front once more before the swipe is made, as when the charms close: the walk goes on
+        RecentWindows q;
+        const V three{1, 2, 3};
+        q.Front(1, 0);
+        CHECK(q.Previous(three, 1, 1'000) == 2);
+        q.Front(1, 1'010);
+        q.Went(2, 1'200);
+        q.Front(2, 1'210);
+        CHECK(q.Previous(three, 2, 1'500) == 3);
+        // another one that comes to the front then does end it, and the swipe that follows begins no new one
+        RecentWindows o;
+        o.Front(1, 0);
+        CHECK(o.Previous(three, 1, 1'000) == 2);
+        o.Front(3, 1'010);
+        o.Went(2, 1'200);
+        o.Front(2, 1'210);
+        CHECK((o.Order(three, 1'300) == V{2, 3, 1}));
+        CHECK(o.Previous(three, 2, 1'500) == 3);
+    }
+    {   // a window closes in mid-walk
+        const V open4{1, 2, 3, 4};
+        const auto walk = [&] {   // from 1 to 2
+            RecentWindows q;
+            q.Front(1, 0);
+            q.Previous(open4, 1, 1'000);
+            q.Went(2, 1'000);
+            q.Front(2, 1'000);
+            return q;
+        };
+        RecentWindows next = walk();
+        CHECK(next.Previous({1, 2, 4}, 2, 1'500) == 4);   // the next one: it is passed over
+        next.Went(4, 1'500);
+        next.Front(4, 1'500);
+        CHECK(next.Previous({1, 2, 4}, 4, 2'000) == 1);   // and round again
+        RecentWindows current = walk();
+        current.Front(1, 1'400);   // the one it is at: Windows brings another one
+        CHECK(current.Previous({1, 3, 4}, 1, 1'500) == 3);
+        RecentWindows unseen = walk();   // the same, before that one's Front
+        CHECK(unseen.Previous({1, 3, 4}, 1, 1'500) == 3);
+        unseen.Went(3, 1'500);
+        unseen.Front(3, 1'500);
+        CHECK(unseen.Previous({1, 3, 4}, 3, 2'000) == 4);
+    }
+    {   // Went without a walk: nothing
+        RecentWindows q;
+        q.Went(2, 0);
+        CHECK((q.Order({1, 2}, 0) == V{1, 2}));
+        CHECK(q.Previous({1, 2}, 1, 100) == 2);
+    }
 }

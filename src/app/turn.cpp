@@ -7,8 +7,9 @@ namespace {
 // Out is Share plus what is left of the last runs. A run moves Share to its end at once and adds the difference, which then
 // runs out on the main curve. So nothing jumps, whatever is still running.
 constexpr const wchar_t* kRests[] = {L"A", L"B", L"C", L"D"};
+}   // namespace
 
-float MainCurveAt(float t) {   // how far the main curve is at the time t, both 0 to 1: the compositor doesn't tell
+float MainCurveAt(float t) {
     const auto bezier = [](float a, float b, float s) { return 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s; };
     float low = 0, high = 1;
     for (int i = 0; i < 16; ++i) {
@@ -17,7 +18,6 @@ float MainCurveAt(float t) {   // how far the main curve is at the time t, both 
     }
     return bezier(motion::kEaseY1, motion::kEaseY2, low);
 }
-}   // namespace
 
 float Turn::Rest::Left() const {
     const float t = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count() / float(ms);

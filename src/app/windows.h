@@ -1,0 +1,25 @@
+#pragma once
+#include <windows.h>
+#include <vector>
+#include "recent_windows.h"
+
+// The windows the user can switch to, and which of them was in front when (spec 9.6). Nothing here waits for another app.
+// UI thread only.
+bool OnScreen(HWND w);    // visible, also if minimized, and not cloaked: on this desktop, and ready
+bool Candidate(HWND w);   // a window the user could switch to, which may have no title yet
+// As Alt+Tab: on this desktop, minimized ones too, in Z order. Not ours
+std::vector<HWND> SwitchableWindows();
+HWND SwitchableOf(HWND w);   // the one that w belongs to: w itself, or the window of a dialog. Null: none
+// The one in front: the foreground window's. If that belongs to none (the taskbar, Search), the topmost that isn't minimized
+// or always on top. With Start open there is none
+HWND WindowInFront();
+std::vector<HWND> OutOfSight();   // SwitchableWindows without the snapped ones in sight beside the one in front
+RECT VisibleFrame(HWND w);        // on the screen: GetWindowRect has invisible borders, and sticks out of it when maximized
+
+RecentWindows& Recent();          // of windows as numbers, fed with SeeForeground
+void SeeForeground(HWND w);       // the foreground hook's: w has come to the front
+HWND PreviousWindow();            // what a swipe brings now. Null: there is no other window
+
+// How every tap, key and gesture brings a window forward: restored if it is minimized, or its dialog if one is open. Start
+// closes. False: Windows refused, and all is as it was.
+bool GoTo(HWND w);

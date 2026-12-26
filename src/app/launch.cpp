@@ -3,7 +3,6 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <propkey.h>
-#include <dwmapi.h>
 #include <appmodel.h>
 #include <tlhelp32.h>
 #include <winrt/base.h>
@@ -16,6 +15,7 @@
 #include "maximizer.h"
 #include "same_text.h"
 #include "ui.h"
+#include "windows.h"
 
 namespace {
 bool IsClass(HWND w, const wchar_t* name) {
@@ -52,15 +52,6 @@ ProcessFacts FactsOf(HWND w) {
     if (QueryFullProcessImageNameW(p, 0, path, &size)) f.path = path;
     CloseHandle(p);
     return f;
-}
-
-bool OnScreen(HWND w) {
-    DWORD cloaked = 0;
-    return IsWindowVisible(w) && (FAILED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) || cloaked == 0);
-}
-
-bool Candidate(HWND w) {   // a window the user could switch to
-    return OnScreen(w) && !GetWindow(w, GW_OWNER) && !ui::IsOurs(w) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
 }
 
 bool Belongs(HWND w, const App& app, const std::vector<App>& apps) {

@@ -18,6 +18,7 @@ void RedrawStart();                   // in place, if open: what it shows has ch
 void RelayoutStart();                 // if open: its monitor rotated, changed or went away (spec 11)
 void StartLostForeground();           // a menu of Start's lost it to a window that isn't ours: as if Start itself had
 void StartForeground(HWND window);    // another window took the foreground (the mode's hook in edges.cpp)
+void ForgetSearch();                  // what comes forward now wasn't opened from Windows Search, as after a press on Start
 void OnAppsChanged();                 // kAppsMessage: the app list or its icons arrived
 void WarmStart(HWND app);             // mode start: load the layout, ask for the app list
 void RefreshStartApps();              // RefreshApps with the pinned apps. Only once the mode has started

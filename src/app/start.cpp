@@ -637,7 +637,7 @@ void OnLocated(bool found, size_t request) {
 
 bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     const bool key = (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(HIWORD(lp) & KF_REPEAT);
-    if (key || msg == WM_POINTERDOWN) g_search.on = false;   // what comes forward now wasn't opened from Search
+    if (key || msg == WM_POINTERDOWN) ForgetSearch();
     if (TypingMessage(msg, wp)) return true;   // also once Start has closed: the rest of the word may still be coming
     if (msg == kAdminMessage) {   // Start can have closed meanwhile
         OnAdminOver(AdminResult(wp), lp);
@@ -921,6 +921,8 @@ void StartToggle(HMONITOR monitor) {
 }
 
 void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null while it is on its way: the hook says where to
+
+void ForgetSearch() { g_search.on = false; }
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {

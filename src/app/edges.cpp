@@ -2,8 +2,11 @@
 #include <shellscalingapi.h>
 #include <hidusage.h>
 #include <algorithm>
+#include <format>
+#include <string>
 #include <utility>
 #include <vector>
+#include "card.h"
 #include "charms.h"
 #include "edge_geometry.h"
 #include "files.h"
@@ -11,6 +14,7 @@
 #include "mode.h"
 #include "start.h"
 #include "ui.h"
+#include "windows.h"
 
 namespace {
 struct Strip {
@@ -35,8 +39,7 @@ struct Taker {
     void (*end)(SwipeResult result);
 };
 constexpr Taker kTakers[] = {   // Edge's order
-    // Nobody takes the left one's yet: they are recognized and logged, and nothing else happens.
-    {{.commitDip = 80}, [](HMONITOR) { return false; }, nullptr, nullptr},
+    {{.commitDip = 80}, CardSwipeBegin, CardSwipeTrack, CardSwipeEnd},   // the previous window
     // The charms commit once the bar is half out (Windows 8.1 opened it then); the generic 120 DIP of Plan 1's
     // recognizer is wider than the 86 DIP bar, so a quick swipe that slowed before lift-off fell back.
     {{.commitDip = look::kBarWidth / 2}, CharmsSwipeBegin, CharmsSwipeTrack, CharmsSwipeEnd},
@@ -49,10 +52,12 @@ struct Gesture {   // the one touch swipe in progress; strip < 0 when there is n
     float lastDip = 0;
     uint64_t lastMs = 0;
     uint64_t downMs = 0;
+    std::vector<std::pair<float, uint64_t>> track;   // where the finger was, and when, for the log
     bool begun = false, taken = false;   // it engaged; the edge's taker took it
 } g_gesture;
 
 constexpr wchar_t kStripClass[] = L"metro11-strip";
+constexpr size_t kTrackMost = 60;
 
 void SetPassthrough(Strip& s, bool on) {
     if (s.passthrough == on) return;
@@ -65,7 +70,13 @@ void EndGesture(SwipeResult r) {
     static constexpr const char* kResults[] = {"tap", "commit", "back", "cancel"};   // SwipeResult's order
     const Edge edge = g_strips[g_gesture.strip].edge;
     const Gesture g = std::exchange(g_gesture, Gesture{});   // over before the taker hears of it: it can't end twice
-    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms", edge == Edge::Left ? "left" : "right", kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs));
+    std::string track;   // DIP@ms, at most kTrackMost of them, the first and the last among them
+    const size_t all = g.track.size(), shown = std::min(all, kTrackMost);
+    for (size_t i = 0; i < shown; ++i) {
+        const auto& [dip, ms] = g.track[shown < all ? i * (all - 1) / (shown - 1) : i];
+        track += std::format(" {:.0f}@{}", dip, ms - g.downMs);
+    }
+    Log("edges: %s swipe %s, %.0f DIP in at most, released at %.0f, %llu ms:%s", edge == Edge::Left ? "left" : "right", kResults[int(r)], double(g.swipe.MaxInward()), double(g.lastDip), static_cast<unsigned long long>(g.lastMs - g.downMs), track.c_str());
     if (g.taken) kTakers[int(edge)].end(r);
 }
 
@@ -80,14 +91,21 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
     if (mine && info) {
         g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
         g.lastMs = pi.dwTime;
+        g.track.push_back({g.lastDip, g.lastMs});
     }
     switch (msg) {
     case WM_POINTERDOWN:
         if (!info) return;
-        if (pi.pointerType == PT_TOUCH && g.strip >= 0) {   // a gesture whose finger is gone (its up never came): drop it
+        // The old gesture gives way if its finger is gone (its up never came), or if nobody took it and this is another
+        // strip: a thumb that rests on one edge must not block the others.
+        if (pi.pointerType == PT_TOUCH && g.strip >= 0) {
             POINTER_INFO old{};
-            if (g.id == id || !GetPointerInfo(g.id, &old) || !(old.pointerFlags & POINTER_FLAG_INCONTACT))
+            if ((g.strip != index && !g.taken) || g.id == id || !GetPointerInfo(g.id, &old) ||
+                !(old.pointerFlags & POINTER_FLAG_INCONTACT)) {
+                const HWND strip = s.hwnd;
                 EndGesture(SwipeResult::Cancel);
+                if (size_t(index) >= g_strips.size() || g_strips[size_t(index)].hwnd != strip) return;   // refreshed meanwhile: s is gone
+            }
         }
         if (pi.pointerType == PT_TOUCH && g.strip < 0) {
             g.strip = index;
@@ -95,6 +113,7 @@ void OnPointer(Strip& s, UINT msg, WPARAM wp) {
             g.lastDip = InwardDip(s.edge, s.monitorRect, s.dpi, pi.ptPixelLocation);
             g.lastMs = pi.dwTime;
             g.downMs = pi.dwTime;
+            g.track = {{g.lastDip, g.lastMs}};
             g.swipe = EdgeSwipe(taker.params);
             g.swipe.Down(g.lastDip, g.lastMs);
         } else if (pi.pointerType != PT_TOUCH) {
@@ -206,7 +225,7 @@ bool SamePlace(const Strip& a, const Strip& b) {
 void StartEdges(HWND app) {
     if (g_app) return;
     g_app = app;
-    static const bool registered = [app] {
+    [[maybe_unused]] static const bool registered = [app] {
         WNDCLASSW wc{};
         wc.lpfnWndProc = StripProc;
         wc.hInstance = GetModuleHandleW(nullptr);
@@ -214,15 +233,18 @@ void StartEdges(HWND app) {
         wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
         wc.lpszClassName = kStripClass;
         RegisterPointerDeviceNotifications(app, FALSE);   // WM_POINTERDEVICECHANGE when a touchscreen comes or goes
-        return RegisterClassW(&wc) != 0;
+        if (RegisterClassW(&wc)) return true;
+        Log("edges: can't register the strip class (error %lu)", GetLastError());
+        return false;
     }();
-    if (!registered) Log("edges: can't register the strip class (error %lu)", GetLastError());
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); CharmsForeground(w); StartForeground(w); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); CharmsForeground(w); StartForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
     if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());
+    Recent() = {};   // without the hook nobody saw what was in front since: the Z order knows better
+    SeeForeground(WindowInFront());
     RefreshEdges();
 }
 
@@ -264,6 +286,10 @@ void RefreshEdges() {
 }
 
 void PollEdges(POINT cursor) {
+    POINTER_INFO pi{};
+    if (g_gesture.strip >= 0 && (GetPointerInfo(g_gesture.id, &pi) ? !(pi.pointerFlags & POINTER_FLAG_INCONTACT)
+                                                                   : GetLastError() == ERROR_INVALID_PARAMETER))
+        EndGesture(SwipeResult::Cancel);   // the finger has gone, and its up never came: nothing of the swipe may stay up
     for (Strip& s : g_strips)
         if (s.passthrough && StripShouldReturn(s.rect, s.dpi, 16.0f, cursor)) SetPassthrough(s, false);
 }

@@ -1,0 +1,106 @@
+#include "picture.h"
+#include <dcomp.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "files.h"
+#include "windows.h"
+
+namespace {
+using Clock = std::chrono::steady_clock;
+struct Running {
+    std::function<bool(double ms)> step;
+    Clock::time_point start;
+};
+std::vector<Running> g_running;
+HWND g_window = nullptr;    // gets one message per frame
+HANDLE g_wanted = nullptr;  // set while anything runs; the thread sleeps otherwise
+std::atomic<bool> g_posted = false;   // the message is on its way, or being handled: no second one
+constexpr UINT kFrameMessage = WM_APP;
+
+void WaitForFrames() {   // on a thread of its own, for as long as the app
+    for (;;) {
+        WaitForSingleObject(g_wanted, INFINITE);
+        // With the display off it fails at once. The steps go on all the same: they must come to their end.
+        if (DCompositionWaitForCompositorClock(0, nullptr, 100) != WAIT_OBJECT_0) Sleep(16);
+        if (!g_posted.exchange(true) && !PostMessageW(g_window, kFrameMessage, 0, 0)) g_posted = false;
+    }
+}
+
+LRESULT CALLBACK FrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg != kFrameMessage) return DefWindowProcW(hwnd, msg, wp, lp);
+    for (Running& r : std::exchange(g_running, {}))   // what a step starts runs from the next frame on
+        if (r.step(std::chrono::duration<double, std::milli>(Clock::now() - r.start).count())) g_running.push_back(std::move(r));
+    if (g_running.empty()) ResetEvent(g_wanted);
+    g_posted = false;
+    return 0;
+}
+}   // namespace
+
+LivePicture::LivePicture(HWND layer, HWND source) : layer_(layer), source_(source) {
+    const HRESULT hr = DwmRegisterThumbnail(layer, source, &thumbnail_);
+    if (FAILED(hr)) Log("picture: Windows gives none of the window (0x%08lx)", static_cast<unsigned long>(hr));
+}
+
+LivePicture::~LivePicture() {
+    if (thumbnail_) DwmUnregisterThumbnail(thumbnail_);
+}
+
+SIZE LivePicture::Source() const {
+    SIZE size{};
+    if (!thumbnail_ || FAILED(DwmQueryThumbnailSourceSize(thumbnail_, &size))) return {};
+    return size;
+}
+
+void LivePicture::Place(const RECT& px, BYTE opacity) {
+    // The size is the visible frame's, but the source rectangle counts from the window's own corner, which is further out by
+    // its invisible borders. Without one, a maximized window that draws its own frame (Edge) is off by its borders (measured).
+    const SIZE size = Source();
+    RECT window{};
+    WINDOWPLACEMENT placement{sizeof placement};
+    GetWindowRect(source_, &window);
+    GetWindowPlacement(source_, &placement);
+    const RECT frame = VisibleFrame(source_);
+    POINT from{frame.left - window.left, frame.top - window.top};
+    // A minimized window's rectangles, which it keeps for a moment after it is restored, are those of its icon. The borders
+    // are the same all the same, but for a maximized one: that sticks out of the screen by all of them.
+    const bool icon = IsIconic(source_) || frame.right - frame.left != size.cx || frame.bottom - frame.top != size.cy;
+    if (icon && (IsZoomed(source_) || (IsIconic(source_) && (placement.flags & WPF_RESTORETOMAXIMIZED)))) {
+        // ponytail: in the window's own DPI, so 1-2 px off for a program that Windows scales, until it is restored
+        RECT border{};
+        AdjustWindowRectExForDpi(&border, DWORD(GetWindowLongPtrW(source_, GWL_STYLE)), FALSE,
+                                 DWORD(GetWindowLongPtrW(source_, GWL_EXSTYLE)), GetDpiForWindow(source_));
+        from = {-border.left, -border.left};
+    }
+    // A thumbnail made of a minimized window stays where it is once the window is back, though DWM still answers S_OK (measured
+    // with ordinary frames): then it takes a new one, but not before the window has its size again. The old one goes last.
+    HTHUMBNAIL old = nullptr, fresh = nullptr;
+    if (icon_ && !icon && SUCCEEDED(DwmRegisterThumbnail(layer_, source_, &fresh))) old = std::exchange(thumbnail_, fresh);
+    icon_ = icon;
+    DWM_THUMBNAIL_PROPERTIES p{};
+    p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE;
+    p.fVisible = TRUE;
+    p.opacity = opacity;
+    p.rcDestination = px;
+    p.rcSource = {from.x, from.y, from.x + size.cx, from.y + size.cy};
+    DwmUpdateThumbnailProperties(thumbnail_, &p);   // fails once the source has closed: the picture is gone then
+    if (old) DwmUnregisterThumbnail(old);
+}
+
+void EveryFrame(std::function<bool(double ms)> step) {
+    if (!g_window) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = FrameProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"metro11-frames";
+        RegisterClassW(&wc);
+        g_window = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+        g_wanted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!g_window || !g_wanted) Log("picture: no frame clock (error %lu)", GetLastError());
+        std::thread(WaitForFrames).detach();
+    }
+    g_running.push_back({std::move(step), Clock::now()});
+    SetEvent(g_wanted);
+}
