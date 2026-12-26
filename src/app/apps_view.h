@@ -28,7 +28,7 @@ Scroller& AppsScroller();
 ui::wuc::ContainerVisual AppsVisual();   // all of it
 ui::wuc::ContainerVisual AppRowsVisual();   // the rows and headings in it; it scrolls
 // The plate of `app`'s row on its own, for OpenSplash: drawn so large that it is sharp until it has turned.
-ui::wuc::SpriteVisual AppPlate(const App& app);
+ui::wuc::SpriteVisual AppPlate(const App& app, float scale = 0);   // scale 0: StartMon()'s
 
 // Sorts the apps and gives the rows their places for StartMon(). A row that was there goes to its new place at once and
 // keeps its picture until BuildApps has the new one. So does a letter. Their numbers change here and nowhere else.

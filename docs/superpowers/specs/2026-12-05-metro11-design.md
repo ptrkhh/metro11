@@ -127,6 +127,7 @@ Four parts:
   - Before anything is typed it lists what was used last, as Windows' own does [U]; Windows 8.1 showed nothing there.
   - No "Everywhere" and no scrollbar [U]. The magnifier opens the selected result, as Enter does [C]. Up and Down skip what the look hides [U].
   - If Search doesn't have the parts the mod knows, as in the new design that Microsoft is rolling out, or in high contrast, Search stays as Windows made it. The title is English only [C].
+  - A finger held on a result opens its menu as it lifts; only a mouse or pen drags a result [C]. Without that, a held finger starts a drag that never ends, and Search hangs.
   - The same window draws the search box of Windows' own Start menu, so the look goes on as Search opens and off as it closes.
 - Without the Start redirect mod, the app still runs. The Win key and Start button then open Windows 11's Start, and the app explains once how to add the mod.
 
@@ -255,6 +256,7 @@ Four parts:
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
 - **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
 - **Typing on Start:** opens Windows Search and passes the typed text on [P; C details]. Tried first: 10 of 10 words arrived whole and in order, 2026-12-23. Start stays open under Windows Search, however it was opened [U, 2026-12-24]. What is opened from it comes up behind the flip, as from a tile [U, 2026-12-24]: the app's logo flips out of the place where Search was [C]. A window of no known app comes up without a flip.
+- **Opened from Windows Search with Start closed:** the same flip, also for what its menus open (Open file location, Uninstall) [U, 2026-12-26]. As Search opens, metro11 takes a picture of the screen, and shows it over everything from the choice until the flip covers it, so the new window isn't seen before [U]. The picture is only kept in memory, and goes with Search. After 2 s without a window it goes, and the flip still comes if the app does within 10 s [C]. "Run as administrator" gets no flip [U].
 - **Keyboard:** arrow keys move between tiles; Enter launches; Esc or Win returns to the last app [C].
 
 **All Apps** [P]:

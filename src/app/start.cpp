@@ -26,6 +26,7 @@
 #include "new_apps.h"
 #include "pan_velocity.h"
 #include "pane.h"
+#include "search_flip.h"
 #include "splash.h"
 #include "start_background.h"
 #include "start_edit.h"
@@ -315,12 +316,11 @@ bool FlipFromSearch(HWND w) {
         return true;
     }
     Log("start: %ls came up from Windows Search", app->name.c_str());
-    const D2D1_POINT_2F a = StartLayer()->ToDip({g_search.at.left, g_search.at.top}), b = StartLayer()->ToDip({g_search.at.right, g_search.at.bottom});
-    constexpr float half = look::kAppPlate / 2;
-    const float x = std::clamp((a.x + b.x) / 2, half, StartMon().w - half) + PageScroller().Position();
-    const float y = std::clamp((a.y + b.y) / 2, half, StartMon().h - half);   // Search can be on another display
+    D2D1_RECT_F at = LogoPlace(*StartLayer(), g_search.at, StartMon());
+    at.left += PageScroller().Position();
+    at.right += PageScroller().Position();
     NoteAppOpened(app->id);
-    OpenApp(*app, apps, w, {x - half, y - half, x + half, y + half}, nullptr, AppPlate(*app), [](HWND, WPARAM) {},
+    OpenApp(*app, apps, w, at, nullptr, AppPlate(*app), [](HWND, WPARAM) {},
             app->tileColor ? app->tileColor : CurrentSettings().startAccent);
     return true;
 }
@@ -924,7 +924,10 @@ void StartToggle(HMONITOR monitor) {
 
 void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null while it is on its way: the hook says where to
 
-void ForgetSearch() { g_search.on = false; }
+void ForgetSearch() {
+    g_search.on = false;
+    EndSearchFlip();
+}
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {

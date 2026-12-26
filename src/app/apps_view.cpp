@@ -145,9 +145,9 @@ wuc::ContainerVisual AppsVisual() {
 
 wuc::ContainerVisual AppRowsVisual() { return Rows(); }
 
-wuc::SpriteVisual AppPlate(const App& app) {
+wuc::SpriteVisual AppPlate(const App& app, float scale) {
     constexpr float size = look::kAppPlate, gap = (size - look::kIconSmall) / 2;
-    return ui::Sprite(size, size, StartMon().scale * look::kPlateSharp, [&app](ID2D1DeviceContext* dc) {
+    return ui::Sprite(size, size, (scale ? scale : StartMon().scale) * look::kPlateSharp, [&app](ID2D1DeviceContext* dc) {
         dc->Clear(D2D1::ColorF((app.tileColor ? app.tileColor : CurrentSettings().startAccent) & 0xFFFFFF));   // all of it, as a tile's
         if (app.icon) ui::Bitmap(dc, *app.icon, {gap, gap, size - gap, size - gap});
     });
