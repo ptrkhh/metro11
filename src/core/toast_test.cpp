@@ -44,6 +44,10 @@ int main() {
     CHECK(!ParseToast(Xml(L"<text>{k}</text>"), {{L"k", controls}}));
     CHECK(ParseToast(Xml(L"<text>{k}</text><text>{k}</text>"), {{L"k", L"wo" + controls + L"rd"}})->header == L"word");
     CHECK(ParseToast(Xml(L"<text>{k}</text><text>{k}</text>"), {{L"k", L"wo" + controls + L"rd"}})->text == L"word");
+    // what joins emoji and letters or turns their direction is no control character: it stays
+    for (const wchar_t* whole : {L"\xD83D\xDC68\x200D\xD83D\xDC69", L"a\x200F" L"b\x200C" L"c",
+                                 L"a\x200E\x202A\x202B\x202C\x202D\x202E\xAD\x2060" L"b"})
+        CHECK(ParseToast(Xml(L"<text>{k}</text>"), {{L"k", whole}})->header == whole);
     // only a protocol makes an address: else the launch text is the activator's, as it is
     for (const wchar_t* type : {L"background", L"foreground"}) {
         const auto n = ParseToast(Xml(L"<text>x</text>", L" activationType=\"" + std::wstring(type) + L"\" launch=\"mail:1\""));

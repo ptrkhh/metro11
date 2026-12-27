@@ -19,7 +19,7 @@ void Add(std::wstring& to, std::wstring_view line) {
             space = !to.empty();
             continue;
         }
-        if (std::iswcntrl(c)) continue;   // a value can bring a null
+        if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) continue;   // controls, a value can bring a null; not iswcntrl: it takes joiners too
         if (space) to += L' ';
         space = false;
         to += c;
