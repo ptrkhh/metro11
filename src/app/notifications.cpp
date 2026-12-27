@@ -32,7 +32,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using winrt::Windows::UI::Notifications::Management::UserNotificationListener;
 constexpr auto kLookEvery = std::chrono::seconds(1);
-constexpr auto kAnswerTime = std::chrono::seconds(5);   // an app's, when one of its notifications is opened
+constexpr auto kAnswerTime = std::chrono::milliseconds(5000);     // an app's, when one of its notifications is opened
+constexpr auto kOpenAnswerTime = std::chrono::milliseconds(500);  // the same, of an app that has a window we can show instead
 constexpr int kBusyMs = 5;                              // the database's, while Windows writes to it
 constexpr int kMostNotes = 1000;
 
@@ -179,15 +180,20 @@ public:
         const Clock::time_point start = Clock::now();
         if (begin) allowed_ = Allowed();
         if (!allowed_) return Publish({});
-        int rc = SQLITE_NOMEM;
+        int rc = SQLITE_OK;
+        HRESULT hr = S_OK;
         try {
             rc = Read();
-        } catch (...) {}   // out of memory (std::bad_alloc)
+        } catch (...) {   // ours, not the database's: out of memory (std::bad_alloc), say
+            hr = winrt::to_hresult();
+        }
         const int kind = rc & 0xFF;
         if (kind == SQLITE_BUSY || kind == SQLITE_LOCKED) return;   // the old list stays until the next second
-        if (rc != SQLITE_OK) {
+        if (rc != SQLITE_OK || FAILED(hr)) {
             Close();   // the next second tries again: Windows may be making it anew
-            if (!std::exchange(failed_, true)) Log("notes: can't read Windows' notifications (SQLite's error %d)", rc);
+            if (rc != SQLITE_OK && !std::exchange(failed_, true)) Log("notes: can't read Windows' notifications (SQLite's error %d)", rc);
+            if (FAILED(hr) && !std::exchange(threw_, true))
+                Log("notes: can't take in the notifications (0x%08lx)", static_cast<unsigned long>(hr));
             return Publish({});
         }
         if (begin) Log("notes: %zu of %zu senders, in %.0f ms", count_, senders_, MsSince(start));
@@ -196,11 +202,15 @@ public:
 private:
     bool Allowed() {   // Windows' setting. Only looked at: to ask the user is not ours
         int status = -1;
+        HRESULT hr = S_OK;
         try {
             status = int(UserNotificationListener::Current().GetAccessStatus());
-        } catch (const winrt::hresult_error&) {}
+        } catch (...) {   // also std::bad_alloc, as which C++/WinRT throws E_OUTOFMEMORY
+            hr = winrt::to_hresult();
+        }
         const bool allowed = status == int(winrt::Windows::UI::Notifications::Management::UserNotificationListenerAccessStatus::Allowed);
-        if (!allowed && !std::exchange(refused_, true)) Log("notes: Windows doesn't let us read the notifications (status %d)", status);
+        if (!allowed && !std::exchange(refused_, true))
+            Log("notes: Windows doesn't let us read the notifications (status %d, 0x%08lx)", status, static_cast<unsigned long>(hr));
         return allowed;
     }
 
@@ -291,7 +301,8 @@ private:
     }
 
     sqlite3* db_ = nullptr;
-    bool allowed_ = false, refused_ = false, failed_ = false;   // the last two: the log has it
+    bool allowed_ = false;
+    bool refused_ = false, failed_ = false, threw_ = false;   // the log has it
     bool seen_ = false;       // the rest is true: at
     int64_t version_ = 0;     // this data_version, which changes when another program writes,
     int64_t ends_ = 0;        // until the first of the list expires, a FILETIME,
@@ -303,8 +314,8 @@ bool Remove(uint32_t id) {
     try {
         UserNotificationListener::Current().RemoveNotification(id);
         return true;
-    } catch (const winrt::hresult_error& e) {
-        Log("notes: can't remove one (0x%08lx)", static_cast<unsigned long>(e.code()));
+    } catch (...) {
+        Log("notes: can't remove one (0x%08lx)", static_cast<unsigned long>(winrt::to_hresult()));
         return false;
     }
 }
@@ -389,23 +400,39 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
         if (const auto sender = g_senders.find(note.app); sender != g_senders.end()) activator = sender->second.activator;
     }
     // Two threads: one asks the other program, which may never answer, and one waits for it, and alone decides what comes of it.
-    std::thread([note = std::move(note), tileApp, name = app ? app->name : tileApp, activator, splash, launch] {
+    std::thread([note = std::move(note), tileApp, apps, app, activator, splash, launch] {
+        winrt::init_apartment();
+        const std::wstring name = app ? app->name : tileApp;
         const Clock::time_point start = Clock::now();
+        // An app that is open may never answer: Windows starts its program once more, which hands over to the first and ends. Then
+        // its window comes forward, as by a tap on its tile, and nothing is started. Not for an address: what opens that can be
+        // another program, and slow. FindAppWindow and SwitchTo work on this thread too: ui::IsOurs doesn't know our windows here,
+        // but those are tool windows, which count as no app's.
+        const bool open = app && note.opens == Note::Opens::Activator && FindAppWindow(*app, *apps);
         const auto answer = std::make_shared<std::promise<HRESULT>>();
-        auto result = answer->get_future();
+        const std::shared_future<HRESULT> result = answer->get_future();
         std::thread([answer, note, activator] {
             winrt::init_apartment();
             answer->set_value(Open(note, activator));
             winrt::uninit_apartment();
         }).detach();
-        const HRESULT hr = result.wait_for(kAnswerTime) == std::future_status::ready ? result.get() : HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        const auto outcome = [&](std::chrono::milliseconds limit) {
+            return result.wait_until(start + limit) == std::future_status::ready ? result.get() : HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        };
+        HRESULT hr = outcome(open ? kOpenAnswerTime : kAnswerTime);
+        const HWND window = open && FAILED(hr) ? FindAppWindow(*app, *apps) : nullptr;   // again: its latest by now
+        if (open && !window) hr = outcome(kAnswerTime);   // it has closed meanwhile: as an app without one
         const double ms = MsSince(start);
         const char* how = note.opens == Note::Opens::Address ? "an address" : "its activator";
         if (SUCCEEDED(hr)) {
             Log("notes: opened one of %ls by %s, in %.0f ms", name.c_str(), how, ms);
-            return;
+        } else {
+            Log("notes: can't open one of %ls by %s (0x%08lx), after %.0f ms: %s", name.c_str(), how, static_cast<unsigned long>(hr), ms,
+                window ? "its window instead" : "starting the app");
+            const Switched switched = window ? SwitchTo(window, name) : Switched::No;
+            if (switched == Switched::No) ShellOpen(L"shell:AppsFolder\\" + tileApp, name, splash, launch);
+            else if (switched == Switched::Refused && splash) PostMessageW(splash, kLaunchFailedMessage, launch, 0);   // it waits for it
         }
-        Log("notes: can't open one of %ls by %s (0x%08lx), after %.0f ms: starting the app", name.c_str(), how, static_cast<unsigned long>(hr), ms);
-        ShellOpen(L"shell:AppsFolder\\" + tileApp, name, splash, launch);
+        winrt::uninit_apartment();
     }).detach();
 }

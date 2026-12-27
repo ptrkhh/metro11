@@ -13,6 +13,7 @@ inline constexpr UINT kNotesMessage = WM_APP + 14;   // NotesNow() has changed; 
 void WatchNotes(HWND app, bool on);                  // on: a look at once, then every second. Off: nothing, NotesNow() stays
 std::vector<Note> NotesNow();                        // newest first
 void RemoveNotes(std::vector<uint32_t> ids);         // from Windows' list too; gone from NotesNow() at once
-// Not for Opens::App. As OpenBehindFlip's `open`: if it can't be opened, or its app doesn't answer for 5 s, `tileApp` starts,
-// as by ShellOpen, which tells `splash` if that fails too.
+// Not for Opens::App. As OpenBehindFlip's `open`: if it can't be opened, or its app doesn't answer for 5 s, `tileApp` starts, as by
+// ShellOpen. Is `tileApp` open already and doesn't answer for 0.5 s, its window comes forward instead, as by a tap on its tile, and
+// it isn't started again; an address always has the 5 s. If the window or the start fails too, `splash` gets kLaunchFailedMessage.
 void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);
