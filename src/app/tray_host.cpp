@@ -247,6 +247,9 @@ void Watch() {
     if (!first || !EqualRect(&at, &mine))
         SetWindowPos(window, HWND_TOPMOST, at.left, at.top, at.right - at.left, at.bottom - at.top,
                      SWP_NOACTIVATE | (first ? SWP_NOZORDER : 0u));
+    // Under a panel of Windows' own, such as Quick Settings or the tray's menu, Explorer's lies above all normal windows, hidden or
+    // not (measured 2026-12-27). What the programs send meanwhile goes past us, so nor is this the time to ask them.
+    if (!first && FindWindowW(kClass, nullptr) != window) g_asking.Missed(now);
     if (!g_asking.Due(now)) return;
     if (AskExplorer(explorer, WM_NULL, 0, 0, true)) AskForIcons();   // it can take them now
     else g_asking.Later(GetTickCount64());

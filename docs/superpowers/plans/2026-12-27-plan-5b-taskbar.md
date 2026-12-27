@@ -382,6 +382,7 @@ void CloseAttention();                                  // the sign goes at once
 - Windows can tell late which window has come to the front: 5 s, for OneDrive's list over Start. So the poll looks too, every 50 ms (`core/foreground_news.h`).
 - An Explorer that is busy still does what it was told before: a hide of an app that has ended can come after the watchdog's show. So the first show of each run, and the watchdog's, always goes out.
 - A program sends its icon's messages through metro11, and Explorer's no has to reach it: only then does it add the icon again after a restart of Explorer. What Explorer missed while it was busy is asked for again.
+- While one of Windows' own panels is open (Quick Settings, Win+P, the tray's menu), Explorer's taskbar lies above all normal windows, also hidden, and gets the programs' messages itself. So nobody is asked for icons then, and once it is over they are asked again. The mode entered from the tray's menu had 3 icons of 8.
 - The mouse had to go within 8 DIP of the edge before the bar opened; pointing at a charm now does it too.
 
 ## Self-review
