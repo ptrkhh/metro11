@@ -33,7 +33,8 @@ using Clock = std::chrono::steady_clock;
 using winrt::Windows::UI::Notifications::Management::UserNotificationListener;
 constexpr auto kLookEvery = std::chrono::seconds(1);
 constexpr auto kAnswerTime = std::chrono::milliseconds(5000);     // an app's, when one of its notifications is opened
-constexpr auto kOpenAnswerTime = std::chrono::milliseconds(500);  // the same, of an app that has a window we can show instead
+constexpr auto kLookTime = std::chrono::milliseconds(500);        // then we look what has come of it, if that can be seen
+constexpr auto kLookAgainTime = std::chrono::milliseconds(1500);  // and here, if the app had no window yet
 constexpr int kBusyMs = 5;                              // the database's, while Windows writes to it
 constexpr int kMostNotes = 1000;
 
@@ -404,11 +405,10 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
         winrt::init_apartment();
         const std::wstring name = app ? app->name : tileApp;
         const Clock::time_point start = Clock::now();
-        // An app that is open may never answer: Windows starts its program once more, which hands over to the first and ends. Then
-        // its window comes forward, as by a tap on its tile, and nothing is started. Not for an address: what opens that can be
-        // another program, and slow. FindAppWindow and SwitchTo work on this thread too: ui::IsOurs doesn't know our windows here,
-        // but those are tool windows, which count as no app's.
-        const auto its = [&] { return app && note.opens == Note::Opens::Activator ? FindAppWindow(*app, *apps) : nullptr; };
+        // What an address opens can be another program, and slow: only an activator's app is looked at. FindAppWindow and SwitchTo work
+        // on this thread too: ui::IsOurs doesn't know our windows here, but those are tool windows, which count as no app's.
+        const bool asks = note.opens == Note::Opens::Activator;
+        const auto its = [&] { return asks && app ? FindAppWindow(*app, *apps) : nullptr; };
         const bool open = its() != nullptr;
         const auto answer = std::make_shared<std::promise<HRESULT>>();
         const std::shared_future<HRESULT> result = answer->get_future();
@@ -420,23 +420,37 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
         const auto outcome = [&](std::chrono::milliseconds limit) {
             return result.wait_until(start + limit) == std::future_status::ready ? result.get() : HRESULT_FROM_WIN32(ERROR_TIMEOUT);
         };
-        HRESULT hr = outcome(open ? kOpenAnswerTime : kAnswerTime);
-        const HWND window = open && FAILED(hr) ? its() : nullptr;   // again: its latest by now
-        if (open && !window) hr = outcome(kAnswerTime);   // it has closed meanwhile: as an app without one
-        // From the tray an app can have come up by itself, without an answer. The user may have gone on since: it is left alone. A
-        // splash that is still up sees that window as any that is new.
-        const bool came = !window && FAILED(hr) && its();
-        const double ms = MsSince(start);
-        const char* how = note.opens == Note::Opens::Address ? "an address" : "its activator";
-        if (SUCCEEDED(hr)) {
-            Log("notes: opened one of %ls by %s, in %.0f ms", name.c_str(), how, ms);
+        HRESULT hr = outcome(asks ? kLookTime : kAnswerTime);
+        double ms = MsSince(start);
+        HWND window = nullptr;   // comes forward, as by a tap on the app's tile
+        bool starts = false;     // the app, as by ShellOpen; neither: it is left alone
+        if (asks && SUCCEEDED(hr)) {
+            // Some apps take it and show nothing. Then the foreground is still ours: not ui::IsOurs, which goes by the thread.
+            std::this_thread::sleep_until(start + kLookTime);
+            DWORD front = 0;   // stays 0 if nothing has it: it is on its way to what has opened
+            GetWindowThreadProcessId(GetForegroundWindow(), &front);
+            if (front == GetCurrentProcessId() && !(window = its())) {
+                std::this_thread::sleep_until(start + kLookAgainTime);   // its first window may be on its way
+                window = its();
+                starts = !window;
+                if (window && window == GetAncestor(GetForegroundWindow(), GA_ROOTOWNER)) window = nullptr;
+            }
         } else {
-            Log("notes: can't open one of %ls by %s (0x%08lx), after %.0f ms: %s", name.c_str(), how, static_cast<unsigned long>(hr), ms,
-                window ? "its window instead" : came ? "it has come up by itself" : "starting the app");
-            const Switched switched = window ? SwitchTo(window, name) : came ? Switched::Yes : Switched::No;
-            if (switched == Switched::No) ShellOpen(L"shell:AppsFolder\\" + tileApp, name, splash, launch);
-            else if (switched == Switched::Refused && splash) PostMessageW(splash, kLaunchFailedMessage, launch, 0);   // it waits for it
+            // An app that is open may never answer: Windows starts its program once more, which hands over to the first and ends.
+            if (open) window = its();   // again: its latest by now
+            if (!window) {
+                hr = outcome(kAnswerTime);
+                ms = MsSince(start);
+                // From the tray an app can have come up by itself, without an answer. The user may have gone on since: it is left
+                // alone. A splash that is still up sees that window as any that is new.
+                starts = FAILED(hr) && !its();
+            }
         }
+        Log("notes: one of %ls, by %s: 0x%08lx after %.0f ms, %s", name.c_str(), asks ? "its activator" : "an address",
+            static_cast<unsigned long>(hr), ms, window ? "its window comes forward" : starts ? "the app starts" : "left alone");
+        const Switched switched = window ? SwitchTo(window, name) : starts ? Switched::No : Switched::Yes;
+        if (switched == Switched::No) ShellOpen(L"shell:AppsFolder\\" + tileApp, name, splash, launch);
+        else if (switched == Switched::Refused && splash) PostMessageW(splash, kLaunchFailedMessage, launch, 0);   // it waits for it
         winrt::uninit_apartment();
     }).detach();
 }
