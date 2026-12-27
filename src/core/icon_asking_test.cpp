@@ -58,6 +58,16 @@ int main() {
     a.Missed(now + 1900);
     CHECK(!a.Due(now + 2899) && a.Due(now + 2900));
 
+    // only we missed something: asked for as well, but Explorer lacks nothing
+    IconAsking ours;
+    ours.Missed(now, false);
+    CHECK(!ours.Missing() && !ours.Due(now + 999) && ours.Due(now + 1000));
+    ours.Missed(now);
+    ours.Missed(now, false);
+    CHECK(ours.Missing());
+    ours.Asked();
+    CHECK(!ours.Missing());
+
     // Explorer doesn't answer yet: a second later, and that isn't an asking
     a.Later(now + 2900);
     CHECK(a.Missing() && !a.Due(now + 3899) && a.Due(now + 3900));

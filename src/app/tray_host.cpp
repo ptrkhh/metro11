@@ -229,7 +229,7 @@ void Watch() {
     RECT at{}, mine{};
     GetWindowRect(explorer, &at);
     if (std::exchange(g_seen, explorer) != explorer) g_asking.NewExplorer(now);
-    else if (!window) g_asking.Missed(now);   // someone closed ours: what came since went past it
+    else if (!window) g_asking.Missed(now, false);   // someone closed ours: what came since went past it
     if (!window) {
         window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClass, kIconsWindowName, WS_POPUP, at.left,
                                  at.top, at.right - at.left, at.bottom - at.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -249,7 +249,8 @@ void Watch() {
                      SWP_NOACTIVATE | (first ? SWP_NOZORDER : 0u));
     // Under a panel of Windows' own, such as Quick Settings or the tray's menu, Explorer's lies above all normal windows, hidden or
     // not (measured 2026-12-27). What the programs send meanwhile goes past us, so nor is this the time to ask them.
-    if (!first && FindWindowW(kClass, nullptr) != window) g_asking.Missed(now);
+    // ponytail: an icon that a program takes away meanwhile stays in our list until the program's window goes.
+    if (!first && FindWindowW(kClass, nullptr) == explorer) g_asking.Missed(now, false);
     if (!g_asking.Due(now)) return;
     if (AskExplorer(explorer, WM_NULL, 0, 0, true)) AskForIcons();   // it can take them now
     else g_asking.Later(GetTickCount64());
