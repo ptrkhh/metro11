@@ -29,6 +29,7 @@ namespace wuc = winrt::Windows::UI::Composition;
 constexpr ULONGLONG kGoesOnMs = 3000;   // a blink so soon after the app's last one is the same call for attention
 constexpr LONG kAwayMs = 1000;          // so long without any input, nobody is there to see the sign
 constexpr ULONGLONG kPollMs = 100;      // counts at most from one poll to the next: the PC can have slept in between, or been locked
+constexpr ULONGLONG kLookMs = 500;      // how often Windows is asked about full-screen programs while a sign is up
 
 UINT g_message = 0;    // Windows' to the app's window
 HWND g_app = nullptr;  // null: the mode is off
@@ -46,7 +47,7 @@ std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};   // its content; Offset.X slides it in and out
 HWND g_of = nullptr;           // whose sign is up. Null: there is none, or it is on its way out
 HMONITOR g_monitor = nullptr;
-ULONGLONG g_seenMs = 0, g_polledMs = 0;   // so long somebody could see it; the last poll
+ULONGLONG g_seenMs = 0, g_polledMs = 0, g_lookedMs = 0;   // so long somebody could see it; the last poll; the last look (kLookMs)
 unsigned g_generation = 0;     // so an old way out can't hide a newer sign
 
 struct Press {
@@ -74,7 +75,8 @@ bool InSight(HWND w) {   // snapped beside the one in front: a tap on a sign wou
 }
 
 bool MaySign(const Blinker& a) {   // a starting app's window can blink before the splash brings it to the front
-    return a.wants && !a.sentAway && TaskbarHidden() && !SwitcherOpen() && !Swiping() && !SplashOpen() && !FullScreenProgram() && !InSight(a.window);
+    return a.wants && !a.sentAway && TaskbarHidden() && !SwitcherOpen() && !Swiping() && !SplashOpen() && a.window != WindowInFront() &&
+           !FullScreenProgram() && !InSight(a.window);
 }
 
 auto Find(HWND w) {
@@ -130,7 +132,7 @@ void ShowSign(HWND w) {   // in place of another app's
     g_of = w;
     g_monitor = monitor;
     g_seenMs = 0;
-    g_polledMs = GetTickCount64();
+    g_polledMs = g_lookedMs = GetTickCount64();
     g_layer->Place(monitor, {0, top, wide, top + high}, SwitcherScale());
     g_layer->Show(false);
     ui::Move(g_panel, L"Offset.X", 0, motion::kEdgeUiMs);
@@ -190,6 +192,11 @@ void OnPointer(UINT msg, WPARAM wp) {
     const Press press = *std::exchange(g_press, std::nullopt);
     if (press.swipes) OpenSwitcher(g_monitor);   // only now, as after a swipe from the edge: under the finger it would take too long
     else press.right ? SendAway() : Take();
+}
+
+bool SwipeHeld() {   // a finger swipes on the sign. Not if its release never came
+    POINTER_INFO pi{};
+    return g_press && g_press->swipes && GetPointerInfo(g_press->id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT);
 }
 
 bool SignMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // that a press takes no foreground is Layer's
@@ -253,8 +260,10 @@ void PollAttention() {
     if (!g_of) return;
     const ULONGLONG now = GetTickCount64(), since = now - std::exchange(g_polledMs, now);
     if (InUse()) g_seenMs += std::min(since, kPollMs);
+    const bool looks = now - g_lookedMs >= kLookMs;
+    if (looks) g_lookedMs = now;
     // The second: its window has gone. Under a full-screen program without input its time would never end.
-    if (g_seenMs >= motion::kSignMs || SwitchableOf(g_of) != g_of || FullScreenProgram()) Leave();
+    if ((g_seenMs >= motion::kSignMs && !SwipeHeld()) || SwitchableOf(g_of) != g_of || (looks && FullScreenProgram())) Leave();
 }
 
 void CloseAttention() {
