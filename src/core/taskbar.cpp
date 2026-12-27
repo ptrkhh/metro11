@@ -23,9 +23,15 @@ HWND FindTaskbar() {
     return nullptr;
 }
 
-void ShowTaskbars(bool show) {
-    const auto set = [show](HWND w) {
-        if ((IsWindowVisible(w) != FALSE) == show) return;
+bool TaskbarHidden() {
+    const HWND bar = FindTaskbar();
+    return bar && !IsWindowVisible(bar);
+}
+
+void ShowTaskbars(bool show, bool afterHide) {
+    const auto set = [show, afterHide](HWND w) {
+        const bool visible = IsWindowVisible(w) != FALSE;
+        if (show ? visible && !afterHide : !visible || IsHungAppWindow(w)) return;   // hung: the poll's would pile up in its queue
         SetWindowPos(w, show ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     };

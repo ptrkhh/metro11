@@ -117,6 +117,16 @@ int main() {
     CHECK(SettingsFromJson("{\"switcherScale\":1.5}")->switcherScale == 1.0f);
     CHECK(SettingsFromJson("{\"switcherScale\":0.9}")->switcherScale == 1.0f);
     CHECK(!SettingsFromJson("{\"switcherScale\":\"big\"}").has_value());
+    // the hidden taskbar [U]: off at first; saved and read; missing: off; of the wrong type: broken
+    CHECK(!Settings{}.hideTaskbar);
+    Settings hidden;
+    hidden.hideTaskbar = true;
+    CHECK(SettingsToJson(hidden).find("\"hideTaskbar\":true") != std::string::npos);
+    CHECK(SettingsFromJson(SettingsToJson(hidden)) == hidden);
+    CHECK(SettingsFromJson("{\"hideTaskbar\":true}") == hidden);
+    CHECK(SettingsFromJson("{\"mode\":true}")->hideTaskbar == false);
+    CHECK(!SettingsFromJson("{\"hideTaskbar\":\"yes\"}").has_value());
+    CHECK(!SettingsFromJson("{\"hideTaskbar\":1}").has_value());
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":true}") == Settings{});
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}") == Settings{});

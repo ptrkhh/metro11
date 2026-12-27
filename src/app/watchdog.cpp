@@ -9,6 +9,7 @@
 #include "mode.h"
 #include "search_look.h"
 #include "settings.h"
+#include "taskbar.h"
 
 namespace {
 constexpr DWORD kCheckMs = 5000;   // how often the app's window is asked to answer
@@ -92,6 +93,7 @@ void GiveUp() {
     LoadedSettings s = LoadSettings(SettingsPath());
     s.settings.mode = false;   // the next start comes back with the mode off
     if (!s.unreadable) SaveSettings(SettingsPath(), s.settings);
+    ShowTaskbars(true, true);   // the app can have asked for a hide right before its end
     Log("watchdog: crash loop; Windows restored=%d; stopping", restored);
     std::error_code ec;
     const bool incomplete = !restored && std::filesystem::exists(BackupPath(), ec);   // a backup is left to restore
@@ -126,6 +128,7 @@ int RunWatchdog() {
             const DWORD code = Supervise(app);
             CloseHandle(app.hProcess);
             if (code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN)) {   // quit, or sign-out/shutdown
+                ShowTaskbars(true, false);   // Quit has seen to it, but the app can have ended without: a sign-out that is called off, a WM_QUIT from outside
                 Log("watchdog: the app ended (0x%lx); stopping", code);
                 return 0;
             }

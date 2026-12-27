@@ -58,11 +58,6 @@ struct Press {
 };
 std::optional<Press> g_press;
 
-bool TaskbarHidden() {
-    const HWND bar = FindTaskbar();
-    return bar && !IsWindowVisible(bar);
-}
-
 bool FullScreenProgram() {   // a maximized window is none, although it covers the screen while the taskbar hides itself
     QUERY_USER_NOTIFICATION_STATE state{};
     return !StartOpen() && SUCCEEDED(SHQueryUserNotificationState(&state)) &&   // Start lies over it

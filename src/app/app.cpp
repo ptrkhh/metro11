@@ -75,6 +75,13 @@ void UpdateTip() {
     g_tray.SetTip(g_modeApplied ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
 }
 
+// Windows' taskbar is hidden while the mode runs with that option, and only then. For wherever one of the two can have changed.
+void UpdateTaskbars() {
+    static bool hid = false;
+    const bool hide = g_modeApplied && g_settings.hideTaskbar && !g_quitting;
+    ShowTaskbars(!hide, std::exchange(hid, hide));
+}
+
 // Everything the mode runs besides Windows' own settings. Both are safe to call when already done.
 void StartModeUi() {
     StartMaximizer(g_settings.maximizeExclusions);
@@ -119,6 +126,7 @@ void EnterModeNow() {
 void ExitModeNow() {
     StopModeUi();   // open windows stay maximized (spec 9.1)
     g_modeApplied = false;
+    UpdateTaskbars();   // before what waits on Explorer
     UnshareSearchLook();
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
@@ -204,8 +212,17 @@ std::vector<Option> Options() {
         }
         return o;
     };
+    Option hide{L"Hide the taskbar"};
+    for (const bool on : {false, true}) {
+        const wchar_t* const choice = on ? L"On" : L"Off";
+        hide.choices.push_back({choice, L"", on == g_settings.hideTaskbar, [on, choice] {   // nothing of ours changes with it but the pane
+            ChangeSettings([on](Settings& s) { s.hideTaskbar = on; });
+            RedrawPane();
+            Log("app: Hide the taskbar %ls", choice);
+        }});
+    }
     return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, size),
-            option(L"Switcher size", &Settings::switcherScale, size), option(L"Right edge width", &Settings::rightStripDip, width)};
+            option(L"Switcher size", &Settings::switcherScale, size), hide, option(L"Right edge width", &Settings::rightStripDip, width)};
 }
 
 void ExportToFile() {
@@ -216,6 +233,7 @@ void ImportFromFile() { ImportLayout(g_hwnd); }
 
 void QuitNow() {
     g_quitting = true;
+    UpdateTaskbars();   // now: the rest may have to wait
     if (g_adding) return;   // an add that came after the removal would leave the icon behind: its result calls this again
     if (g_settings.mode) ExitModeNow();
     PostQuitMessage(0);
@@ -227,7 +245,7 @@ const Settings& CurrentSettings() { return g_settings; }
 // exclusions), so a file that was read and parsed is the base, except for "mode": it mirrors what is applied to Windows,
 // so a hand edit of it waits for the next start, and the save writes the live value back. A broken file is set aside as
 // .bad and the settings in memory are saved; a missing one is recreated from memory; one that can't be read is left
-// alone and not saved over. The right edge's width applies at once, hand edits included.
+// alone and not saved over. The right edge's width and the hidden taskbar apply at once, hand edits included.
 void ChangeSettings(const std::function<void(Settings&)>& change) {
     const LoadedSettings disk = LoadSettings(SettingsPath());
     if (disk.Parsed()) {
@@ -242,6 +260,7 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     ui::SetUiScale(g_settings.charmsScale);
     ui::SetStartScale(g_settings.startScale);
     if (g_modeApplied) ShareSearchLook(g_settings);
+    UpdateTaskbars();
 }
 
 void NotifyStart(const wchar_t* text, const wchar_t* title) {   // on a thread of its own: the call waits on Explorer, and Start is open
@@ -355,6 +374,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_TIMER:
         if (wp == kPollTimer) {
+            if (g_settings.hideTaskbar) UpdateTaskbars();   // Windows shows it again now and then, and a new Explorer has a new one
             POINT cursor;
             if (GetCursorPos(&cursor)) {   // fails on the secure desktop (UAC, Ctrl+Alt+Del)
                 PollCharms(cursor);   // first: PollEdges asks for the mouse's buttons, and only who asks first hears of a short click
@@ -441,6 +461,7 @@ int RunApp() {
     g_taskbar = g_tray.Add(g_hwnd, kTrayMessage)() ? taskbar : nullptr;
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
+    UpdateTaskbars();   // it can have been killed while the taskbar was hidden
     UpdateTip();   // after the mode starts: the tip follows g_modeApplied
     if (wcsstr(GetCommandLineW(), L" --signin") && g_modeApplied) SetTimer(g_hwnd, kSigninTimer, 500, nullptr);
 

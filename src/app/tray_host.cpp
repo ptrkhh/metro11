@@ -109,7 +109,7 @@ std::shared_ptr<const Pixels> Draw(uint32_t icon) {
     return p.Empty() ? nullptr : std::make_shared<const Pixels>(std::move(p));
 }
 
-// "Where is my icon": in our box, if the user has just clicked it there or there is no taskbar to be seen. Else Explorer knows.
+// "Where is my icon": in our box, if the user has just clicked it there or the taskbar is hidden. Else Explorer knows.
 std::optional<LRESULT> OurPlace(const WhereQuestion& q) {
     RECT px{};
     bool clicked = false;
@@ -123,7 +123,7 @@ std::optional<LRESULT> OurPlace(const WhereQuestion& q) {
         const auto click = g_clicked.find(ProcessOf(place->window));
         clicked = click != g_clicked.end() && GetTickCount64() - click->second <= kClickedMs;
     }
-    if (!clicked && IsWindowVisible(FindTaskbar())) return std::nullopt;
+    if (!clicked && !TaskbarHidden()) return std::nullopt;
     return q.rightBottom ? MAKELONG(px.right, px.bottom) : MAKELONG(px.left, px.top);
 }
 

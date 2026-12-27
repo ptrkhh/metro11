@@ -24,6 +24,7 @@ std::string SettingsToJson(const Settings& s) {
     o.SetNamedValue(L"startAccent", JsonValue::CreateStringValue(HexColor(s.startAccent)));
     o.SetNamedValue(L"startWallpaper", JsonValue::CreateBooleanValue(s.startWallpaper));
     o.SetNamedValue(L"appsByDate", JsonValue::CreateBooleanValue(s.appsByDate));
+    o.SetNamedValue(L"hideTaskbar", JsonValue::CreateBooleanValue(s.hideTaskbar));
     return winrt::to_string(o.Stringify());
 }
 
@@ -60,15 +61,11 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         if (v.ValueType() != JsonValueType::String) return std::nullopt;
         if (const auto c = ParseHexColor(v.GetString())) *color = *c;   // other text: the default
     }
-    if (o.HasKey(L"startWallpaper")) {
-        const IJsonValue v = o.GetNamedValue(L"startWallpaper");
+    for (const auto [key, on] : {std::pair{L"startWallpaper", &s.startWallpaper}, std::pair{L"appsByDate", &s.appsByDate}, std::pair{L"hideTaskbar", &s.hideTaskbar}}) {
+        if (!o.HasKey(key)) continue;
+        const IJsonValue v = o.GetNamedValue(key);
         if (v.ValueType() != JsonValueType::Boolean) return std::nullopt;
-        s.startWallpaper = v.GetBoolean();
-    }
-    if (o.HasKey(L"appsByDate")) {
-        const IJsonValue v = o.GetNamedValue(L"appsByDate");
-        if (v.ValueType() != JsonValueType::Boolean) return std::nullopt;
-        s.appsByDate = v.GetBoolean();
+        *on = v.GetBoolean();
     }
     return s;
 }
