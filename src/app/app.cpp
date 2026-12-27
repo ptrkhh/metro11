@@ -287,7 +287,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == kKeysMessage) {
         if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
         if (Shortcut(wp) == Shortcut::Start) {
-            static constexpr const char* kWhy[] = {"", "held, or with another key", "another window came in front", "metro11 didn't answer", "it didn't take our keys"};   // WinPress's order
+            static constexpr const char* kWhy[] = {"", "another window came in front", "metro11 didn't answer", "it didn't take our keys"};   // WinPress's order
             if (WinPress(lp) == WinPress::Ours) {
                 EndMenu();   // the tray's: it only ends by itself when another program takes the foreground
                 StartKey();

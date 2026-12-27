@@ -177,15 +177,20 @@ struct SearchState {
     bool on = false;          // Windows Search was over Start, and nothing was done on Start since
     RECT at{};                // where its window was last, in pixels
     ULONGLONG openedMs = 0;   // since when another program's window has had the foreground instead
+    ULONGLONG backMs = 0;     // when Win went from it, or from a panel, to Start. 0: something was done on Start since
 } g_search;
 
 bool FlipFromSearch(HWND w);
+
+// Win has just closed Windows Search or a panel, and now the last app comes forward: Windows' choice, not the user's.
+bool BroughtForward(HWND w) { return w == ui::PreviousForeground() && GetTickCount64() - g_search.backMs < kLeftMs; }
 
 // The foreground is another program's: Start goes. But when Windows' question goes, the app from before Start comes forward,
 // and only then comes the answer, which decides: it has a moment.
 void LostTo(HWND w) {
     if (StaysUnder(w)) return;
-    if (Asking()) SetTimer(StartLayer()->Hwnd(), kAnswerTimer, kAnswerMs, nullptr);
+    if (BroughtForward(w)) SetTimer(StartLayer()->Hwnd(), kSearchTimer, kSearchMs, nullptr);   // StartForeground takes it back, once WM_ACTIVATE is over
+    else if (Asking()) SetTimer(StartLayer()->Hwnd(), kAnswerTimer, kAnswerMs, nullptr);
     else if (!FlipFromSearch(w)) CloseStart(true);
 }
 
@@ -886,7 +891,8 @@ void OpenStart(HMONITOR m) {
     const auto start = std::chrono::steady_clock::now();
     ui::SetForegroundHome(nullptr);   // a splash's: an app that came forward under it is the one to remember
     ui::RememberForeground();
-    if (GetForegroundWindow() == g_app) ui::SetPreviousForeground(WindowInFront());   // the tray's menu took it from the last app
+    // The tray's menu took it from the last app, or Windows Search or a panel did, which goes now.
+    if (GetForegroundWindow() == g_app || StaysUnder(ui::PreviousForeground())) ui::SetPreviousForeground(WindowInFront());
     CloseCharms(true);   // the bar or pane gives way (the Start charm opens Start)
     ResetZoom();
     ResetPage();
@@ -937,23 +943,27 @@ void StartToggle(HMONITOR monitor) {
     if (!g_open) return OpenStart(monitor);
     CloseSwitcher(true);
     CloseStart(true);
-    // Start can have opened over something that goes then, like Windows Search or a panel: the last app is the one below.
-    if (const HWND w = ui::PreviousForeground(); !OnScreen(w) || StaysUnder(w)) ui::SetPreviousForeground(WindowInFront());
+    if (!OnScreen(ui::PreviousForeground())) ui::SetPreviousForeground(WindowInFront());   // it has gone since, like a launcher or Task View
     ui::RestoreForeground();
 }
 
 void StartKey() {
     const HWND front = GetForegroundWindow();
+    const bool under = StaysUnder(front);   // Windows Search or a panel is in front: it goes as Start takes the foreground
+    if (under) {
+        ForgetSearch();
+        g_search.backMs = GetTickCount64();
+    }
     const char* did = "";
     if (ExeName(front) == L"LockApp.exe") {
         did = "nothing: the screen is locked";
     } else if (IsWindowsStart(front)) {
         did = SendKeys({VK_LWIN}) ? "Windows' Start closed" : "Windows' Start stays open";
-    } else if (g_open && StaysUnder(front)) {   // it goes as it loses the foreground. g_search stays on: see StartForeground
+    } else if (g_open && under) {
         CloseCharms(true);   // a pane under Windows' panel
         did = ui::Activate(StartLayer()->Hwnd()) ? "back to Start, from Windows Search or a panel" : "Windows refused to go back to Start";
     } else {
-        StartToggle(MonitorFromWindow(front, MONITOR_DEFAULTTOPRIMARY));
+        StartToggle(MonitorFromWindow(front == g_app ? WindowInFront() : front, MONITOR_DEFAULTTOPRIMARY));   // g_app: hidden, after the tray's menu
         CloseCharms(true);   // over a Start that has closed: as the Start charm does
         did = g_open ? "Start opened" : "Start closed";
     }
@@ -964,6 +974,7 @@ void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null
 
 void ForgetSearch() {
     g_search.on = false;
+    g_search.backMs = 0;
     g_panel = false;
     EndSearchFlip();
 }
@@ -984,8 +995,8 @@ void StartForeground(HWND w) {
     // choice, not the user's, so Start takes over again. Unless it is the clicked icon's program's: opened from its menu.
     // ponytail: also if the user went on to that very app: searched for it, tapped its notification (in Notification Center, or a
     // banner that had the foreground), or opened something in it from Click to Do. A later look at its window could tell them apart.
-    if ((g_search.on || panel) && !OfClickedProgram(w) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs)) {
-        Log("start: %s closed; back to Start", panel ? "Windows' panel" : "Windows Search");
+    if (BroughtForward(w) || ((g_search.on || panel) && !OfClickedProgram(w) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs))) {
+        Log("start: %s closed; back to Start", panel ? "Windows' panel" : g_search.on ? "Windows Search" : "Windows Search or a panel");
         ui::Activate(StartLayer()->Hwnd());
         return;
     }

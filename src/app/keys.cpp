@@ -57,12 +57,11 @@ bool TakesWin(const HeldKey& k, ULONGLONG now) {
         if (Held(VK_CONTROL) || Held(VK_SHIFT) || Held(VK_MENU)) g_tap.Spoil();
         return false;
     }
-    const WinPress press = !tap                        ? WinPress::NotAlone
-                           : FrontChanged()            ? WinPress::OtherWindow
+    if (!tap) return false;
+    const WinPress press = FrontChanged()              ? WinPress::OtherWindow
                            : IsHungAppWindow(g_target) ? WinPress::Hung
                            : !MaskWin(&k)              ? WinPress::KeysRefused
                                                        : WinPress::Ours;
-    if (press == WinPress::Ours) g_leaveMs = now;
     PostMessageW(g_target, kKeysMessage, WPARAM(Shortcut::Start), LPARAM(press));
     return press == WinPress::Ours;
 }
@@ -101,7 +100,13 @@ LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
             g_swallowed = k->vkCode;
             MaskWin();
             return 1;
+        } else if (down && k->vkCode == g_swallowed) {   // it repeats without Win, and Windows gets that: so also its release
+            g_swallowed = 0;
         }
+    } else if (code == HC_ACTION && !(k->flags & LLKHF_UP) && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN) {
+        // Another tool's key counts as pressed with Win: it can have taken the real one. Our own can't spoil a press of Win
+        // alone: 0xE8 comes once that is over, and the others aren't sent while Win is down, or are of something just tapped.
+        g_tap.Spoil();
     }
     return CallNextHookEx(nullptr, code, wp, lp);
 }
