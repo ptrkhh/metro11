@@ -96,3 +96,11 @@ metro11_test(drop_place_test)
 
 target_sources(metro11_core PRIVATE glide.cpp)
 metro11_test(glide_test)
+
+target_sources(metro11_core PRIVATE tray_icons.cpp)
+metro11_test(tray_icons_test)
+
+target_sources(metro11_core PRIVATE icon_box.cpp)
+metro11_test(icon_box_test)
+
+metro11_test(win_tap_test)   # all of it is in win_tap.h
