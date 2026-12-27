@@ -9,6 +9,9 @@
 
 // The BackgroundColor attribute of <Application Id="appId">'s VisualElements in an AppxManifest.xml, read as text.
 std::optional<std::wstring> ManifestBackground(std::string_view manifestXml, std::wstring_view appId);
+// Its ToastActivatorCLSID, which its notifications are opened with. Is there no such application, the manifest's first: Edge's
+// websites send theirs as <Edge's family name>!<address>.
+std::optional<std::wstring> ManifestToastActivator(std::string_view manifestXml, std::wstring_view appId);
 // "#RRGGBB" or "white"/"black" (any case). "transparent" and other names: no colour.
 std::optional<uint32_t> ManifestColor(std::wstring_view value);
 // The dominant colour of an icon (premultiplied BGRA, w*h*4 bytes), darkened until white text reads on it. No colour

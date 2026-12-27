@@ -87,13 +87,7 @@ Pixels Icon(const std::wstring& id) {   // unplated, kIconPx square, premultipli
 std::optional<uint32_t> ManifestTileColor(const App& a) {   // packaged apps: the manifest's BackgroundColor
     const size_t bang = a.id.find(L'!');
     if (a.packageFullName.empty() || bang == std::wstring::npos) return std::nullopt;
-    UINT32 length = 0;
-    GetPackagePathByFullName(a.packageFullName.c_str(), &length, nullptr);
-    std::wstring folder(length, L'\0');
-    if (!length || GetPackagePathByFullName(a.packageFullName.c_str(), &length, folder.data()) != ERROR_SUCCESS)
-        return std::nullopt;
-    folder.resize(wcslen(folder.c_str()));
-    const auto xml = ReadWholeFile(std::filesystem::path(folder) / L"AppxManifest.xml");
+    const auto xml = PackageManifest(a.packageFullName);
     if (!xml) return std::nullopt;
     const auto value = ManifestBackground(*xml, std::wstring_view(a.id).substr(bang + 1));
     return value ? ManifestColor(*value) : std::nullopt;
@@ -108,13 +102,6 @@ void LoadIcon(App& a) {   // and its tile colour
     a.tileColor = ManifestTileColor(a).value_or(color.value_or(0));
 }
 
-std::wstring KnownFolder(const KNOWNFOLDERID& id) {
-    PWSTR s = nullptr;
-    const HRESULT hr = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &s);
-    std::wstring path = Take(s);   // to be freed also when it failed
-    return SUCCEEDED(hr) ? path : L"";
-}
-
 int64_t Created(const std::wstring& path) {   // Unix time; 0: no such file or folder
     WIN32_FILE_ATTRIBUTE_DATA d{};
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return 0;
@@ -126,19 +113,12 @@ struct Shortcut {
     std::wstring name;   // as Windows shows it, which can differ from the file's
     int64_t created = 0;
 };
-std::vector<Shortcut> Shortcuts() {   // the user's and everyone's Start menu, with all folders in them
+std::vector<Shortcut> Shortcuts() {
     std::vector<Shortcut> all;
-    for (const KNOWNFOLDERID& id : {FOLDERID_StartMenu, FOLDERID_CommonStartMenu}) {
-        std::error_code ec;
-        std::filesystem::recursive_directory_iterator it(KnownFolder(id), std::filesystem::directory_options::skip_permission_denied, ec);
-        for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-            const std::filesystem::path& file = it->path();
-            const std::wstring type = file.extension();
-            if (!SameText(type, L".lnk") && !SameText(type, L".url")) continue;
-            SHFILEINFOW info{};
-            if (SHGetFileInfoW(file.c_str(), 0, &info, sizeof info, SHGFI_DISPLAYNAME))
-                all.push_back({info.szDisplayName, Created(file)});
-        }
+    for (const std::filesystem::path& file : StartMenuShortcuts()) {
+        SHFILEINFOW info{};
+        if (SHGetFileInfoW(file.c_str(), 0, &info, sizeof info, SHGFI_DISPLAYNAME))
+            all.push_back({info.szDisplayName, Created(file)});
     }
     return all;
 }
@@ -235,6 +215,36 @@ const App* FindApp(const std::vector<App>& apps, std::wstring_view id) {
     for (const App& a : apps)
         if (SameText(a.id, id)) return &a;
     return nullptr;
+}
+
+std::wstring KnownFolder(const KNOWNFOLDERID& id) {
+    PWSTR s = nullptr;
+    const HRESULT hr = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &s);
+    std::wstring path = Take(s);   // to be freed also when it failed
+    return SUCCEEDED(hr) ? path : L"";
+}
+
+std::vector<std::filesystem::path> StartMenuShortcuts() {
+    std::vector<std::filesystem::path> all;
+    for (const KNOWNFOLDERID& id : {FOLDERID_StartMenu, FOLDERID_CommonStartMenu}) {
+        std::error_code ec;
+        std::filesystem::recursive_directory_iterator it(KnownFolder(id), std::filesystem::directory_options::skip_permission_denied, ec);
+        for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+            const std::wstring type = it->path().extension();
+            if (SameText(type, L".lnk") || SameText(type, L".url")) all.push_back(it->path());
+        }
+    }
+    return all;
+}
+
+std::optional<std::string> PackageManifest(const std::wstring& packageFullName) {
+    UINT32 length = 0;
+    GetPackagePathByFullName(packageFullName.c_str(), &length, nullptr);
+    std::wstring folder(length, L'\0');
+    if (!length || GetPackagePathByFullName(packageFullName.c_str(), &length, folder.data()) != ERROR_SUCCESS)
+        return std::nullopt;
+    folder.resize(wcslen(folder.c_str()));
+    return ReadWholeFile(std::filesystem::path(folder) / L"AppxManifest.xml");
 }
 
 StartLayout FirstRunPins(const std::vector<App>& apps) {

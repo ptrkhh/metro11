@@ -1,6 +1,9 @@
 #pragma once
 #include <windows.h>
+#include <shtypes.h>
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,3 +37,8 @@ void RefreshApps(HWND notify, std::vector<std::wstring> pinned);
 std::shared_ptr<const std::vector<App>> Apps();   // the latest list (empty before the first refresh); any thread
 const App* FindApp(const std::vector<App>& apps, std::wstring_view id);   // by ID, any case
 StartLayout FirstRunPins(const std::vector<App>& apps);   // FirstRunLayout of this list
+
+// What Windows knows of the installed apps, for notifications.cpp too. They read from the disk: not for the UI thread.
+std::wstring KnownFolder(const KNOWNFOLDERID& id);         // empty: there is none
+std::vector<std::filesystem::path> StartMenuShortcuts();   // .lnk and .url: the user's and everyone's, with all folders in them
+std::optional<std::string> PackageManifest(const std::wstring& packageFullName);   // its AppxManifest.xml

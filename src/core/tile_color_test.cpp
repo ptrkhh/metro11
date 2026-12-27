@@ -30,6 +30,17 @@ int main() {
     CHECK(!ManifestBackground(manifest, L"Other").has_value());
     CHECK(!ManifestBackground("<Package/>", L"App").has_value());
 
+    // what opens an application's notifications: its own, not its neighbour's; the first for one the manifest doesn't have
+    const char* toasts =
+        "<Package><Applications><Application Id='Quiet'><uap:VisualElements DisplayName='X'/></Application>"
+        "<Application Id='App'><Extensions><desktop:Extension Category='windows.toastNotificationActivation'>\n"
+        "<desktop:ToastNotificationActivation ToastActivatorCLSID=\"01234567-89ab-cdef-0123-456789abcdef\"/>"
+        "</desktop:Extension></Extensions></Application></Applications></Package>";
+    CHECK(ManifestToastActivator(toasts, L"App") == L"01234567-89ab-cdef-0123-456789abcdef");
+    CHECK(!ManifestToastActivator(toasts, L"Quiet").has_value());
+    CHECK(ManifestToastActivator(toasts, L"https://example.org/") == L"01234567-89ab-cdef-0123-456789abcdef");
+    CHECK(!ManifestToastActivator(manifest, L"App").has_value() && !ManifestToastActivator("", L"App").has_value());
+
     // its value: "#RRGGBB" or a colour name; "transparent" and unknown names are no colour
     CHECK(ManifestColor(L"#0182c3") == 0xFF0182C3u);
     CHECK(ManifestColor(L"white") == 0xFFFFFFFFu);

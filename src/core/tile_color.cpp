@@ -24,6 +24,22 @@ std::optional<std::string> Attribute(std::string_view xml, size_t tag, std::stri
     return std::nullopt;
 }
 
+// The part of an AppxManifest.xml about <Application Id="appId">. Empty: it has none.
+std::string_view ApplicationPart(std::string_view xml, std::wstring_view appId) {
+    std::string id;
+    for (const wchar_t c : appId) id += char(c);   // app IDs are ASCII
+    for (size_t at = xml.find("<Application"); at != std::string_view::npos; at = xml.find("<Application", at + 1))
+        if (Attribute(xml, at, "Id") == id) return xml.substr(at, xml.find("</Application>", at) - at);   // <Applications> has no Id
+    return {};
+}
+
+// Attribute `name` of the first tag in `part` with `tag` in its name that has it.
+std::optional<std::wstring> FirstAttribute(std::string_view part, std::string_view tag, std::string_view name) {
+    for (size_t at = part.find(tag); at != std::string_view::npos; at = part.find(tag, at + 1))
+        if (const auto value = Attribute(part, at, name)) return std::wstring(value->begin(), value->end());
+    return std::nullopt;
+}
+
 double Luma(double r, double g, double b) { return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }   // 0-1
 
 double Luminance(uint32_t rgb) {   // 0-1, as contrast is reckoned
@@ -36,18 +52,12 @@ double Luminance(uint32_t rgb) {   // 0-1, as contrast is reckoned
 }   // namespace
 
 std::optional<std::wstring> ManifestBackground(std::string_view xml, std::wstring_view appId) {
-    std::string id;
-    for (const wchar_t c : appId) id += char(c);   // app IDs are ASCII
-    for (size_t at = xml.find("<Application"); at != std::string_view::npos; at = xml.find("<Application", at + 1)) {
-        if (Attribute(xml, at, "Id") != id) continue;   // <Applications> has no Id
-        const size_t end = xml.find("</Application>", at);
-        for (size_t v = xml.find("VisualElements", at); v != std::string_view::npos && v < end;
-             v = xml.find("VisualElements", v + 1)) {
-            if (const auto bg = Attribute(xml, v, "BackgroundColor")) return std::wstring(bg->begin(), bg->end());
-        }
-        return std::nullopt;
-    }
-    return std::nullopt;
+    return FirstAttribute(ApplicationPart(xml, appId), "VisualElements", "BackgroundColor");
+}
+
+std::optional<std::wstring> ManifestToastActivator(std::string_view xml, std::wstring_view appId) {
+    const std::string_view part = ApplicationPart(xml, appId);
+    return FirstAttribute(part.empty() ? xml : part, "ToastNotificationActivation", "ToastActivatorCLSID");
 }
 
 std::optional<uint32_t> ManifestColor(std::wstring_view value) {
