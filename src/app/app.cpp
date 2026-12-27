@@ -13,6 +13,7 @@
 #include "account.h"
 #include "actions.h"
 #include "apps.h"
+#include "attention.h"
 #include "card.h"
 #include "charms.h"
 #include "corners.h"
@@ -83,6 +84,7 @@ void StartModeUi() {
     WarmCard();
     WarmSwitcher();
     StartEdges(g_hwnd);
+    StartAttention(g_hwnd);
     StartTrayHost(g_hwnd);
     SetTimer(g_hwnd, kPollTimer, 50, nullptr);   // ponytail: a 20 Hz poll; event-driven if battery life suffers
 }
@@ -91,6 +93,7 @@ void StopModeUi() {
     CloseEverything();
     StopSnap();
     KillTimer(g_hwnd, kPollTimer);
+    StopAttention();
     StopEdges();
     StopTrayHost();
     StopKeys();
@@ -172,6 +175,7 @@ void CloseEverything(bool start) {
     EndSnap();
     CloseCard();
     CloseSwitcher(false);   // the strip with its menu, and the corner's hint
+    CloseAttention();
     EndSearchFlip();
     CloseSplash(false);
     // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
@@ -324,6 +328,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    if (OnShellHook(msg, wp, lp)) return 0;
     if (msg == kAppsMessage) {
         if (wp) SeeAppList();   // before what shows the new ones
         OnAppsChanged();
@@ -354,6 +359,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 PollCharms(cursor);   // first: PollEdges asks for the mouse's buttons, and only who asks first hears of a short click
                 PollEdges(cursor);
                 PollCorners(cursor);
+                PollAttention();
             } else {
                 LoseSwipe();
             }

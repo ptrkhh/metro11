@@ -7,6 +7,7 @@
 #include <map>
 #include <utility>
 #include <vector>
+#include "attention.h"
 #include "card.h"
 #include "charms.h"
 #include "edge_geometry.h"
@@ -125,6 +126,7 @@ void Follow() {   // the finger has moved to the last sample
     g.swipe.Move(g.lastDip, g.lastMs);
     if (g.swipe.Engaged() && !g.begun) {
         g.begun = true;
+        CloseAttention();
         const bool taken = taker.begin(s.monitor, OnItsMonitor(s, g.down));
         if (g.strip < 0) {   // the strips were refreshed meanwhile, so the gesture ended
             if (taken) taker.end(SwipeResult::Lost);
@@ -328,7 +330,7 @@ void StartEdges(HWND app) {
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); CharmsForeground(w); SwitcherForeground(w); StartForeground(w); SearchFlipForeground(w); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); AttentionForeground(w); CharmsForeground(w); SwitcherForeground(w); StartForeground(w); SearchFlipForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
     if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());
     Recent() = {};   // without the hook nobody saw what was in front since: the Z order knows better
@@ -411,13 +413,16 @@ void OnRawTouch(HRAWINPUT input) {   // this touch already has its target; the n
 // follows, so the strips lie over all of them. The exceptions: the corner's tip, which covers the left one there until the next
 // call; the names and Start's row belong to the switcher's strip, which keeps them over it whatever is activated; the card's
 // outline and colour go right below that strip while it is open, else below the card (card.cpp); and the left and the top edge
-// strips go below an open strip, here.
+// strips go below an open strip, and the sign of an app that wants attention over the left one, here.
 void RaiseEdges() {
     const HWND switcher = SwitcherWindow();   // while it is open a swipe from the left or the top does nothing, and its pictures reach to the edge
     for (const Strip& s : g_strips)
         SetWindowPos(s.hwnd, s.edge != Edge::Right && switcher ? switcher : HWND_TOPMOST, s.rect.left, s.rect.top, s.rect.right - s.rect.left,
                      s.rect.bottom - s.rect.top, SWP_NOACTIVATE);
+    if (const HWND sign = AttentionWindow()) SetWindowPos(sign, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
+
+bool Swiping() { return g_gesture.begun; }
 
 bool TouchedLately() { return GetTickCount64() - g_lastTouchMs < 500; }
 

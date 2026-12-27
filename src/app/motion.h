@@ -8,6 +8,7 @@ inline constexpr float kPanelDip = 364;   // panels in and out: the charms panes
 inline constexpr int kPanelMs = 550;
 inline constexpr float kEdgeUiDip = 70;   // edge UI in and out: the charms bar, the switcher
 inline constexpr int kEdgeUiMs = 367;
+inline constexpr int kSignMs = 5000;      // the sign of an app that wants attention stays so long, while the PC is in use
 inline constexpr int kNotchMs = 200;      // the switcher's list, by a notch of the mouse wheel [C]
 inline constexpr float kPopupDip = 50;    // popups in: menus
 inline constexpr int kPopupMs = 367, kPopupFadeMs = 83;

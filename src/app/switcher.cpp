@@ -9,6 +9,7 @@
 #include <vector>
 #include "actions.h"
 #include "app.h"
+#include "attention.h"
 #include "card.h"
 #include "charms.h"
 #include "corners.h"
@@ -26,6 +27,7 @@
 #include "start_edit.h"
 #include "start_tip.h"
 #include "snap.h"
+#include "tile_color.h"
 #include "turn.h"
 #include "ui.h"
 #include "windows.h"
@@ -65,6 +67,7 @@ struct Entry {
     RECT at{};       // the picture, in pixels from the list's top left
     wuc::SpriteVisual label{nullptr};       // the title on its band. It and the picture are only there in the sight and near it
     std::unique_ptr<LivePicture> picture;   // null with a label: Windows gives none
+    bool wants = false;                     // the band is marked: the app wants attention
     bool away = false;                      // dragged out: its place is empty
 };
 std::vector<Entry> g_entries;
@@ -229,12 +232,13 @@ void Place() {   // everything that moves, at once
 
 LONG BandPx(const ui::Monitor& mon) { return std::lround(look::kSwitcherBand * mon.scale); }
 
-wuc::SpriteVisual NameOn(const std::wstring& title, const ui::Monitor& mon) {   // the band over a picture's bottom, with the name
+wuc::SpriteVisual NameOn(const std::wstring& title, const ui::Monitor& mon, bool marked = false) {   // the band over a picture's bottom, with the name
     const float wide = float(Box(mon).cx) / mon.scale, high = float(BandPx(mon)) / mon.scale;
+    const uint32_t band = marked ? CurrentSettings().startAccent : look::kSwitcherBandColor;
     return ui::Sprite(wide, high, mon.scale, [&](ID2D1DeviceContext* dc) {
-        ui::FillRect(dc, {0, 0, wide, high}, look::kSwitcherBandColor);
+        ui::FillRect(dc, {0, 0, wide, high}, band);
         ui::Text(dc, title, look::kSwitcherName, DWRITE_FONT_WEIGHT_NORMAL, {look::kSwitcherNamePad, 0, wide - look::kSwitcherNamePad, high},
-                 look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                 marked ? ButtonTextColor(band) : look::kText, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
 }
 
@@ -249,7 +253,8 @@ void DropLabel(Entry& e) {
 
 void MakeLabel(Entry& e) {
     DropLabel(e);
-    e.label = NameOn(e.title, g_mon);
+    e.wants = WantsAttention(e.window);
+    e.label = NameOn(e.title, g_mon, e.wants);
     g_namesList.Children().InsertAtTop(e.label);
     PlaceLabel(e);
 }
@@ -441,7 +446,7 @@ std::wstring TitleOf(HWND w) {
 
 void Add(HWND w) { g_entries.push_back({.window = w, .title = TitleOf(w)}); }
 
-void Look() {   // what has opened, closed, or changed its title since
+void Look() {   // what has opened, closed, or changed its title or its mark since
     if (g_press.down && ReleaseMissed()) Unpress();
     if (MenuOpen()) {   // it is beside its picture, so nothing moves until it closes; the next look comes right then
         if (SwitchableOf(g_menuOf) != g_menuOf) CloseMenu(true);   // its window has gone
@@ -457,7 +462,7 @@ void Look() {   // what has opened, closed, or changed its title since
             other = true;
             continue;
         }
-        if (std::wstring title = TitleOf(e.window); title != e.title) {
+        if (std::wstring title = TitleOf(e.window); title != e.title || WantsAttention(e.window) != e.wants) {
             e.title = std::move(title);
             if (e.label) MakeLabel(e);
         }
@@ -915,6 +920,7 @@ bool Settle(HMONITOR monitor) {
     Create();
     if (!Kick()) return false;   // nothing would ever move it
     CloseCharms(true);     // and any menu
+    CloseAttention();
     ResetStartCorner();    // nor is the corner's tip up with it
     DropHint();
     g_monitor = monitor;

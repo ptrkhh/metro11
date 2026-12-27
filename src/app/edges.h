@@ -15,5 +15,6 @@ void SetRightStripWidth(float dip);   // the tray menu's choice; a new one rebui
 void PollEdges(POINT cursor);   // every ~50 ms: a click-through strip comes back once the cursor is 16 DIP away; one near a mouse's drag lets it through
 void LoseSwipe();               // a swipe under way ends as if Windows had taken the touch away: instead of PollEdges on the secure desktop
 void OnRawTouch(HRAWINPUT input);   // WM_INPUT from a touchscreen: touch is in use, so the strips catch it again; and the swipe from the top
+bool Swiping();                 // a finger that came in from an edge is on its way
 bool TouchedLately();           // a touchscreen contact within the last half second
-void RaiseEdges();              // in their places, above our own windows and any other topmost window; all but the right ones below the switcher
+void RaiseEdges();              // in their places, above our own windows and any other topmost window; all but the right ones below the switcher, and the sign of an app that wants attention over them

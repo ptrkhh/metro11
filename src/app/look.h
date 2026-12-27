@@ -39,6 +39,9 @@ inline constexpr float kSwitcherBand = 30, kSwitcherName = 12, kSwitcherNamePad 
 inline constexpr uint32_t kSwitcherBandColor = 0xF2333333;   // 95%
 inline constexpr float kSwitcherFrame = 3;    // around the picture under the pointer [C]
 inline constexpr uint32_t kSwitcherColor = 0xFF111111;
+// The sign of an app that wants attention, at the left edge, half way up, at the Switcher size and in the strip's colour: its
+// width, with an edge of Start's accent on its right; its height; that edge; the app's icon.
+inline constexpr float kSignWidth = 76, kSignHeight = 72, kSignEdge = 4, kSignIcon = 32;
 
 // Settings pane: at the right edge, full height, in Start's background colour.
 inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBottom = 32;
