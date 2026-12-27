@@ -20,9 +20,10 @@ std::wstring DayText() {
     return text;
 }
 
-std::wstring DateText() {
-    wchar_t text[64] = L"";
-    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_MONTHDAY, nullptr, nullptr, text, 64, nullptr);
+std::wstring DateText() {   // by the format's own text: the flag DATE_MONTHDAY is refused (ERROR_INVALID_FLAGS, build 26300)
+    wchar_t format[80] = L"", text[80] = L"";
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SMONTHDAY, format, 80);
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, nullptr, format, text, 80, nullptr);
     return text;
 }
 
@@ -32,10 +33,12 @@ struct Network GetNetwork() {
     struct Network n;
     try {
         const ConnectionProfile p = NetworkInformation::GetInternetConnectionProfile();
-        if (!p) return n;
-        n.connected = true;
+        const NetworkConnectivityLevel level = p ? p.GetNetworkConnectivityLevel() : NetworkConnectivityLevel::None;
+        if (level == NetworkConnectivityLevel::None) return n;   // also a profile whose connection has just gone
         n.wifi = p.IsWlanConnectionProfile();
         n.name = std::wstring(n.wifi ? p.WlanConnectionProfileDetails().GetConnectedSsid() : p.ProfileName());
+        n.connected = !n.wifi || !n.name.empty();
+        n.internet = level == NetworkConnectivityLevel::InternetAccess;
     } catch (const winrt::hresult_error& e) {
         Log("status: no network details (0x%08lx)", static_cast<unsigned long>(e.code().value));
     }

@@ -38,7 +38,7 @@ constexpr wchar_t kReleases[] = L"https://github.com/ptrkhh/metro11/releases";
 constexpr struct {
     const char* name;
     float height;
-} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 656}};
+} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 736}};
 
 struct Item {   // something to tap, click or reach with the keyboard
     D2D1_RECT_F rect;   // DIPs from the pane's top-left
@@ -167,7 +167,7 @@ void BuildSettings() {
         std::wstring value;
     };
     const Quick quick[] = {
-        {Action::WiFi, net.connected && !net.wifi ? glyph::kEthernet : glyph::kWifi, net.connected ? net.name : L"Not connected"},
+        {Action::WiFi, NetworkGlyph(net), net.connected ? net.name : L"Not connected"},
         {Action::Volume, volume && volume->muted ? glyph::kMute : glyph::kVolume,
          volume ? std::to_wstring(volume->percent) : L"No sound"},
         {Action::Screen, glyph::kBrightness, L"Screen"},

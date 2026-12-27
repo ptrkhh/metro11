@@ -215,17 +215,21 @@ std::vector<Option> Options() {
         }
         return o;
     };
-    Option hide{L"Hide the taskbar"};
-    for (const bool on : {false, true}) {
-        const wchar_t* const choice = on ? L"On" : L"Off";
-        hide.choices.push_back({choice, L"", on == g_settings.hideTaskbar, [on, choice] {   // nothing of ours changes with it but the pane
-            ChangeSettings([on](Settings& s) { s.hideTaskbar = on; });
-            RedrawPane();
-            Log("app: Hide the taskbar %ls", choice);
-        }});
-    }
+    const auto onOff = [](const wchar_t* name, bool Settings::*setting) {
+        Option o{name};
+        for (const bool on : {false, true}) {
+            const wchar_t* const choice = on ? L"On" : L"Off";
+            o.choices.push_back({choice, L"", on == g_settings.*setting, [=] {   // nothing of ours that shows changes with it but the pane
+                ChangeSettings([=](Settings& s) { s.*setting = on; });
+                RedrawPane();
+                Log("app: %ls %ls", name, choice);
+            }});
+        }
+        return o;
+    };
     return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, start),
-            option(L"Switcher size", &Settings::switcherScale, size), hide, option(L"Right edge width", &Settings::rightStripDip, width)};
+            option(L"Switcher size", &Settings::switcherScale, size),
+            onOff(L"Hide the taskbar", &Settings::hideTaskbar), onOff(L"Battery percentage", &Settings::batteryPercent), option(L"Right edge width", &Settings::rightStripDip, width)};
 }
 
 void ExportToFile() {

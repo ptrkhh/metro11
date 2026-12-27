@@ -217,7 +217,7 @@ float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight) {
         return 0;
     DWRITE_TEXT_METRICS m{};
     layout->GetMetrics(&m);
-    return m.widthIncludingTrailingWhitespace;
+    return std::ceil(m.widthIncludingTrailingWhitespace);   // whole: a box that rounding made a hair too narrow ends the text in "..."
 }
 
 void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb) {

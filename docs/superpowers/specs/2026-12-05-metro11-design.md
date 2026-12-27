@@ -173,7 +173,7 @@ Four parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], the switcher's size [U, 2026-12-26], "Hide the taskbar" [U, 2026-12-27], export and import of the Start layout [U, 2026-12-23], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], the switcher's size [U, 2026-12-26], "Hide the taskbar" and "Battery percentage" [U, 2026-12-27], export and import of the Start layout [U, 2026-12-23], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
@@ -226,14 +226,14 @@ Four parts:
 
 - **Open:** right-edge swipe, right corners, or Win+C.
 - **Bar:** solid black, full height, at the right edge. Five charms, with Start in the middle: Search, Notifications, Start, Keyboard, Settings [U, 2026-12-27].
-- **Clock box:** shows bottom-left while the bar is open: time, date, Wi-Fi and battery.
+- **Clock box:** shows bottom-left while the bar is open: time, day and date, network and battery. Without a connection the network's symbol has an X, without internet a "!" [C]. Option "Battery percentage" [U, 2026-12-27], off at first [C]: the number beside the battery.
 - **Program icons** [U, 2026-12-27]: beside the clock box, of the same height, the icons that running programs have in the taskbar, also those hidden there; not metro11's own. A tap is a click, a hold or a right-click opens the program's own menu [C]. After a mouse has left the bar, the clock and the icons stay 2 seconds longer [C].
 - **Notifications charm:** Windows' Notification Center.
 - **Start charm:** opens Start, or returns to the app if Start is already open. Held, it opens Windows' Click to Do, where Windows has it [U, 2026-12-27].
 - **Keyboard charm:** shows or hides Windows' touch keyboard, over the app or Start [U, 2026-12-27].
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane, in Start's background colour from Personalize [U, 2026-12-27]. Title "Settings", subtitle "Windows 8 mode".
-  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26], "Hide the taskbar" [U, 2026-12-27]; Exit Windows 8 mode; About.
+  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26], "Hide the taskbar", "Battery percentage" [U, 2026-12-27]; Exit Windows 8 mode; About.
   - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].

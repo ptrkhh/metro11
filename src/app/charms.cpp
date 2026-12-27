@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 #include "actions.h"
+#include "app.h"
 #include "charms_layout.h"
 #include "corners.h"
 #include "edges.h"
@@ -158,17 +159,21 @@ D2D1_RECT_F PrepareClock() {
     const float dateW = std::max(ui::TextWidth(day, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT),
                                  ui::TextWidth(date, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT));
     const float pad = look::kClockPadX, gap = look::kClockGap, h = look::kClockHeight, icon = look::kClockIcon;
-    const float w = pad + icon + gap + timeW + gap + dateW + pad;
+    const std::wstring percent = battery.present && CurrentSettings().batteryPercent ? std::to_wstring(battery.percent) + L"%" : L"";
+    const float percentW = percent.empty() ? 0 : 6 + ui::TextWidth(percent, look::kClockPercent, DWRITE_FONT_WEIGHT_NORMAL);   // beside the battery
+    const float w = pad + icon + percentW + gap + timeW + gap + dateW + pad;
     // ponytail: drawn when the bar opens, not ticking while it's open (that's seconds)
     const wuc::SpriteVisual box = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
         ui::FillRect(dc, {0, 0, w, h}, look::kClockColor);
         float x = pad;
-        ui::Glyph(dc, net.connected && !net.wifi ? glyph::kEthernet : glyph::kWifi, icon,
-                  {x, h / 2 - 36, x + icon, h / 2 - 4}, net.connected ? look::kText : look::kDimText);
+        ui::Glyph(dc, NetworkGlyph(net), icon, {x, h / 2 - 36, x + icon, h / 2 - 4}, net.connected ? look::kText : look::kDimText);
         if (battery.present)
             ui::Glyph(dc, BatteryGlyph(battery.percent), icon, {x, h / 2 + 4, x + icon, h / 2 + 36}, look::kText);
-        x += icon + gap;
-        ui::Text(dc, time, look::kClockTime, DWRITE_FONT_WEIGHT_LIGHT, {x, 0, x + timeW, h}, look::kText,
+        if (!percent.empty())
+            ui::Text(dc, percent, look::kClockPercent, DWRITE_FONT_WEIGHT_NORMAL, {x + icon, h / 2 + 4, x + icon + percentW, h / 2 + 36},
+                     look::kText, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        x += icon + percentW + gap;
+        ui::Text(dc, time, look::kClockTime, DWRITE_FONT_WEIGHT_LIGHT, {x, -look::kClockTimeUp, x + timeW, h - look::kClockTimeUp}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         x += timeW + gap;
         ui::Text(dc, day, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT, {x, 0, x + dateW, h / 2}, look::kText,

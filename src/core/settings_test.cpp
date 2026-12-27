@@ -132,6 +132,9 @@ int main() {
     CHECK(SettingsFromJson("{\"mode\":true}")->hideTaskbar == false);
     CHECK(!SettingsFromJson("{\"hideTaskbar\":\"yes\"}").has_value());
     CHECK(!SettingsFromJson("{\"hideTaskbar\":1}").has_value());
+    CHECK(!Settings{}.batteryPercent && SettingsFromJson("{\"batteryPercent\":true}")->batteryPercent);
+    CHECK(SettingsToJson(*SettingsFromJson("{\"batteryPercent\":true}")).find("\"batteryPercent\":true") != std::string::npos);
+    CHECK(!SettingsFromJson("{\"batteryPercent\":1}").has_value());
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":true}") == Settings{});
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}") == Settings{});

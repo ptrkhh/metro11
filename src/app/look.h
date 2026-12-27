@@ -24,7 +24,8 @@ inline constexpr uint32_t kBarColor = 0xFF111111;
 
 // Clock box: bottom-left while the bar is open.
 inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, kClockPadX = 24, kClockGap = 16;
-inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22;
+inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22, kClockPercent = 14.67f;
+inline constexpr float kClockTimeUp = 0.0625f * kClockTime;   // Segoe UI Light's digits lie so much below the middle of their line
 inline constexpr uint32_t kClockColor = 0xE0000000;
 // The programs' icons beside it (icon_box.h), in a box of its colour. A picture whose own pixels make up something from
 // kIconOwnLeast to kIconOwnMost is drawn in them, any other one as large as kIconPicture.
@@ -100,6 +101,7 @@ inline constexpr float kShineLean = 0.5f;   // how far the band leans to the rig
 // Segoe Fluent Icons code points.
 namespace glyph {
 inline constexpr wchar_t kSearch = 0xE721, kSettings = 0xE713, kWifi = 0xE701, kEthernet = 0xE839;
+inline constexpr wchar_t kNoNetwork = 0xEB5E, kWifiLimited = 0xEB63, kEthernetLimited = 0xEB56;   // with an X; with a "!"
 inline constexpr wchar_t kBattery0 = 0xE850, kBatteryFull = 0xE83F;   // Battery0..Battery9 are E850..E859
 inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706, kNotifications = 0xE91C;
 inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kProject = 0xEBC6, kBack = 0xE72B;
