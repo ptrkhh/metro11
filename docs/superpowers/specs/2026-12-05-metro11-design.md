@@ -112,12 +112,13 @@ Four parts:
 | Part | Runs as | Does |
 | --- | --- | --- |
 | **metro11 app** | normal user; native ARM64 or x64; one instance | All UI, gestures, hot corners, shortcuts, forced maximize, mode on/off, settings, tray icon |
-| **Start redirect mod** (Windhawk) | inside explorer.exe | Hands the Start button and Win key to our Start; nothing else |
+| **Start redirect mod** (Windhawk); not built, see below | inside explorer.exe | Hands the Start button and Win key to our Start; nothing else |
 | **Search look mod** (Windhawk) | inside SearchHost.exe | Windows Search looks like Windows 8.1's Search pane; nothing else |
 | **Admin helper** (optional) | elevated; started at sign-in by a scheduled task | Maximizes elevated windows by the same rules; nothing else |
 
 **App and mod** [C]:
 
+- **The Start redirect mod isn't built** [U, 2026-12-27]: metro11's own keyboard hook takes the Win key (9.3), and with the taskbar hidden (9.2) there is no Start button to hand over. What follows about that mod is kept in case it is wanted one day.
 - When Windows 11's Start is about to open, the mod checks that the mode is on and the app is alive. If so, it grants the app foreground rights (`AllowSetForegroundWindow`), posts it a "toggle Start" message, and suppresses Windows' Start. Otherwise it does nothing, and Windows' Start opens.
 - The mod never blocks Explorer waiting for the app. If the app doesn't confirm within a short timeout (about 300 ms; tune it), Windows' Start opens instead. A hung app never leaves the Win key dead.
 - Symbol hooks only. Candidates from prior art, in twinui.pcshell.dll: `XamlLauncher::ShowStartView`, `OnStartButtonPressed`, `OnHotkeyInvoke`, `Dismiss`, `HideStartAndCortana`. The Win8.1 Start Screen mod and swipe-for-10start hook these.
@@ -172,14 +173,18 @@ Four parts:
   - The app stays in the tray. Tray menu > "Enter Windows 8 mode" re-enters.
 - The mode state survives sign-out and restart [C]. If the user exited, the next sign-in stays stock with only the tray icon.
 - Sign-out and shutdown leave the mode's settings in place; the next sign-in finds them already applied [U].
-- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], export and import of the Start layout [U, 2026-12-23], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
+- Tray menu [C]: Enter or Exit Windows 8 mode, the right edge's width [U], the charms' size [U], Start's size [U, 2026-12-19], the switcher's size [U, 2026-12-26], "Hide the taskbar" [U, 2026-12-27], export and import of the Start layout [U, 2026-12-23], and Quit. Quit exits the mode first. It means "stop for now": the next start enters the mode again if it was on [U].
 
 ### 9.2 Taskbar
 
 - Use Windows' own auto-hide (`SHAppBarMessage` with `ABM_SETSTATE`) [U]. Swiping up from the bottom, or moving the mouse to the bottom edge, shows it. That is Windows' own behaviour [U].
 - We never touch the bottom edge. Don't use the `AllowEdgeSwipe` policy: it turns off all edges, probably including the bottom swipe [P].
-- **Later, after the switcher:** hide the taskbar completely, once metro11 does all that it does [U, idea of 2026-12-24]: running apps at the left edge (9.6), and the tray icons near the battery and signal icons of the charms bar. Not designed yet.
-- Until then, Windows shows the taskbar over Start while Windows Search is open. It lifts the taskbar to a level (window band 6) that a normal program's window can't lie above; measured on 2026-12-24. No workaround before the step above [C].
+- **Option "Hide the taskbar"** [U, 2026-12-27], in the tray menu and in the Settings charm, off at first: the taskbar is gone completely, on all displays, also when the mouse goes to the bottom edge. metro11 does what it is needed for: running apps at the left edge (9.6), the programs' icons beside the clock box (9.4), the touch keyboard and notifications as charms (9.4), the Win key (9.3).
+  - It comes back when the option is switched off, the mode ends, metro11 quits, or keeps crashing.
+  - A swipe up from the bottom edge still opens Windows 11's Start; that is Windows' own, and accepted [U].
+  - Not replaced [U]: unread numbers and progress bars on app buttons, the buttons' right-click menus, dragging a file onto a button, the mark for new notifications.
+  - An app that wants attention (its button would blink) shows a sign at the left edge, where the strip comes from [U]: its icon, for 5 seconds in which the PC is in use; a tap opens the app [C].
+- Without that option, Windows shows the taskbar over Start while Windows Search is open. It lifts the taskbar to a level (window band 6) that a normal program's window can't lie above; measured on 2026-12-24. The option above is the way around it [C].
 
 ### 9.3 Input
 
@@ -212,25 +217,28 @@ Four parts:
 
 **Keyboard** [P]:
 
-- Win: Start. Win again: back to the last app.
+- Win: Start. Win again: back to the last app. By metro11's own keyboard hook [U, 2026-12-27]: a lone press, let go within half a second; held longer it stays Windows' own [C]. The touch keyboard's Windows key stays Windows' own too.
 - Win+C: charms. Win+I: Settings charm. Win+Q: Search. Win+Tab stays Windows' own Task View [U, 2026-12-25].
 - These replace Windows 11's meanings only while the mode is on.
-- Known limit [C]: while an elevated app has focus, an unelevated app can't see these keys. The Win key isn't affected, because it goes through Explorer. Routing the other shortcuts through the mod too is the builder's call.
+- Known limit [C]: while an elevated app has focus, an unelevated app can't see these keys. There the Win key opens Windows 11's Start.
 
 ### 9.4 Charms [P unless tagged]
 
 - **Open:** right-edge swipe, right corners, or Win+C.
-- **Bar:** solid black, full height, at the right edge. Search, Start, Settings, with Start in the middle.
+- **Bar:** solid black, full height, at the right edge. Five charms, with Start in the middle: Search, Notifications, Start, Keyboard, Settings [U, 2026-12-27].
 - **Clock box:** shows bottom-left while the bar is open: time, date, Wi-Fi and battery.
-- **Start charm:** opens Start, or returns to the app if Start is already open.
+- **Program icons** [U, 2026-12-27]: beside the clock box, of the same height, the icons that running programs have in the taskbar, also those hidden there; not metro11's own. A tap is a click, a hold or a right-click opens the program's own menu [C]. After a mouse has left the bar, the clock and the icons stay 2 seconds longer [C].
+- **Notifications charm:** Windows' Notification Center.
+- **Start charm:** opens Start, or returns to the app if Start is already open. Held, it opens Windows' Click to Do, where Windows has it [U, 2026-12-27].
+- **Keyboard charm:** shows or hides Windows' touch keyboard, over the app or Start [U, 2026-12-27].
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane, in Start's background colour from Personalize [U, 2026-12-27]. Title "Settings", subtitle "Windows 8 mode".
-  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26]; Exit Windows 8 mode; About.
-  - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open (except Notification Center, which would cover it), and closes once the user moves on to anything else [U, 2026-12-13].
+  - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26], "Hide the taskbar" [U, 2026-12-27]; Exit Windows 8 mode; About.
+  - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].
     - Screen: Quick Settings [P].
-    - Notifications: Notification Center [P].
+    - Second screen: Windows' own list (Win+P) [P]; Notifications was here before it became a charm.
     - Power: our own menu with Sleep, Shut down and Restart [P], and Hibernate where Windows' own menu shows it [U, 2026-12-24]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C]. On a PC with only Modern Standby, Sleep turns the display off, which enters standby and locks the PC as Windows' own Sleep does [C; tried on the 2-in-1, 2026-12-11].
     - Keyboard (input language): Windows' input switcher, through Win+Space [U]. It switches to the next keyboard at once; Windows 11 can't show its list without switching.
   - "Change PC settings": opens the Settings app [P].
@@ -282,6 +290,7 @@ Four parts:
   - All entries are the same size, whatever the window's: its picture fills the width, its top always shows, and what is too high is cut off at the bottom, as in Windows 8 [U, 2026-12-26].
   - Its measures are Windows 8's, taken from screenshots: pictures 94 DIP high in the screen's landscape proportions, 10 DIP apart, the name on a dark band over the picture's bottom [U, 2026-12-26: "just keep faithful to Windows 8/8.1"].
   - It has a size of its own, 100%, 120% or 140%, in the tray menu and in the Settings charm [U, 2026-12-26].
+  - An app that wants attention is marked [U, 2026-12-27]: its name's band has the accent colour, until the app has been in front [C].
   - When the windows don't fit the screen's height, the list scrolls vertically with momentum, by touch, mouse wheel and touchpad [U, 2026-12-19]. Start stays fixed at the bottom of the screen while the windows above it scroll [U, 2026-12-19].
 - **In the list:**
   - Tap a thumbnail to switch to it.
@@ -362,9 +371,9 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 
 | Event | Required behaviour |
 | --- | --- |
-| App crash | The watchdog restarts the app; the mode carries on. Crash loop: restore stock settings, stop, notify [C]. |
-| App hang | The Win key falls back to Windows' Start (mod timeout). The watchdog restarts the hung app [C]: within about 3 s while a full-screen window of ours (Start) is up, about 20 s otherwise [U, 2026-12-19]. |
-| Explorer restart | The mod reloads with Explorer (Windhawk does this). The app re-adds its tray icon and re-applies taskbar auto-hide if it was lost. |
+| App crash | The watchdog restarts the app; the mode carries on. Crash loop: restore stock settings, show the taskbar, stop, notify [C]. |
+| App hang | The Win key falls back to Windows' Start. Other programs' icons never wait for the hung app. The watchdog restarts the hung app [C]: within about 3 s while a full-screen window of ours (Start) is up, about 20 s otherwise [U, 2026-12-19]. |
+| Explorer restart | The app re-adds its tray icon and re-applies taskbar auto-hide if it was lost, hides the taskbar again if that is chosen, and receives the programs' icons again. metro11 never keeps Explorer from starting. |
 | A Windows update breaks a mod hook | The mod stays inactive, Windows' Start works, and About shows "mod inactive" [C]. |
 | Sleep, lock, resume | Everything works after resume. No stale overlays. |
 | Rotation, scale or resolution change | Re-layout. Edge strips move with the screen edges. |
