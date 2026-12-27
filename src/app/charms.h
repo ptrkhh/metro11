@@ -3,7 +3,7 @@
 #include <d2d1.h>
 #include "edge_swipe.h"
 
-// The charms bar (Search, Start, Settings) and the clock box (spec 9.4). UI thread only.
+// The charms bar (charms_layout.h) and the clock box (spec 9.4). UI thread only.
 // Win+C: opens the bar on the foreground window's monitor, or closes whatever of ours is open.
 void CharmsToggle();
 // Touch, from a right-edge strip: Begin once the swipe engages (false: busy), Track the finger (DIPs from the

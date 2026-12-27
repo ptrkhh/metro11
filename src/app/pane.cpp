@@ -84,10 +84,6 @@ bool IsFrom(HWND w, std::initializer_list<const wchar_t*> exes) {   // a window 
     return false;
 }
 
-// Windows' own panels: Quick Settings and the Wi-Fi list (ShellHost), Notification Center (ShellExperienceHost),
-// the input switcher and touch keyboard (TextInputHost). The probe on the 2-in-1 saw the first two.
-bool IsWindowsPanel(HWND w) { return IsFrom(w, {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"}); }
-
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) {
     if (!g_open || !w) return;
     if (ui::IsOurs(w)) {   // back on the pane (Windows' panel closed with Esc): a tap outside closes it again
@@ -175,9 +171,9 @@ void BuildSettings() {
         {Action::Volume, volume && volume->muted ? glyph::kMute : glyph::kVolume,
          volume ? std::to_wstring(volume->percent) : L"No sound"},
         {Action::Screen, glyph::kBrightness, L"Screen"},
-        {Action::Notifications, glyph::kNotifications, L"Notifications"},
+        {Action::Project, glyph::kProject, L"Second screen"},
         {Action::Power, glyph::kPower, L"Power"},
-        {Action::Keyboard, glyph::kKeyboard, language.empty() ? L"Keyboard" : language},
+        {Action::Language, glyph::kKeyboard, language.empty() ? L"Keyboard" : language},
     };
     const float linkTop = g_mon.h - look::kPaneBottom - look::kPaneItemHeight;
     const float qw = (look::kPaneWidth - 2 * pad - 2 * look::kQuickGap) / 3, qh = look::kQuickHeight;
@@ -478,8 +474,9 @@ void ClosePane(bool animate) {
 bool PaneOpen() { return g_open; }
 bool PaneTakeForeground() { return g_open && ui::Activate(g_layer->Hwnd()); }
 bool PaneKept() { return g_open && KeptForWindowsPanel(); }
-bool IsInputWindow(HWND w) { return IsFrom(w, {L"TextInputHost.exe"}); }
+bool IsWindowsPanel(HWND w) { return IsFrom(w, {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"}); }
 bool IsSearchWindow(HWND w) { return IsFrom(w, {L"SearchHost.exe"}); }
+bool IsClickToDo(HWND w) { return IsFrom(w, {L"ClickToDo.exe"}); }
 
 void OpenPowerMenu() {
     if (!g_open) return;

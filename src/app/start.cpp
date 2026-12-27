@@ -158,9 +158,11 @@ void PrepareRows() {   // PrepareAppsPage, which numbers the rows anew: the keyb
 
 bool Asking() { return !g_asked.id.empty() && GetTickCount64() - g_asked.ms < kAskedMs; }   // Windows may be asking the user
 
-// Windows' own windows that Start stays open under: the touch keyboard and its like, Windows Search [U], and the question
-// whether an app may run as administrator.
-bool StaysUnder(HWND w) { return IsInputWindow(w) || IsSearchWindow(w) || (Asking() && IsAdminQuestion(w)); }
+// Windows' own windows that Start stays open under: its panels, Click to Do, Windows Search [U], and the question whether an app
+// may run as administrator.
+bool IsPanel(HWND w) { return IsWindowsPanel(w) || IsClickToDo(w); }
+bool StaysUnder(HWND w) { return IsPanel(w) || IsSearchWindow(w) || (Asking() && IsAdminQuestion(w)); }
+bool g_panel = false;   // the foreground is a panel's, or Click to Do's, or was until now, and nothing was done on Start since
 
 struct SearchState {
     bool on = false;          // Windows Search was over Start, and nothing was done on Start since
@@ -275,6 +277,7 @@ std::function<void()> Leave(bool animate) {
     KillTimer(StartLayer()->Hwnd(), kAnswerTimer);
     KillTimer(StartLayer()->Hwnd(), kSearchTimer);
     g_search = {};
+    g_panel = false;
     Unpress();
     CloseMenu(animate);
     CloseNameBox();   // nothing is saved
@@ -926,24 +929,27 @@ void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null
 
 void ForgetSearch() {
     g_search.on = false;
+    g_panel = false;
     EndSearchFlip();
 }
 
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
     if (!w || !g_open) return;
+    const bool panel = std::exchange(g_panel, IsPanel(w));   // it had the foreground until now
     if (IsSearchWindow(w)) {
         g_search = {.on = true};
         GetWindowRect(w, &g_search.at);
         SetTimer(StartLayer()->Hwnd(), kSearchTimer, kSearchMs, nullptr);
         return;
     }
-    if (g_active || ui::IsOurs(w) || PaneKept()) return;
-    // As Search closes with nothing opened, Windows brings some window forward, mostly the one from before Start: its choice,
-    // not the user's, so Start takes over again.
-    // ponytail: also if the user searched for that very app; a later look at its window could tell them apart.
-    if (g_search.on && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs)) {
-        Log("start: Windows Search closed; back to Start");
+    if (g_active || ui::IsOurs(w) || PaneKept() || g_panel) return;
+    // As Search or a panel closes with nothing opened, Windows brings some window forward, mostly the one from before Start: its
+    // choice, not the user's, so Start takes over again.
+    // ponytail: also if the user searched for that very app, or tapped its notification; a later look at its window could tell
+    // them apart.
+    if ((g_search.on || panel) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs)) {
+        Log("start: %s closed; back to Start", panel ? "Windows' panel" : "Windows Search");
         ui::Activate(StartLayer()->Hwnd());
         return;
     }

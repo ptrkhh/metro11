@@ -15,7 +15,7 @@ inline constexpr float kTapSlop = 8;               // a press that moved less is
 inline constexpr unsigned kHoldMs = 500;           // down this long on what has a menu: it opens
 inline constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a precision touchpad's fine steps [C]
 
-// Charms bar: solid black, full height, three charms around the middle.
+// Charms bar: solid black, full height, five charms with Start in the middle.
 inline constexpr float kBarWidth = 86, kCharmPitch = 100;
 inline constexpr float kCharmIcon = 30, kCharmIconBox = 40, kCharmIconTop = -34;   // box top, from the charm's centre
 inline constexpr float kCharmLabel = 14.67f, kCharmLabelBox = 22, kCharmLabelTop = 10;
@@ -93,7 +93,7 @@ namespace glyph {
 inline constexpr wchar_t kSearch = 0xE721, kSettings = 0xE713, kWifi = 0xE701, kEthernet = 0xE839;
 inline constexpr wchar_t kBattery0 = 0xE850, kBatteryFull = 0xE83F;   // Battery0..Battery9 are E850..E859
 inline constexpr wchar_t kVolume = 0xE767, kMute = 0xE74F, kBrightness = 0xE706, kNotifications = 0xE91C;
-inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kBack = 0xE72B;
+inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kProject = 0xEBC6, kBack = 0xE72B;
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 inline constexpr wchar_t kMinus = 0xE738;     // Remove

@@ -1,4 +1,5 @@
 #include "charms.h"
+#include <shlwapi.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -25,8 +26,16 @@ namespace wuc = winrt::Windows::UI::Composition;
 using Clock = std::chrono::steady_clock;
 
 enum class State { Hidden, Hint, Tracking, Open };
-constexpr Action kCharmActions[kCharmCount] = {Action::Search, Action::Start, Action::Settings};
-constexpr const wchar_t* kCharmNames[kCharmCount] = {L"Search", L"Start", L"Settings"};
+constexpr struct {
+    Action action;
+    const wchar_t* name;
+    wchar_t icon;   // 0: our logo
+} kCharms[kCharmCount] = {{Action::Search, L"Search", glyph::kSearch},
+                          {Action::Notifications, L"Notifications", glyph::kNotifications},
+                          {Action::Start, L"Start", 0},
+                          {Action::TouchKeyboard, L"Keyboard", glyph::kKeyboard},
+                          {Action::Settings, L"Settings", glyph::kSettings}};
+constexpr UINT_PTR kHoldTimer = 1;   // on the bar, while a press on Start may become a hold
 
 State g_state = State::Hidden;
 bool g_byMouse = false;   // opened from a corner: closes when the mouse leaves it
@@ -41,12 +50,13 @@ unsigned g_generation = 0;                        // so an old close animation c
 std::unique_ptr<ui::Layer> g_bar, g_clock;
 wuc::ContainerVisual g_panel{nullptr};   // the bar's content; its Offset.x slides it in and out
 wuc::SpriteVisual g_background{nullptr}, g_highlight{nullptr};
-std::array<wuc::SpriteVisual, kCharmCount> g_icons{nullptr, nullptr, nullptr};
-std::array<wuc::SpriteVisual, kCharmCount> g_labels{nullptr, nullptr, nullptr};
+std::array<wuc::SpriteVisual, kCharmCount> g_icons{nullptr, nullptr, nullptr, nullptr, nullptr};
+std::array<wuc::SpriteVisual, kCharmCount> g_labels{nullptr, nullptr, nullptr, nullptr, nullptr};
 wuc::ContainerVisual g_clockPanel{nullptr};
 
 float RestX() { return ui::Snap(g_mon.w - look::kBarWidth, g_mon.scale); }   // the panel's x with the bar fully in; whole pixels, so the charms stay sharp
 float OutX() { return g_mon.w; }                      // ... and fully out
+float Pitch() { return std::min(look::kCharmPitch, g_mon.h / kCharmCount); }   // closer together on a screen too low for all five
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
@@ -54,16 +64,26 @@ wchar_t BatteryGlyph(int percent) {
     return percent >= 100 ? glyph::kBatteryFull : wchar_t(glyph::kBattery0 + percent / 10);
 }
 
+// Whether Windows has Click to Do. Looked up once, by WarmCharms: that can take 30 ms, too long under a finger.
+bool HasClickToDo() {
+    static const bool has = [] {
+        DWORD size = 0;   // its app, not its command: a Store app has none
+        return SUCCEEDED(AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_APPID, L"ms-clicktodo", nullptr, nullptr, &size));
+    }();
+    return has;
+}
+
 void SetHighlight() {
     const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : g_focus;
     g_highlight.IsVisible(i >= 0);
     if (i < 0) return;
-    const float top = CharmCenterY(i, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
+    const float top = CharmCenterY(i, g_mon.h, Pitch()) - Pitch() / 2;
     g_highlight.Offset({0, ui::Snap(top, g_mon.scale), 0});
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(i == g_pressed ? look::kPressed : look::kHover));
 }
 
 void Unpress() {
+    KillTimer(g_bar->Hwnd(), kHoldTimer);
     g_pointer.reset();
     g_pressed = -1;
     SetHighlight();
@@ -100,23 +120,23 @@ void Prepare(HMONITOR m) {
         if (g_labels[i]) g_panel.Children().Remove(g_labels[i]);
         g_icons[i] = ui::Sprite(look::kBarWidth, look::kCharmIconBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
             const D2D1_RECT_F box{0, 0, look::kBarWidth, look::kCharmIconBox};
-            if (kCharmActions[i] == Action::Start) ui::StartLogo(dc, box, look::kCharmIcon, look::kText);
-            else ui::Glyph(dc, kCharmActions[i] == Action::Search ? glyph::kSearch : glyph::kSettings,
-                           look::kCharmIcon, box, look::kText);
+            if (kCharms[i].icon) ui::Glyph(dc, kCharms[i].icon, look::kCharmIcon, box, look::kText);
+            else ui::StartLogo(dc, box, look::kCharmIcon, look::kText);
         });
         g_labels[i] = ui::Sprite(look::kBarWidth, look::kCharmLabelBox, g_mon.scale, [i](ID2D1DeviceContext* dc) {
-            ui::Text(dc, kCharmNames[i], look::kCharmLabel, DWRITE_FONT_WEIGHT_NORMAL,
+            ui::Text(dc, kCharms[i].name, look::kCharmLabel, DWRITE_FONT_WEIGHT_NORMAL,
                      {0, 0, look::kBarWidth, look::kCharmLabelBox}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER);
         });
         g_panel.Children().InsertAtTop(g_icons[i]);
         g_panel.Children().InsertAtTop(g_labels[i]);
     }
     for (int i = 0; i < kCharmCount; ++i) {
-        const float center = CharmCenterY(i, g_mon.h, look::kCharmPitch);
+        const float center = CharmCenterY(i, g_mon.h, Pitch());
         g_icons[i].Offset({0, ui::Snap(center + look::kCharmIconTop, g_mon.scale), 0});
         g_labels[i].Offset({0, ui::Snap(center + look::kCharmLabelTop, g_mon.scale), 0});
     }
     g_background.Size({look::kBarWidth, g_mon.h});
+    g_highlight.Size({look::kBarWidth, Pitch()});
     g_focus = g_hover = -1;
     Unpress();
 }
@@ -187,15 +207,23 @@ void OpenBar(HMONITOR m) {
 }
 
 void Invoke(int i) {
-    Log("charms: %ls", kCharmNames[i]);
+    Log("charms: %ls", kCharms[i].name);
     const HMONITOR m = g_monitor;
-    if (kCharmActions[i] == Action::Settings) {
+    if (kCharms[i].action == Action::Settings) {
         CloseBar(true);
         Do(Action::Settings, m);   // the pane takes over
     } else {
-        Do(kCharmActions[i], m);   // while the bar still has the foreground, so the keys reach Windows
+        Do(kCharms[i].action, m);   // while the bar still has the foreground, so the keys reach Windows
         CloseCharms(true);         // the bar, and a Settings pane that was open under it
     }
+}
+
+void OnHold() {   // Start has been pressed for kHoldMs, maybe. What it opens closes the bar, so lifting does nothing
+    KillTimer(g_bar->Hwnd(), kHoldTimer);
+    POINTER_INFO pi{};
+    if (!g_pointer || !GetPointerInfo(*g_pointer, &pi) || !(pi.pointerFlags & POINTER_FLAG_INCONTACT)) return;   // its release never came
+    const D2D1_POINT_2F p = g_bar->ToDip(pi.ptPixelLocation);
+    if (std::hypot(p.x - g_downX, p.y - g_downY) < look::kTapSlop) Do(Action::ClickToDo, g_monitor);
 }
 
 bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
@@ -208,11 +236,12 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         const bool info = GetPointerInfo(GET_POINTERID_WPARAM(wp), &pi) != FALSE;
         if (!info && msg != WM_POINTERUP) return false;   // a release still unpresses
         const D2D1_POINT_2F p = info ? g_bar->ToDip(pi.ptPixelLocation) : D2D1_POINT_2F{};
-        const int at = CharmAt(p.y, g_mon.h, look::kCharmPitch);
+        const int at = CharmAt(p.y, g_mon.h, Pitch());
         const UINT32 id = GET_POINTERID_WPARAM(wp);
         if (msg == WM_POINTERDOWN) {
             POINTER_INFO old{};
             if (!IS_POINTER_FIRSTBUTTON_WPARAM(wp)) return true;   // a right or middle click invokes nothing
+            KillTimer(g_bar->Hwnd(), kHoldTimer);   // two fingers hold nothing
             // nor does a second finger; a release that never came doesn't block the next press
             if (g_pointer && g_pointer != id && GetPointerInfo(*g_pointer, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT))
                 return true;
@@ -220,7 +249,9 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             g_pressed = at;
             g_downX = p.x;
             g_downY = p.y;
+            if (at >= 0 && kCharms[at].action == Action::Start && HasClickToDo()) SetTimer(g_bar->Hwnd(), kHoldTimer, look::kHoldMs, nullptr);
         } else if (msg == WM_POINTERUPDATE) {
+            if (g_pointer == id && std::hypot(p.x - g_downX, p.y - g_downY) >= look::kTapSlop) KillTimer(g_bar->Hwnd(), kHoldTimer);
             // the first button let go while another is held: no release of its own will come
             if (g_pointer == id && !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) Unpress();
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
@@ -243,6 +274,10 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         SetHighlight();
         return true;
     }
+    case WM_TIMER:
+        if (wp != kHoldTimer) return false;
+        OnHold();
+        return true;
     case WM_POINTERCAPTURECHANGED:   // its release won't come
         if (g_pointer == UINT32(GET_POINTERID_WPARAM(wp))) Unpress();
         return true;
@@ -316,8 +351,8 @@ bool CharmsHint(HMONITOR m) {
     Prepare(m);
     g_clock->Hide();   // a hint that interrupts a close animation mustn't leave the clock window up
     ++g_generation;
-    const float top = CharmCenterY(0, g_mon.h, look::kCharmPitch) - look::kCharmPitch / 2;
-    const float bottom = CharmCenterY(kCharmCount - 1, g_mon.h, look::kCharmPitch) + look::kCharmPitch / 2;
+    const float top = CharmCenterY(0, g_mon.h, Pitch()) - Pitch() / 2;
+    const float bottom = CharmCenterY(kCharmCount - 1, g_mon.h, Pitch()) + Pitch() / 2;
     g_bar->Place(m, {RestX(), top, g_mon.w, bottom});   // only the charms' column: the corners stay clickable [C]
     g_byMouse = true;
     ui::JumpX(g_panel, RestX() + motion::kEdgeUiDip);
@@ -366,6 +401,7 @@ void CloseBar(bool animate) {
     g_state = State::Hidden;
     g_byMouse = false;
     g_barActive = false;
+    Unpress();
     ResetCorners();   // a cursor resting in the corner doesn't reopen what just closed
     const unsigned generation = ++g_generation;
     if (!animate) {
@@ -400,4 +436,5 @@ void WarmCharms() {
     if (g_state != State::Hidden) return;
     Prepare(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
     PrepareClock();
+    HasClickToDo();
 }

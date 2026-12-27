@@ -1,5 +1,7 @@
 #include "actions.h"
+#include <dwmapi.h>
 #include <iterator>
+#include <thread>
 #include <vector>
 #include "app.h"
 #include "charms.h"
@@ -7,10 +9,13 @@
 #include "launch.h"
 #include "pane.h"
 #include "start.h"
+#include "touch_keyboard.h"
+#include "ui.h"
 
 namespace {
 constexpr const char* kNames[] = {"Search", "Start", "Settings", "About", "Wi-Fi", "Volume",
-                                  "Screen", "Notifications", "Power", "Keyboard", "PC settings", "Exit mode", "Desktop", "Personalize", "Options"};
+                                  "Screen", "Notifications", "Power", "Language", "PC settings", "Exit mode", "Desktop", "Personalize", "Options",
+                                  "Touch keyboard", "Second screen", "Click to Do"};
 }   // namespace
 
 INPUT KeyInput(WORD vk, bool up) {
@@ -60,11 +65,12 @@ void Do(Action action, HMONITOR monitor) {
     case Action::Notifications:   // Notification Center [P]
         ShellOpen(L"ms-actioncenter:", L"Notification Center");
         CloseCharms(true);
+        if (StartOpen()) ui::RestoreForeground();   // now: as the bar hides, Windows could pick an app, and Start would close
         break;
     case Action::Power:   // our own menu [P]
         OpenPowerMenu();
         break;
-    case Action::Keyboard:   // Windows' own switcher; it moves to the next keyboard at once [U]
+    case Action::Language:   // Windows' own switcher; it moves to the next keyboard at once [U]
         KeepPaneForWindowsPanel();
         SendKeys({VK_LWIN, VK_SPACE});
         break;
@@ -83,6 +89,25 @@ void Do(Action action, HMONITOR monitor) {
         break;
     case Action::Options:   // what the tray menu has too [U]
         OpenPane(monitor, Page::Options);
+        break;
+    case Action::TouchKeyboard:   // over the app, or Start [U]
+        CloseCharms(true);
+        ui::RestoreForeground();
+        ToggleTouchKeyboard();
+        break;
+    case Action::Project:   // Windows' list for a second screen [P]
+        KeepPaneForWindowsPanel();
+        SendKeys({VK_LWIN, 'P'});
+        break;
+    case Action::ClickToDo:   // Windows' own; it takes a picture of the screen, so nothing of ours may be on it any more [U]
+        AllowSetForegroundWindow(ASFW_ANY);   // now, while the finger on the bar still gives us the right
+        ui::RestoreForeground();   // before the bar hides: Windows could pick another app, and Start would close
+        CloseCharms(false);
+        std::thread([] {
+            Sleep(100);
+            DwmFlush();
+            ShellOpen(L"ms-clicktodo:", L"Click to Do");
+        }).detach();
         break;
     }
 }
