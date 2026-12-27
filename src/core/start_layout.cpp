@@ -41,6 +41,7 @@ std::string LayoutToJson(const StartLayout& layout) {
             JsonValue live{nullptr};
             if (!t.live.empty() && JsonValue::TryParse(t.live, live)) tile.SetNamedValue(L"live", live);
             if (t.newWindow) tile.SetNamedValue(L"newWindow", JsonValue::CreateBooleanValue(true));
+            if (t.liveOff) tile.SetNamedValue(L"liveOff", JsonValue::CreateBooleanValue(true));
             tiles.Append(tile);
         }
         JsonObject group;
@@ -79,6 +80,8 @@ std::optional<StartLayout> LayoutFromJson(const std::string& json) {
                 if (t.HasKey(L"live")) tile.live = t.GetNamedValue(L"live").Stringify();
                 if (t.HasKey(L"newWindow") && t.GetNamedValue(L"newWindow").ValueType() == JsonValueType::Boolean)
                     tile.newWindow = t.GetNamedBoolean(L"newWindow");
+                if (t.HasKey(L"liveOff") && t.GetNamedValue(L"liveOff").ValueType() == JsonValueType::Boolean)
+                    tile.liveOff = t.GetNamedBoolean(L"liveOff");
                 group.tiles.push_back(std::move(tile));
             }
         }

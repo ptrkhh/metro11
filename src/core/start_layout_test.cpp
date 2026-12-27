@@ -22,6 +22,16 @@ int main() {
     CHECK(LayoutFromJson(LayoutToJson(own)) == own);
     const auto yes = LayoutFromJson("{\"groups\":[{\"tiles\":[{\"app\":\"a\",\"newWindow\":\"yes\"}]}]}");
     CHECK(yes && !yes->groups[0].tiles[0].newWindow);
+    // "liveOff" the same way, and "live" beside it stays as it is
+    StartLayout quiet;
+    quiet.groups.push_back({L"", {{L"a"}}});
+    CHECK(LayoutToJson(quiet).find("liveOff") == std::string::npos);
+    quiet.groups[0].tiles[0].liveOff = true;
+    quiet.groups[0].tiles[0].live = L"{\"kind\":\"weather\"}";
+    CHECK(LayoutToJson(quiet).find("\"liveOff\":true") != std::string::npos);
+    CHECK(LayoutFromJson(LayoutToJson(quiet)) == quiet);
+    const auto word = LayoutFromJson("{\"groups\":[{\"tiles\":[{\"app\":\"a\",\"liveOff\":\"yes\"}]}]}");
+    CHECK(word && !word->groups[0].tiles[0].liveOff);
     const auto once = LayoutFromJson(
         "\xEF\xBB\xBF{\"version\":1,\"groups\":[{\"name\":\"\",\"tiles\":[{\"app\":\"a\",\"size\":\"small\"},"
         "{\"app\":\"b\",\"size\":\"huge\",\"live\":{\"kind\":\"weather\",\"city\":\"Bandung\"}},{\"size\":\"wide\"}]},7]}");
