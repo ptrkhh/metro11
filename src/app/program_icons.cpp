@@ -113,9 +113,17 @@ void ShowHighlight() {
     g_highlight.Brush().as<wuc::CompositionColorBrush>().Color(ui::ColorOf(g_press ? look::kPressed : look::kHover));
 }
 
+void Unpress();
+
+bool Pressed() {   // an icon is. A press whose release never came ends here
+    POINTER_INFO pi{};
+    if (g_press && !(GetPointerInfo(g_press->id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT))) Unpress();
+    return g_press.has_value();
+}
+
 // By a timer, never at once: who ends a press may still use the icon's number.
 void DrawSoon() {
-    if (!g_due || g_press) return;   // Unpress asks again
+    if (!g_due || Pressed()) return;   // Unpress asks again
     const ULONGLONG since = GetTickCount64() - g_drawnMs;
     SetTimer(g_layer->Hwnd(), kDrawTimer, since < kDrawMs ? UINT(kDrawMs - since) : 0, nullptr);
 }
@@ -215,10 +223,10 @@ void Click(int i, IconClick how) {
 }
 
 void OnHold() {   // pressed for kHoldMs, maybe. Lifting it then does nothing
-    const std::optional<Press> press = g_press;
-    POINTER_INFO pi{};
+    if (!Pressed()) return;
+    const int on = g_press->on;
     Unpress();
-    if (press && GetPointerInfo(press->id, &pi) && (pi.pointerFlags & POINTER_FLAG_INCONTACT)) Click(press->on, IconClick::Menu);   // else its release never came
+    Click(on, IconClick::Menu);
 }
 
 void OnMouse(POINT at) {
@@ -245,11 +253,9 @@ void OnPointer(UINT msg, WPARAM wp) {
     switch (msg) {
     case WM_POINTERDOWN: {
         const bool right = !IS_POINTER_FIRSTBUTTON_WPARAM(wp);
-        POINTER_INFO old{};
         if (!info || (right && !IS_POINTER_SECONDBUTTON_WPARAM(wp))) return;   // the middle button does nothing
         KillTimer(g_layer->Hwnd(), kHoldTimer);   // two fingers hold nothing
-        // nor does a second finger; a release that never came doesn't block the next press
-        if (g_press && !mine && GetPointerInfo(g_press->id, &old) && (old.pointerFlags & POINTER_FLAG_INCONTACT)) return;
+        if (Pressed() && !mine) return;   // nor does a second finger
         Unpress();
         HideText();
         const int on = At(pi.ptPixelLocation);
@@ -309,9 +315,10 @@ bool IconsMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // that a press tak
         return false;
     case WM_TIMER:
         KillTimer(g_layer->Hwnd(), wp);   // each is for once
+        if (!g_open) return true;         // it was on its way as the box closed
         if (wp == kHoldTimer) OnHold();
         else if (wp == kTextTimer) ShowText();
-        else if (wp == kDrawTimer && !g_press) Draw();   // pressed since: Unpress asks again
+        else if (wp == kDrawTimer && !Pressed()) Draw();   // pressed since: Unpress asks again
         return true;
     }
     return false;
@@ -382,7 +389,7 @@ bool OnIcons(POINT c) {
     return IconsShown() && GetWindowRect(g_layer->Hwnd(), &box) && PtInRect(&box, c);
 }
 
-bool IconsTouched() { return g_press || GetTickCount64() - g_touchMs < kTouchedMs; }
+bool IconsTouched() { return Pressed() || GetTickCount64() - g_touchMs < kTouchedMs; }
 
 bool IconsKey(WPARAM key, bool repeat) {
     if (!IconsShown()) return false;
@@ -423,6 +430,8 @@ bool IconsMenuKey() {
 
 bool IconsFocused() { return g_focus >= 0; }
 
+// ponytail: only its own process: a menu or window that a helper process of the program's shows isn't known as its. Processes
+// started by the clicked one could count too.
 bool OfClickedProgram(HWND w) {
     DWORD process = 0;
     GetWindowThreadProcessId(w, &process);

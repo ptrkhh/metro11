@@ -310,7 +310,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kIconsMessage) {
-        IconsChanged();
+        if (!wp) IconsChanged();
+        else if (!g_taskbar) AddTrayIcon(hwnd);   // Explorer has missed ours too
         return 0;
     }
     if (msg == kStartImagesMessage) {
@@ -330,6 +331,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == kPollTimer) {
             POINT cursor;
             if (GetCursorPos(&cursor)) {   // fails on the secure desktop (UAC, Ctrl+Alt+Del)
+                PollCharms(cursor);   // first: PollEdges asks for the mouse's buttons, and only who asks first hears of a short click
                 PollEdges(cursor);
                 PollCorners(cursor);
             } else {

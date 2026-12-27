@@ -29,6 +29,7 @@
 #include "pan_velocity.h"
 #include "pane.h"
 #include "program_icons.h"
+#include "same_text.h"
 #include "search_flip.h"
 #include "splash.h"
 #include "start_background.h"
@@ -58,6 +59,7 @@ constexpr UINT kAnswerMs = 500;             // so long at most: measured 3 to 60
 constexpr UINT_PTR kSearchTimer = 4;        // while Windows Search is over Start, or what was opened from it isn't known yet
 constexpr UINT kSearchMs = 50;
 constexpr UINT_PTR kIconTimer = 5;          // the same, while a menu or small window of an icon's program is
+constexpr int kNoMenuTicks = 20;            // of that timer: so long a hidden window can keep the foreground with no menu [C]
 constexpr ULONGLONG kLeftMs = 1000;         // how long after Esc or Win+S a window can come forward because Windows Search closed [C]
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
@@ -165,13 +167,16 @@ bool Asking() { return !g_asked.id.empty() && GetTickCount64() - g_asked.ms < kA
 // Windows' own windows that Start stays open under: its panels, Click to Do, Windows Search [U], and the question whether an app
 // may run as administrator.
 // So does a menu or a small window of the program whose icon was clicked: a menu lies over Start, and its owner, which has the
-// foreground, is mostly hidden. A window that Start would cover isn't one.
-bool IsIconWindow(HWND w) {
-    return OfClickedProgram(w) && !SwitchableOf(w) && (!IsWindowVisible(w) || (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST));
+// foreground, is mostly hidden. A window that Start would cover isn't one, nor are Explorer's: the taskbar, Alt+Tab's.
+bool LiesOver(HWND w) {
+    return IsWindowVisible(w) && (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST) && !SwitchableOf(w) && !SameText(ExeName(w), L"explorer.exe");
 }
+bool IsIconWindow(HWND w) { return OfClickedProgram(w) && (IsWindowVisible(w) ? LiesOver(w) : !SwitchableOf(w)); }
 bool IsPanel(HWND w) { return IsWindowsPanel(w) || IsClickToDo(w) || IsIconWindow(w); }
 bool StaysUnder(HWND w) { return IsPanel(w) || IsSearchWindow(w) || (Asking() && IsAdminQuestion(w)); }
 bool g_panel = false;   // the foreground is one of IsPanel's, or was until now, and nothing was done on Start since
+HWND g_owner = nullptr;   // the foreground, or what was until now: a hidden IsIconWindow, so a menu's owner
+int g_noMenu = 0;         // for how many ticks of kIconTimer it has shown none
 
 struct SearchState {
     bool on = false;          // Windows Search was over Start, and nothing was done on Start since
@@ -206,9 +211,30 @@ void OnSearchTimer() {
     GetWindowRect(w, &g_search.at);
 }
 
+// A menu's owner shows one, or a small window in its place: some programs draw their menus themselves.
+bool ShowsMenu(HWND owner) {
+    const DWORD thread = GetWindowThreadProcessId(owner, nullptr);
+    GUITHREADINFO gi{sizeof gi};
+    if (GetGUIThreadInfo(thread, &gi) && (gi.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE))) return true;
+    return !EnumThreadWindows(thread, [](HWND w, LPARAM) -> BOOL { return !LiesOver(w); }, 0);
+}
+
 void OnIconTimer() {   // a program's window can have the foreground before it shows what it is: its main window closes Start then
     const HWND w = GetForegroundWindow();
-    if (IsIconWindow(w)) return;
+    if (IsIconWindow(w)) {
+        if (IsWindowVisible(w)) g_owner = nullptr;
+        // Its menu closed with nothing chosen, and the owner keeps the foreground: Start takes it, or no key would do anything.
+        // Two ticks after a menu; one that is still to come has the whole time.
+        if (ShowsMenu(w)) {
+            g_noMenu = kNoMenuTicks - 2;
+        } else if (++g_noMenu == kNoMenuTicks && ui::Activate(StartLayer()->Hwnd())) {
+            DWORD process = 0;
+            GetWindowThreadProcessId(w, &process);
+            AllowSetForegroundWindow(process);   // something was chosen after all, and its window comes only now
+            Log("start: an icon's menu closed, or none came; back to Start");
+        }
+        return;
+    }
     KillTimer(StartLayer()->Hwnd(), kIconTimer);
     if (OfClickedProgram(w)) StartForeground(w);   // else the hook has told Start
 }
@@ -300,6 +326,7 @@ std::function<void()> Leave(bool animate) {
     KillTimer(StartLayer()->Hwnd(), kIconTimer);
     g_search = {};
     g_panel = false;
+    g_owner = nullptr;
     Unpress();
     CloseMenu(animate);
     CloseNameBox();   // nothing is saved
@@ -983,7 +1010,12 @@ void ForgetSearch() {
 void StartForeground(HWND w) {
     if (!w || !g_open) return;
     const bool panel = std::exchange(g_panel, IsPanel(w));   // it had the foreground until now
-    if (IsIconWindow(w)) SetTimer(StartLayer()->Hwnd(), kIconTimer, kSearchMs, nullptr);
+    const bool icons = IsIconWindow(w);
+    const HWND owner = std::exchange(g_owner, icons && !IsWindowVisible(w) ? w : nullptr);
+    if (icons) {
+        g_noMenu = 0;
+        SetTimer(StartLayer()->Hwnd(), kIconTimer, kSearchMs, nullptr);
+    }
     if (IsSearchWindow(w)) {
         g_search = {.on = true};
         GetWindowRect(w, &g_search.at);
@@ -992,10 +1024,11 @@ void StartForeground(HWND w) {
     }
     if (g_active || ui::IsOurs(w) || PaneKept() || g_panel) return;
     // As Search or a panel closes with nothing opened, Windows brings some window forward, mostly the one from before Start: its
-    // choice, not the user's, so Start takes over again. Unless it is the clicked icon's program's: opened from its menu.
+    // choice, not the user's, so Start takes over again. Unless it is the clicked icon's program's, opened from its menu, or that
+    // menu's hidden owner is still there: Windows had no reason to pick another window, so the user has opened this one.
     // ponytail: also if the user went on to that very app: searched for it, tapped its notification (in Notification Center, or a
     // banner that had the foreground), or opened something in it from Click to Do. A later look at its window could tell them apart.
-    if (BroughtForward(w) || ((g_search.on || panel) && !OfClickedProgram(w) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs))) {
+    if (BroughtForward(w) || ((g_search.on || panel) && !OfClickedProgram(w) && !IsWindow(owner) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs))) {
         Log("start: %s closed; back to Start", panel ? "Windows' panel" : g_search.on ? "Windows Search" : "Windows Search or a panel");
         ui::Activate(StartLayer()->Hwnd());
         return;

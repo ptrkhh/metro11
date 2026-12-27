@@ -468,7 +468,9 @@ void CharmsForeground(HWND w) {
     IconsForeground(w);
     if (!w || ui::IsOurs(w)) return;
     if (g_stayUntil) HideClock(true);
-    if (g_state == State::Open && !g_byMouse && !g_barActive) CharmsLostForeground();   // a bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]
+    // A bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]. One the mouse opened never has it,
+    // and stays, but not over what a tapped icon opened.
+    if (g_state == State::Open && !g_barActive && (!g_byMouse || OfClickedProgram(w))) CharmsLostForeground();
 }
 
 void CloseBar(bool animate) { Close(animate, false); }

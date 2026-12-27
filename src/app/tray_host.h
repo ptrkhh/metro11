@@ -7,7 +7,9 @@
 // Receives what running programs tell Explorer of their notification-area icons, on a thread of its own: no program ever
 // waits for our UI thread. An invisible window of the taskbar's class gets it and passes all of it on, so Explorer has the
 // icons too. It is only there while Explorer's taskbar is. All below: UI thread only.
-inline constexpr UINT kIconsMessage = WM_APP + 13;   // posted to the app's window when something that can be seen changed; never a second one before IconsNow
+// Posted to the app's window. wParam 0: something that can be seen changed; never a second one before IconsNow. 1: the programs
+// were asked for their icons, as Explorer has missed some; ours, which isn't asked, may be one.
+inline constexpr UINT kIconsMessage = WM_APP + 13;
 void StartTrayHost(HWND app);
 void StopTrayHost();                                 // while Explorer hangs: 4 s at most, and 0.06 s for each program that waits for it
 std::vector<TrayIcon> IconsNow();                    // those to show

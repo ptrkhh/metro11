@@ -15,7 +15,7 @@ void CharmsSwipeEnd(SwipeResult result);
 bool CharmsHint(HMONITOR monitor);
 void CharmsMouseOpen();
 void CharmsMouseLeave();        // from the bar the clock and the icons stay a little longer, so that the mouse can get there
-void PollCharms(POINT cursor);   // every ~50 ms: takes them away then
+void PollCharms(POINT cursor);   // every ~50 ms, before PollEdges and PollCorners: takes them away then
 void CharmsForeground(HWND window);   // another window took the foreground (the mode's hook in edges.cpp)
 // The bar, the clock box and the icons only.
 void CloseBar(bool animate);

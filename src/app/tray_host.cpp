@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -194,7 +195,7 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-// As Explorer does. Not to our own process: there it means that Explorer has restarted.
+// As Explorer does. Not to our own process: there it means that Explorer has restarted. The app's window hears of it by our message.
 void AskForIcons() {
     g_asking.Asked();
     EnumWindows(
@@ -205,6 +206,7 @@ void AskForIcons() {
             return TRUE;
         },
         0);
+    PostMessageW(g_app, kIconsMessage, 1, 0);
     g_logAsking("icons: asked the programs for theirs");
 }
 
@@ -317,8 +319,9 @@ bool ClickIcon(const TrayIcon& icon, IconClick click, POINT at) {
     const HWND window = ToWindow(icon.window);
     const DWORD pid = ProcessOf(icon.window);
     bool sent = pid && IsWindow(window);
+    std::string front;
     if (sent) {
-        AllowSetForegroundWindow(pid);
+        front = AllowSetForegroundWindow(pid) ? ", it may come forward" : std::format(", it may not come forward (error {})", GetLastError());
         {
             const ULONGLONG now = GetTickCount64();
             const std::lock_guard lock(g_lock);
@@ -328,7 +331,7 @@ bool ClickIcon(const TrayIcon& icon, IconClick click, POINT at) {
         SetCursorPos(at.x, at.y);   // older programs open their menu at the cursor, which a finger doesn't move
         for (const auto& [wp, lp] : ClickMessages(icon, click, at)) sent = PostMessageW(window, icon.callback, wp, lp) && sent;
     }
-    Log("icons: %s on %ls (version %u): %s", click == IconClick::Menu ? "menu" : click == IconClick::Tap ? "tap" : "double tap",
-        ProgramOf(icon.window).c_str(), icon.version, sent ? "sent" : pid ? "refused" : "it has gone");
+    Log("icons: %s on %ls (version %u): %s%s", click == IconClick::Menu ? "menu" : click == IconClick::Tap ? "tap" : "double tap",
+        ProgramOf(icon.window).c_str(), icon.version, sent ? "sent" : pid ? "refused" : "it has gone", front.c_str());
     return sent;
 }
