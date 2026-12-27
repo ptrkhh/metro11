@@ -93,7 +93,6 @@ void GiveUp() {
     LoadedSettings s = LoadSettings(SettingsPath());
     s.settings.mode = false;   // the next start comes back with the mode off
     if (!s.unreadable) SaveSettings(SettingsPath(), s.settings);
-    ShowTaskbars(true, true);   // the app can have asked for a hide right before its end
     Log("watchdog: crash loop; Windows restored=%d; stopping", restored);
     std::error_code ec;
     const bool incomplete = !restored && std::filesystem::exists(BackupPath(), ec);   // a backup is left to restore
@@ -123,26 +122,22 @@ int RunWatchdog() {
         signin = false;
         STARTUPINFOW si{sizeof si};
         PROCESS_INFORMATION app{};
+        DWORD code = 1, error = 0;
         if (CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &app)) {
             CloseHandle(app.hThread);
-            const DWORD code = Supervise(app);
+            code = Supervise(app);
             CloseHandle(app.hProcess);
-            if (code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN)) {   // quit, or sign-out/shutdown
-                ShowTaskbars(true, false);   // Quit has seen to it, but the app can have ended without: a sign-out that is called off, a WM_QUIT from outside
-                Log("watchdog: the app ended (0x%lx); stopping", code);
-                return 0;
-            }
-            Log("watchdog: the app crashed (0x%lx)", code);
         } else {
-            const DWORD error = GetLastError();   // before any other call can change it
-            if (GetSystemMetrics(SM_SHUTTINGDOWN)) {   // sign-out: leave the mode's settings in place
-                Log("watchdog: signing out; stopping");
-                return 0;
-            }
-            Log("watchdog: can't start the app (error %lu)", error);   // counts like a crash
+            error = GetLastError();   // before any other call can change it
         }
-        crashes.push_back(GetTickCount64());
-        if (IsCrashLoop(crashes)) {
+        const bool over = code == 0 || GetSystemMetrics(SM_SHUTTINGDOWN);   // quit, or sign-out/shutdown: the mode's settings stay in place
+        if (!over) crashes.push_back(GetTickCount64());   // one that can't be started counts like a crash
+        const bool stop = over || IsCrashLoop(crashes);
+        if (stop) ShowTaskbars(true, true);   // on every way out, and first: a hide of the app's may still be on its way to Explorer
+        if (error) Log("watchdog: can't start the app (error %lu)%s", error, over ? "; stopping" : "");
+        else Log("watchdog: the app %s (0x%lx)%s", over ? "ended" : "crashed", code, over ? "; stopping" : "");
+        if (over) return 0;
+        if (stop) {
             GiveUp();
             return 1;
         }

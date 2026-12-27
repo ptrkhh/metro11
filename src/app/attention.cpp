@@ -30,6 +30,7 @@ constexpr ULONGLONG kGoesOnMs = 3000;   // a blink so soon after the app's last 
 constexpr LONG kAwayMs = 1000;          // so long without any input, nobody is there to see the sign
 constexpr ULONGLONG kPollMs = 100;      // counts at most from one poll to the next: the PC can have slept in between, or been locked
 constexpr ULONGLONG kLookMs = 500;      // how often Windows is asked about full-screen programs while a sign is up
+constexpr int kMostLooks = 60;          // so many polls, some 3 s, a sign waits for the taskbar to be hidden
 
 UINT g_message = 0;    // Windows' to the app's window
 HWND g_app = nullptr;  // null: the mode is off
@@ -42,6 +43,7 @@ struct Blinker {
 };
 std::vector<Blinker> g_blinkers;      // whose buttons have blinked
 HWND g_due = nullptr;          // gets a sign with one of the next polls: the newest one that may have one
+int g_looks = 0;               // so many polls have found it waiting for the taskbar
 
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};   // its content; Offset.X slides it in and out
@@ -69,8 +71,9 @@ bool InSight(HWND w) {   // snapped beside the one in front: a tap on a sign wou
     return std::find(others.begin(), others.end(), w) == others.end();
 }
 
+// The taskbar has to be hidden too. Not asked here: Windows can just have shown it, and the option hides it again within a poll or two.
 bool MaySign(const Blinker& a) {   // a starting app's window can blink before the splash brings it to the front
-    return a.wants && !a.sentAway && TaskbarHidden() && !SwitcherOpen() && !Swiping() && !SplashOpen() && a.window != WindowInFront() &&
+    return a.wants && !a.sentAway && !SwitcherOpen() && !Swiping() && !SplashOpen() && a.window != WindowInFront() &&
            !FullScreenProgram() && !InSight(a.window);
 }
 
@@ -142,7 +145,9 @@ void OnBlink(HWND from) {
     const ULONGLONG now = GetTickCount64(), last = std::exchange(app->blinkedMs, now);
     if (w == WindowInFront() || w == SwitchableOf(GetForegroundWindow())) return;   // the latter: Start is still closing over it
     app->wants = true;
-    if (!(last && now - last <= kGoesOnMs) && MaySign(*app)) g_due = w;
+    if ((last && now - last <= kGoesOnMs) || !(TaskbarHidden() || CurrentSettings().hideTaskbar) || !MaySign(*app)) return;
+    g_due = w;
+    g_looks = 0;
 }
 
 void Take() {   // the tap landed on our window, so Windows lets us take the foreground
@@ -249,8 +254,10 @@ void PollAttention() {
     std::erase_if(g_blinkers, [](const Blinker& a) { return !IsWindow(a.window); });
     AttentionForeground(GetForegroundWindow());   // it can have come there before it counted as a window: still cloaked
     if (g_due && !TouchedLately()) {   // drawing it can take too long for a finger that is down
-        const auto app = Find(std::exchange(g_due, nullptr));
-        if (app != g_blinkers.end() && MaySign(*app)) ShowSign(app->window);
+        const auto app = Find(g_due);
+        const bool may = app != g_blinkers.end() && MaySign(*app), hidden = TaskbarHidden();
+        if (!may || hidden || !CurrentSettings().hideTaskbar || ++g_looks >= kMostLooks) g_due = nullptr;
+        if (may && hidden) ShowSign(app->window);
     }
     if (!g_of) return;
     const ULONGLONG now = GetTickCount64(), since = now - std::exchange(g_polledMs, now);

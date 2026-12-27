@@ -77,7 +77,7 @@ void UpdateTip() {
 
 // Windows' taskbar is hidden while the mode runs with that option, and only then. For wherever one of the two can have changed.
 void UpdateTaskbars() {
-    static bool hid = false;
+    static bool hid = true;   // at first: a hide of an earlier run may still be on its way to Explorer
     const bool hide = g_modeApplied && g_settings.hideTaskbar && !g_quitting;
     ShowTaskbars(!hide, std::exchange(hid, hide));
 }
@@ -124,9 +124,9 @@ void EnterModeNow() {
 }
 
 void ExitModeNow() {
-    StopModeUi();   // open windows stay maximized (spec 9.1)
     g_modeApplied = false;
-    UpdateTaskbars();   // before what waits on Explorer
+    UpdateTaskbars();   // first: what follows can wait on Explorer
+    StopModeUi();   // open windows stay maximized (spec 9.1)
     UnshareSearchLook();
     const bool ok = ExitMode(RealWindowsSettings(), BackupPath());
     Log("app: exit mode, ok=%d", ok);
