@@ -112,7 +112,7 @@ void PollCorners(POINT c) {
         break;
     }
     switch (g_corner.Update(float(r.right - 1 - c.x) / scale, float(c.y - r.top) / scale,
-                            float(r.bottom - r.top) / scale, outer, OnCharmsHint(c))) {
+                            float(r.bottom - r.top) / scale, outer, !held && OnCharmsHint(c))) {   // held: a drag that began in the app goes over the hint
     case CornerEvent::Hint:
         if (!CharmsHint(m)) g_corner.Reset();   // already open some other way
         break;

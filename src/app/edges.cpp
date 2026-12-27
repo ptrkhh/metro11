@@ -342,7 +342,7 @@ void StartEdges(HWND app) {
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { if (g_news.Event(uintptr_t(w))) OnForeground(w); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { if (g_news.Event(uintptr_t(w), uintptr_t(GetForegroundWindow()))) OnForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
     g_news = ForegroundNews{uintptr_t(GetForegroundWindow())};
     if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());

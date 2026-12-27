@@ -335,7 +335,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == kKeysMessage) {
-        if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
+        if (!g_modeApplied) return 0;   // a key posted just before StopKeys must not open anything after the mode is off
         if (Shortcut(wp) == Shortcut::Start) {
             static constexpr const char* kWhy[] = {"", "another window came in front", "metro11 didn't answer", "it didn't take our keys"};   // WinPress's order
             if (WinPress(lp) == WinPress::Ours) {
