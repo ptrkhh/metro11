@@ -56,7 +56,9 @@ wuc::ContainerVisual g_clockPanel{nullptr};
 
 float RestX() { return ui::Snap(g_mon.w - look::kBarWidth, g_mon.scale); }   // the panel's x with the bar fully in; whole pixels, so the charms stay sharp
 float OutX() { return g_mon.w; }                      // ... and fully out
-float Pitch() { return std::min(look::kCharmPitch, g_mon.h / kCharmCount); }   // closer together on a screen too low for all five
+// From charm to charm: closer together on a low screen, so that all five fit and the mouse's hint, which is as high as they are,
+// leaves the right corners free: a click on a maximized window's X reaches the app.
+float Pitch() { return std::min(look::kCharmPitch, (g_mon.h - 2 * look::kCharmsFree / ui::UiScale()) / kCharmCount); }
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
@@ -130,10 +132,12 @@ void Prepare(HMONITOR m) {
         g_panel.Children().InsertAtTop(g_icons[i]);
         g_panel.Children().InsertAtTop(g_labels[i]);
     }
+    // Below a pitch of 68 the icon and the label move towards each other, so that neither reaches into the next charm.
+    const float iconTop = std::max(look::kCharmIconTop, -Pitch() / 2), labelTop = std::min(look::kCharmLabelTop, Pitch() / 2 - look::kCharmLabelBox);
     for (int i = 0; i < kCharmCount; ++i) {
         const float center = CharmCenterY(i, g_mon.h, Pitch());
-        g_icons[i].Offset({0, ui::Snap(center + look::kCharmIconTop, g_mon.scale), 0});
-        g_labels[i].Offset({0, ui::Snap(center + look::kCharmLabelTop, g_mon.scale), 0});
+        g_icons[i].Offset({0, ui::Snap(center + iconTop, g_mon.scale), 0});
+        g_labels[i].Offset({0, ui::Snap(center + labelTop, g_mon.scale), 0});
     }
     g_background.Size({look::kBarWidth, g_mon.h});
     g_highlight.Size({look::kBarWidth, Pitch()});
@@ -281,7 +285,8 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
     case WM_POINTERCAPTURECHANGED:   // its release won't come
         if (g_pointer == UINT32(GET_POINTERID_WPARAM(wp))) Unpress();
         return true;
-    case WM_POINTERLEAVE:
+    case WM_POINTERLEAVE:   // of a pressed mouse too: Windows doesn't capture it for us, so its release may never come
+        if (g_pointer == UINT32(GET_POINTERID_WPARAM(wp))) KillTimer(g_bar->Hwnd(), kHoldTimer);
         g_hover = -1;
         SetHighlight();
         return false;

@@ -17,6 +17,7 @@ inline constexpr float kTouchpadDip = 0.6f;        // DIP per wheel unit for a p
 
 // Charms bar: solid black, full height, five charms with Start in the middle.
 inline constexpr float kBarWidth = 86, kCharmPitch = 100;
+inline constexpr float kCharmsFree = 40;   // in Windows' DIPs, at least so much above the first and below the last charm
 inline constexpr float kCharmIcon = 30, kCharmIconBox = 40, kCharmIconTop = -34;   // box top, from the charm's centre
 inline constexpr float kCharmLabel = 14.67f, kCharmLabelBox = 22, kCharmLabelTop = 10;
 inline constexpr uint32_t kBarColor = 0xFF111111;

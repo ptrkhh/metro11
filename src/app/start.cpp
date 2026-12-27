@@ -946,8 +946,8 @@ void StartForeground(HWND w) {
     if (g_active || ui::IsOurs(w) || PaneKept() || g_panel) return;
     // As Search or a panel closes with nothing opened, Windows brings some window forward, mostly the one from before Start: its
     // choice, not the user's, so Start takes over again.
-    // ponytail: also if the user searched for that very app, or tapped its notification; a later look at its window could tell
-    // them apart.
+    // ponytail: also if the user went on to that very app: searched for it, tapped its notification (in Notification Center, or a
+    // banner that had the foreground), or opened something in it from Click to Do. A later look at its window could tell them apart.
     if ((g_search.on || panel) && (w == ui::PreviousForeground() || GetTickCount64() - LastLeaveKey() < kLeftMs)) {
         Log("start: %s closed; back to Start", panel ? "Windows' panel" : "Windows Search");
         ui::Activate(StartLayer()->Hwnd());
