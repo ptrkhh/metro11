@@ -49,7 +49,7 @@ struct Network GetNetwork() {
 Battery GetBattery() {
     SYSTEM_POWER_STATUS s{};
     if (!GetSystemPowerStatus(&s) || (s.BatteryFlag & 128) || s.BatteryLifePercent > 100) return {};   // 128: none
-    return {true, s.BatteryLifePercent};
+    return {true, s.BatteryLifePercent, s.ACLineStatus == 1};
 }
 
 std::optional<Volume> GetVolume() {

@@ -23,6 +23,7 @@ inline wchar_t NetworkGlyph(const Network& n) {
 struct Battery {
     bool present = false;
     int percent = 0;
+    bool plugged = false;   // on the charger, also when it is full
 };
 Battery GetBattery();
 

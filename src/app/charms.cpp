@@ -66,8 +66,11 @@ float Pitch() { return std::min(look::kCharmPitch, (g_mon.h - 2 * look::kCharmsF
 
 double MsSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
 
-wchar_t BatteryGlyph(int percent) {
-    return percent >= 100 ? glyph::kBatteryFull : wchar_t(glyph::kBattery0 + percent / 10);
+wchar_t BatteryGlyph(const Battery& b) {
+    const int tenth = b.percent / 10;
+    if (tenth >= 10) return b.plugged ? glyph::kChargingFull : glyph::kBatteryFull;
+    if (b.plugged && tenth == 9) return glyph::kCharging9;   // not beside the others
+    return wchar_t((b.plugged ? glyph::kCharging0 : glyph::kBattery0) + tenth);
 }
 
 // Whether Windows has Click to Do. Looked up once, by WarmCharms: that can take 30 ms, too long under a finger.
@@ -159,20 +162,19 @@ D2D1_RECT_F PrepareClock() {
     const float dateW = std::max(ui::TextWidth(day, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT),
                                  ui::TextWidth(date, look::kClockDate, DWRITE_FONT_WEIGHT_LIGHT));
     const float pad = look::kClockPadX, gap = look::kClockGap, h = look::kClockHeight, icon = look::kClockIcon;
-    const std::wstring percent = battery.present && CurrentSettings().batteryPercent ? std::to_wstring(battery.percent) + L"%" : L"";
-    const float percentW = percent.empty() ? 0 : 6 + ui::TextWidth(percent, look::kClockPercent, DWRITE_FONT_WEIGHT_NORMAL);   // beside the battery
-    const float w = pad + icon + percentW + gap + timeW + gap + dateW + pad;
+    const bool number = battery.present && CurrentSettings().batteryPercent;   // below the battery; the two symbols make room for it
+    const float w = pad + icon + gap + timeW + gap + dateW + pad, middle = h / 2 - (number ? 7.0f : 0.0f);
     // ponytail: drawn when the bar opens, not ticking while it's open (that's seconds)
     const wuc::SpriteVisual box = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
         ui::FillRect(dc, {0, 0, w, h}, look::kClockColor);
         float x = pad;
-        ui::Glyph(dc, NetworkGlyph(net), icon, {x, h / 2 - 36, x + icon, h / 2 - 4}, net.connected ? look::kText : look::kDimText);
+        ui::Glyph(dc, NetworkGlyph(net), icon, {x, middle - 36, x + icon, middle - 4}, net.connected ? look::kText : look::kDimText);
         if (battery.present)
-            ui::Glyph(dc, BatteryGlyph(battery.percent), icon, {x, h / 2 + 4, x + icon, h / 2 + 36}, look::kText);
-        if (!percent.empty())
-            ui::Text(dc, percent, look::kClockPercent, DWRITE_FONT_WEIGHT_NORMAL, {x + icon, h / 2 + 4, x + icon + percentW, h / 2 + 36},
-                     look::kText, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        x += icon + percentW + gap;
+            ui::Glyph(dc, BatteryGlyph(battery), icon, {x, middle + 4, x + icon, middle + 36}, look::kText);
+        if (number)   // "100%" is a little wider than the battery
+            ui::Text(dc, std::to_wstring(battery.percent) + L"%", look::kClockPercent, DWRITE_FONT_WEIGHT_NORMAL,
+                     {x - 10, middle + 27, x + icon + 10, middle + 43}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        x += icon + gap;
         ui::Text(dc, time, look::kClockTime, DWRITE_FONT_WEIGHT_LIGHT, {x, -look::kClockTimeUp, x + timeW, h - look::kClockTimeUp}, look::kText,
                  DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         x += timeW + gap;

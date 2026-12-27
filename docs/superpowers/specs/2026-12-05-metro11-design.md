@@ -226,7 +226,7 @@ Four parts:
 
 - **Open:** right-edge swipe, right corners, or Win+C.
 - **Bar:** solid black, full height, at the right edge. Five charms, with Start in the middle: Search, Notifications, Start, Keyboard, Settings [U, 2026-12-27].
-- **Clock box:** shows bottom-left while the bar is open: time, day and date, network and battery. Without a connection the network's symbol has an X, without internet a "!" [C]. Option "Battery percentage" [U, 2026-12-27], off at first [C]: the number beside the battery.
+- **Clock box:** shows bottom-left while the bar is open: time, day and date, network and battery. Without a connection the network's symbol has an X, without internet a "!" [C]. Option "Battery percentage" [U, 2026-12-27], off at first [C]: the number, small, below the battery [U]. On the charger the battery has a bolt [U, 2026-12-27].
 - **Program icons** [U, 2026-12-27]: beside the clock box, of the same height, the icons that running programs have in the taskbar, also those hidden there; not metro11's own. A tap is a click, a hold or a right-click opens the program's own menu [C]. After a mouse has left the bar, the clock and the icons stay 2 seconds longer [C].
 - **Notifications charm:** Windows' Notification Center.
 - **Start charm:** opens Start, or returns to the app if Start is already open. Held, it opens Windows' Click to Do, where Windows has it [U, 2026-12-27].

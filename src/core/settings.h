@@ -19,7 +19,7 @@ struct Settings {
     float switcherScale = 1.0f;    // the switcher drawn larger than Windows' scale ("Switcher size") [U]
     bool appsByDate = false;       // All Apps sorted by date installed, not by name
     bool hideTaskbar = false;      // no taskbar at all while the mode is on ("Hide the taskbar") [U]
-    bool batteryPercent = false;   // a number beside the clock box's battery ("Battery percentage") [U]
+    bool batteryPercent = false;   // a number below the clock box's battery ("Battery percentage") [U]
     bool operator==(const Settings&) const = default;
 };
 
