@@ -57,3 +57,50 @@ Pixels LoadImageFile(const std::wstring& path, int w, int h) {
         return {};
     return Cover(wic.get(), decoder.get(), w, h);
 }
+
+Pixels IconPixels(HICON icon) {
+    ICONINFO info{};
+    if (!GetIconInfo(icon, &info)) return {};
+    BITMAP mask{};
+    GetObjectW(info.hbmMask, sizeof mask, &mask);
+    int w = mask.bmWidth, h = info.hbmColor ? mask.bmHeight : mask.bmHeight / 2;   // without colours, the mask is two in one
+    if (info.hbmColor) DeleteObject(info.hbmColor);
+    DeleteObject(info.hbmMask);
+    if (const int side = std::max(w, h); side > 256) {
+        w = std::max(1, MulDiv(w, 256, side));
+        h = std::max(1, MulDiv(h, 256, side));
+    }
+    if (w <= 0 || h <= 0) return {};
+
+    Pixels p;
+    const BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};   // the top row first
+    void* bits = nullptr;
+    const HDC dc = CreateCompatibleDC(nullptr);
+    const HBITMAP bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);   // all zero
+    if (dc && bitmap) {
+        const HGDIOBJ old = SelectObject(dc, bitmap);
+        const auto* const px = static_cast<const uint8_t*>(bits);
+        const size_t size = size_t(w) * h * 4;
+        if (DrawIconEx(dc, 0, 0, icon, w, h, 0, nullptr, DI_NORMAL)) {   // over nothing: one with alpha comes out premultiplied
+            GdiFlush();
+            p = {w, h, {px, px + size}};
+            bool alpha = false;
+            for (size_t i = 3; i < size; i += 4) alpha = alpha || p.bgra[i];
+            if (!alpha) {   // it has none: what its mask leaves out is clear, the rest is solid
+                if (DrawIconEx(dc, 0, 0, icon, w, h, 0, nullptr, DI_MASK)) {
+                    GdiFlush();
+                    for (size_t i = 0; i < size; i += 4) {
+                        if (px[i]) p.bgra[i] = p.bgra[i + 1] = p.bgra[i + 2] = 0;
+                        else p.bgra[i + 3] = 255;
+                    }
+                } else {
+                    p = {};
+                }
+            }
+        }
+        SelectObject(dc, old);
+    }
+    if (bitmap) DeleteObject(bitmap);
+    if (dc) DeleteDC(dc);
+    return p;
+}

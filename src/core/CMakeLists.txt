@@ -26,7 +26,7 @@ if(NODE)
     add_test(NAME search_look_script_test COMMAND ${NODE} ${PROJECT_SOURCE_DIR}/src/mod/search-look.test.js)
 endif()
 
-target_sources(metro11_core PRIVATE system.cpp)
+target_sources(metro11_core PRIVATE system.cpp taskbar.cpp)
 add_executable(system_check system_check.cpp)
 target_link_libraries(system_check PRIVATE metro11_core)
 

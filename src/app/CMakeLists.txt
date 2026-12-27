@@ -28,5 +28,5 @@ target_sources(metro11 PRIVATE launch.cpp splash.cpp window_picture.cpp search_f
 target_sources(metro11 PRIVATE windows.cpp picture.cpp card.cpp switcher.cpp snap.cpp)
 target_link_libraries(metro11 PRIVATE dcomp)
 
-target_sources(metro11 PRIVATE menu.cpp account.cpp images.cpp)
+target_sources(metro11 PRIVATE menu.cpp account.cpp images.cpp tray_host.cpp)
 target_link_libraries(metro11 PRIVATE windowscodecs shlwapi)

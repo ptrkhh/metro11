@@ -1,0 +1,21 @@
+#pragma once
+#include <windows.h>
+#include <cstdint>
+#include <vector>
+#include "tray_icons.h"
+
+// Receives what running programs tell Explorer of their notification-area icons, on a thread of its own: no program ever
+// waits for our UI thread. An invisible window of the taskbar's class gets it and passes all of it on, so Explorer has the
+// icons too. It is only there while Explorer's taskbar is. All below: UI thread only.
+inline constexpr UINT kIconsMessage = WM_APP + 13;   // posted to the app's window when something that can be seen changed; never a second one before IconsNow
+void StartTrayHost(HWND app);
+void StopTrayHost();                                 // takes milliseconds; while Explorer hangs, 4 s at most
+std::vector<TrayIcon> IconsNow();                    // those to show
+struct IconPlace {
+    uint32_t window, id;
+    GUID guid;
+    RECT px;
+};
+void SetIconPlaces(std::vector<IconPlace> places);   // where they are on the screen: programs ask. Kept until the next call
+// Tells the program, as Explorer would. False: it has gone, or Windows refused.
+bool ClickIcon(const TrayIcon& icon, IconClick click, POINT at);

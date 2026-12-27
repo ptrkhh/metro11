@@ -4,6 +4,7 @@
 #include <utility>
 #include "files.h"
 #include "mode.h"
+#include "taskbar.h"
 
 namespace {
 // Windows keeps the live touch settings in win32k; HKCU\...\Wisp\Touch is only its saved copy, so writing the
@@ -79,7 +80,7 @@ bool ReadTaskbarAutoHide() {
 
 bool WriteTaskbarAutoHide(bool on) {
     APPBARDATA abd{sizeof abd};
-    abd.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    abd.hWnd = FindTaskbar();
     if (!abd.hWnd) return false;   // no taskbar: nothing was applied
     abd.lParam = on ? ABS_AUTOHIDE : 0;
     SHAppBarMessage(ABM_SETSTATE, &abd);

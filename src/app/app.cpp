@@ -29,7 +29,9 @@
 #include "start.h"
 #include "start_background.h"
 #include "switcher.h"
+#include "taskbar.h"
 #include "tray.h"
+#include "tray_host.h"
 #include "ui.h"
 
 namespace {
@@ -74,6 +76,7 @@ void StartModeUi() {
     WarmCard();
     WarmSwitcher();
     StartEdges(g_hwnd);
+    StartTrayHost(g_hwnd);
     SetTimer(g_hwnd, kPollTimer, 50, nullptr);   // ponytail: a 20 Hz poll; event-driven if battery life suffers
 }
 
@@ -82,6 +85,7 @@ void StopModeUi() {
     StopSnap();
     KillTimer(g_hwnd, kPollTimer);
     StopEdges();
+    StopTrayHost();
     StopKeys();
     StopMaximizer();
 }
@@ -117,7 +121,7 @@ void ExitModeNow() {
 
 // The handle is read before the add: a taskbar that appears in between counts as new.
 void AddTrayIcon(HWND hwnd) {
-    const HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    const HWND taskbar = FindTaskbar();
     g_taskbar = g_tray.Add(hwnd, kTrayMessage) ? taskbar : nullptr;
 }
 
@@ -266,7 +270,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (g_taskbarCreated && msg == g_taskbarCreated) {   // Explorer restarted, or the primary display's DPI changed
-        if (g_taskbar && FindWindowW(L"Shell_TrayWnd", nullptr) == g_taskbar) {   // only the DPI: Explorer still has our icon and auto-hide
+        if (g_taskbar && FindTaskbar() == g_taskbar) {   // only the DPI: Explorer still has our icon and auto-hide
             Log("app: the taskbar's display scale changed");
             OnDisplayChange();
             return 0;
@@ -322,7 +326,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (wp == kSigninTimer) {   // the desktop is ready once Explorer's taskbar is up and our app list has arrived
             const auto apps = Apps();
-            const bool ready = FindWindowW(L"Shell_TrayWnd", nullptr) && !apps->empty();
+            const bool ready = FindTaskbar() && !apps->empty();
             // The bare list comes seconds before the icons: they would redraw every tile under the first touch.
             const bool icons = std::any_of(apps->begin(), apps->end(), [](const App& a) { return a.icon != nullptr; });
             // Opened by hand meanwhile, Start doesn't wait for them: it would open again later, over the app started from it.

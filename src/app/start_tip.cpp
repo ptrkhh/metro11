@@ -5,6 +5,7 @@
 #include "corners.h"
 #include "look.h"
 #include "start.h"
+#include "taskbar.h"
 #include "ui.h"
 
 namespace {
@@ -16,7 +17,7 @@ bool g_tipPressed = false;          // the first button went down on the tip
 
 // In Windows' DIPs. The taskbar's window keeps its height while the taskbar is hidden. Nothing here waits on Explorer.
 float TaskbarHeight() {
-    const HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    const HWND bar = FindTaskbar();
     const UINT dpi = bar ? GetDpiForWindow(bar) : 0;
     RECT r;
     if (!dpi || !GetWindowRect(bar, &r)) return look::kStartTip;
