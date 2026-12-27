@@ -435,6 +435,11 @@ bool CharmsHint(HMONITOR m) {
     return true;
 }
 
+bool OnCharmsHint(POINT c) {
+    RECT charms;
+    return g_state == State::Hint && GetWindowRect(g_bar->Hwnd(), &charms) && PtInRect(&charms, c);
+}
+
 void CharmsMouseOpen() {
     if (g_state != State::Hint) return;
     CloseSwitcher(true);

@@ -211,7 +211,7 @@ Four parts:
 
 - Top-left: previous app. Slide down the left edge: the switcher list.
 - Bottom-left: Start.
-- Top-right or bottom-right: charms hint; the bar turns solid when the mouse slides along the edge.
+- Top-right or bottom-right: charms hint; the bar turns solid, with the charms' names, when the mouse slides along the edge or points at a charm [U, 2026-12-27].
 - As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C]. The bottom-left tip is a square as tall as the taskbar, and a shine runs over its logo about half a second after it appears [U, 2026-12-23].
 - A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19].
 

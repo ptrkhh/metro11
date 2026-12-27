@@ -13,6 +13,7 @@ void CharmsSwipeTrack(D2D1_POINT_2F finger);
 void CharmsSwipeEnd(SwipeResult result);
 // Mouse, touchpad and pen, from a right corner: the hint (false: busy), then the bar, or gone when the mouse leaves.
 bool CharmsHint(HMONITOR monitor);
+bool OnCharmsHint(POINT cursor);   // on one of the hint's charms
 void CharmsMouseOpen();
 void CharmsMouseLeave();        // from the bar the clock and the icons stay a little longer, so that the mouse can get there
 void PollCharms(POINT cursor);   // every ~50 ms, before PollEdges and PollCorners: takes them away then

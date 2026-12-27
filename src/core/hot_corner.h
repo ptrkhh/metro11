@@ -1,8 +1,9 @@
 #pragma once
 
 // The corners of one edge for the mouse, touchpad and pen (spec 9.3), as in Windows 8.1: reaching one shows a hint; sliding
-// from there along the edge opens the bar; leaving the bar's column hides either. The right edge has the charms, the left
-// one, with only its top corner, the switcher. Distances are DIPs. Fed with cursor samples about every 50 ms.
+// from there along the edge, or pointing at what the hint shows, opens the bar; leaving the bar's column hides either. The
+// right edge has the charms, the left one, with only its top corner, the switcher. Distances are DIPs. Fed with cursor
+// samples about every 50 ms.
 enum class CornerEvent { None, Hint, Open, Hide };
 
 struct CornerParams {
@@ -18,8 +19,8 @@ public:
     explicit HotCorner(CornerParams p = {});
     // fromEdge: distance from the edge's outermost pixel column in DIPs, exactly 0 on it (only that column is the
     // corner). y: from the monitor's top. outer: nothing lies beyond the edge (a corner between two monitors doesn't
-    // count).
-    CornerEvent Update(float fromEdge, float y, float height, bool outer);
+    // count). onHint: the cursor is on what the hint shows.
+    CornerEvent Update(float fromEdge, float y, float height, bool outer, bool onHint = false);
     // The bar was opened or closed some other way. Back to idle; the corner counts again only after the cursor
     // has left it, so a cursor resting there doesn't reopen what was just closed.
     void Reset();

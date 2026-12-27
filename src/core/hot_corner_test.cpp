@@ -30,6 +30,15 @@ int main() {
         CHECK(c.Update(20, 40, h, true) == CornerEvent::None);
         CHECK(c.Update(1, 45, h, true) == CornerEvent::Open);
     }
+    {   // straight from the corner to what the hint shows, never along the edge: open, too
+        HotCorner c;
+        CHECK(c.Update(60, 300, h, true, true) == CornerEvent::None);   // no hint yet: its place alone opens nothing
+        CHECK(c.Update(0, 0, h, true) == CornerEvent::Hint);
+        CHECK(c.Update(40, 150, h, true) == CornerEvent::None);
+        CHECK(c.Update(60, 300, h, true, true) == CornerEvent::Open);
+        CHECK(c.Update(60, 350, h, true, true) == CornerEvent::None);   // once
+        CHECK(c.Update(90, 350, h, true) == CornerEvent::Hide);
+    }
     {   // not a corner: mid-edge, one step in, or a corner shared with another monitor   [Review Focus 5]
         HotCorner c;
         CHECK(c.Update(0, 400, h, true) == CornerEvent::None);

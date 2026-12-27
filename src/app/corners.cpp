@@ -112,7 +112,7 @@ void PollCorners(POINT c) {
         break;
     }
     switch (g_corner.Update(float(r.right - 1 - c.x) / scale, float(c.y - r.top) / scale,
-                            float(r.bottom - r.top) / scale, outer)) {
+                            float(r.bottom - r.top) / scale, outer, OnCharmsHint(c))) {
     case CornerEvent::Hint:
         if (!CharmsHint(m)) g_corner.Reset();   // already open some other way
         break;
