@@ -59,7 +59,7 @@ constexpr UINT kAnswerMs = 500;             // so long at most: measured 3 to 60
 constexpr UINT_PTR kSearchTimer = 4;        // while Windows Search is over Start, or what was opened from it isn't known yet
 constexpr UINT kSearchMs = 50;
 constexpr UINT_PTR kIconTimer = 5;          // the same, while a menu or small window of an icon's program is
-constexpr int kNoMenuTicks = 20;            // of that timer: so long a hidden window can keep the foreground with no menu [C]
+constexpr int kNoMenuTicks = 20;            // of that timer, after a menu closed: what was chosen has so long to open its window [C]
 constexpr ULONGLONG kLeftMs = 1000;         // how long after Esc or Win+S a window can come forward because Windows Search closed [C]
 constexpr UINT kDragTickMs = 30;            // how often a resting pointer looks for its tile's or group's place
 constexpr float kWheelVelocity = 900;       // DIP/s per mouse-wheel notch: about 300 DIP of travel [C]
@@ -176,7 +176,7 @@ bool IsPanel(HWND w) { return IsWindowsPanel(w) || IsClickToDo(w) || IsIconWindo
 bool StaysUnder(HWND w) { return IsPanel(w) || IsSearchWindow(w) || (Asking() && IsAdminQuestion(w)); }
 bool g_panel = false;   // the foreground is one of IsPanel's, or was until now, and nothing was done on Start since
 HWND g_owner = nullptr;   // the foreground, or what was until now: a hidden IsIconWindow, so a menu's owner
-int g_noMenu = 0;         // for how many ticks of kIconTimer it has shown none
+int g_noMenu = 0;         // 0: no menu was seen. Else ticks of kIconTimer since the last one, and 1
 
 struct SearchState {
     bool on = false;          // Windows Search was over Start, and nothing was done on Start since
@@ -211,27 +211,27 @@ void OnSearchTimer() {
     GetWindowRect(w, &g_search.at);
 }
 
-// A menu's owner shows one, or a small window in its place: some programs draw their menus themselves.
+// A menu's owner shows one, or its program a small window in its place: some draw their menus themselves.
 bool ShowsMenu(HWND owner) {
-    const DWORD thread = GetWindowThreadProcessId(owner, nullptr);
     GUITHREADINFO gi{sizeof gi};
-    if (GetGUIThreadInfo(thread, &gi) && (gi.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE))) return true;
-    return !EnumThreadWindows(thread, [](HWND w, LPARAM) -> BOOL { return !LiesOver(w); }, 0);
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(owner, nullptr), &gi) && (gi.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE))) return true;
+    return !EnumWindows([](HWND w, LPARAM) -> BOOL { return !(OfClickedProgram(w) && LiesOver(w)); }, 0);
 }
 
 void OnIconTimer() {   // a program's window can have the foreground before it shows what it is: its main window closes Start then
     const HWND w = GetForegroundWindow();
     if (IsIconWindow(w)) {
         if (IsWindowVisible(w)) g_owner = nullptr;
-        // Its menu closed with nothing chosen, and the owner keeps the foreground: Start takes it, or no key would do anything.
-        // Two ticks after a menu; one that is still to come has the whole time.
+        // Its menu closed, and the owner keeps the foreground: Start takes it, or no key would do anything. After Esc soon, else
+        // once nothing has come of what may have been chosen: Windows could refuse the foreground to a window that comes later.
         if (ShowsMenu(w)) {
-            g_noMenu = kNoMenuTicks - 2;
-        } else if (++g_noMenu == kNoMenuTicks && ui::Activate(StartLayer()->Hwnd())) {
-            DWORD process = 0;
-            GetWindowThreadProcessId(w, &process);
-            AllowSetForegroundWindow(process);   // something was chosen after all, and its window comes only now
-            Log("start: an icon's menu closed, or none came; back to Start");
+            g_noMenu = 1;
+        } else if (g_noMenu && ++g_noMenu > (GetTickCount64() - LastLeaveKey() < kLeftMs ? 2 : kNoMenuTicks)) {
+            g_noMenu = 0;
+            if (!ui::Activate(StartLayer()->Hwnd())) return;
+            ForgetSearch();                       // a window that comes now was opened by the user
+            AllowSetForegroundWindow(ASFW_ANY);   // and may be any program's
+            Log("start: an icon's menu closed; back to Start");
         }
         return;
     }
@@ -327,6 +327,7 @@ std::function<void()> Leave(bool animate) {
     g_search = {};
     g_panel = false;
     g_owner = nullptr;
+    g_noMenu = 0;
     Unpress();
     CloseMenu(animate);
     CloseNameBox();   // nothing is saved
@@ -1012,10 +1013,8 @@ void StartForeground(HWND w) {
     const bool panel = std::exchange(g_panel, IsPanel(w));   // it had the foreground until now
     const bool icons = IsIconWindow(w);
     const HWND owner = std::exchange(g_owner, icons && !IsWindowVisible(w) ? w : nullptr);
-    if (icons) {
-        g_noMenu = 0;
-        SetTimer(StartLayer()->Hwnd(), kIconTimer, kSearchMs, nullptr);
-    }
+    if (icons) SetTimer(StartLayer()->Hwnd(), kIconTimer, kSearchMs, nullptr);
+    else g_noMenu = 0;   // not from one of them to the next: a menu can have the foreground itself, and give it back to its owner
     if (IsSearchWindow(w)) {
         g_search = {.on = true};
         GetWindowRect(w, &g_search.at);

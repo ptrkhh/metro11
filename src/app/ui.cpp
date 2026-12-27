@@ -316,9 +316,9 @@ void Animate(const wuc::CompositionObject& v, const wchar_t* channel, float from
 
 void Then(const std::function<void()>& start, std::function<void()> done) {
     const auto batch = g_compositor.CreateScopedBatch(wuc::CompositionBatchTypes::Animation);
+    batch.Completed([done = std::move(done)](auto&&, auto&&) { done(); });   // before End: it could be done by then
     start();
     batch.End();
-    batch.Completed([done = std::move(done)](auto&&, auto&&) { done(); });
 }
 
 bool IsOurs(HWND w) { return w && GetWindowThreadProcessId(w, nullptr) == GetCurrentThreadId(); }

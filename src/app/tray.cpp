@@ -45,7 +45,7 @@ NOTIFYICONDATAW Tray::Data() const {
     return nid;
 }
 
-bool Tray::Add(HWND owner, UINT callbackMessage) {
+std::function<bool()> Tray::Add(HWND owner, UINT callbackMessage) {
     owner_ = owner;
     if (icon_) DestroyIcon(icon_);
     icon_ = DrawTileIcon(GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(owner)));
@@ -54,10 +54,12 @@ bool Tray::Add(HWND owner, UINT callbackMessage) {
     nid.uCallbackMessage = callbackMessage;
     nid.hIcon = icon_;
     wcsncpy_s(nid.szTip, tip_, _TRUNCATE);
-    const bool added = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
-    nid.uVersion = NOTIFYICON_VERSION_4;
-    Shell_NotifyIconW(NIM_SETVERSION, &nid);
-    return added;
+    return [nid]() mutable {
+        const bool added = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
+        nid.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &nid);
+        return added;
+    };
 }
 
 void Tray::SetTip(const wchar_t* tip) {

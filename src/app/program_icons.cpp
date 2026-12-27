@@ -40,6 +40,7 @@ POINT g_cursor = kNowhere;                    // the mouse, at its last message
 POINT g_put = kNowhere;                       // where a click has put the cursor, until it moves
 ULONGLONG g_touchMs = 0;                      // a finger's last message
 DWORD g_clicked = 0;                          // the process whose icon was clicked last
+bool g_clickedNow = false;                    // since the box opened
 
 struct Press {
     UINT32 id;                                // the pointer that made it
@@ -217,6 +218,7 @@ void Click(int i, IconClick how) {
     const RECT cell = CellPx(i);
     const POINT middle{(cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2};
     g_clicked = 0;
+    g_clickedNow = true;
     GetWindowThreadProcessId(static_cast<HWND>(LongToHandle(LONG(icon->window))), &g_clicked);
     g_put = middle;
     ClickIcon(*icon, how, middle);
@@ -346,6 +348,7 @@ void WarmIcons() {
 void OpenIcons(HMONITOR m, D2D1_RECT_F clock, float right) {
     WarmIcons();
     Rest();
+    g_clickedNow = false;
     ++g_generation;
     g_monitor = m;
     g_mon = ui::MonitorOf(m);
@@ -388,6 +391,8 @@ bool OnIcons(POINT c) {
     RECT box;
     return IconsShown() && GetWindowRect(g_layer->Hwnd(), &box) && PtInRect(&box, c);
 }
+
+bool IconClicked() { return g_clickedNow; }
 
 bool IconsTouched() { return Pressed() || GetTickCount64() - g_touchMs < kTouchedMs; }
 

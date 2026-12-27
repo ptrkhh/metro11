@@ -2,12 +2,14 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <winrt/Windows.System.h>
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
 #include <iterator>
 #include <string>
 #include <thread>
+#include <utility>
 #include "account.h"
 #include "actions.h"
 #include "apps.h"
@@ -47,6 +49,8 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 HWND g_hwnd = nullptr;
 UINT g_taskbarCreated = 0;
 HWND g_taskbar = nullptr;   // the taskbar window that took our icon: a new one means Explorer restarted
+bool g_adding = false, g_addAgain = false;   // AddTrayIcon's thread is at it; and was asked for once more
+bool g_quitting = false;
 int g_signinTicks = 0;
 Settings g_settings;
 Tray g_tray;
@@ -65,6 +69,7 @@ void UpdateAutostart(bool firstRun) {
                         DWORD((command.size() + 1) * sizeof(wchar_t)));
 }
 
+// ponytail: while AddTrayIcon's thread is at it, the icon comes with the old tip, and keeps it until the next change.
 void UpdateTip() {
     g_tray.SetTip(g_modeApplied ? L"metro11: Windows 8 mode is on" : L"metro11: Windows 8 mode is off");
 }
@@ -121,10 +126,23 @@ void ExitModeNow() {
                       L"starts; signing out and in also brings the edge swipes back.");
 }
 
-// The handle is read before the add: a taskbar that appears in between counts as new.
-void AddTrayIcon(HWND hwnd) {
-    const HWND taskbar = FindTaskbar();
-    g_taskbar = g_tray.Add(hwnd, kTrayMessage) ? taskbar : nullptr;
+// On a thread of its own: it waits on Explorer, behind every program that adds its icon just now, and Start can be open. One at a
+// time. The handle is read before the add: a taskbar that appears in between counts as new.
+void AddTrayIcon() {
+    if (g_quitting) return;
+    g_taskbar = nullptr;
+    g_addAgain = g_adding;   // the one on its way may have gone to an Explorer that has ended
+    if (std::exchange(g_adding, true)) return;
+    std::thread([add = g_tray.Add(g_hwnd, kTrayMessage), taskbar = FindTaskbar(),
+                 ui = winrt::Windows::System::DispatcherQueue::GetForCurrentThread()] {
+        const bool added = add();
+        ui.TryEnqueue([added, taskbar] {
+            g_adding = false;
+            g_taskbar = added ? taskbar : nullptr;
+            if (g_quitting) QuitNow();
+            else if (g_addAgain && FindTaskbar() != g_taskbar) AddTrayIcon();
+        });
+    }).detach();
 }
 
 // A display, or its scale, changed. Nothing here waits on Explorer.
@@ -192,6 +210,8 @@ void ExportToFile() {
 void ImportFromFile() { ImportLayout(g_hwnd); }
 
 void QuitNow() {
+    g_quitting = true;
+    if (g_adding) return;   // an add that came after the removal would leave the icon behind: its result calls this again
     if (g_settings.mode) ExitModeNow();
     PostQuitMessage(0);
 }
@@ -279,7 +299,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         Log("app: Explorer restarted");
         CloseEverything();   // the calls below wait on the new Explorer: a card would stay over the whole screen for that long, and with Start open the watchdog allows 2-3 s
-        AddTrayIcon(hwnd);
+        AddTrayIcon();
         const WindowsSettings w = RealWindowsSettings();
         if (g_modeApplied && !w.readTaskbarAutoHide()) w.writeTaskbarAutoHide(true);
         return 0;
@@ -311,7 +331,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kIconsMessage) {
         if (!wp) IconsChanged();
-        else if (!g_taskbar) AddTrayIcon(hwnd);   // Explorer has missed ours too
+        else if (!g_taskbar) AddTrayIcon();   // Explorer has missed ours too
         return 0;
     }
     if (msg == kStartImagesMessage) {
@@ -410,7 +430,8 @@ int RunApp() {
                              wc.hInstance, nullptr);
     ui::Init();
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    AddTrayIcon(g_hwnd);
+    const HWND taskbar = FindTaskbar();   // before the add, as in AddTrayIcon. Here it is waited for: what follows may have something to tell at the icon
+    g_taskbar = g_tray.Add(g_hwnd, kTrayMessage)() ? taskbar : nullptr;
     if (g_settings.mode) EnterModeNow();
     else if (std::filesystem::exists(BackupPath())) ExitModeNow();   // an earlier run left Windows changed
     UpdateTip();   // after the mode starts: the tip follows g_modeApplied

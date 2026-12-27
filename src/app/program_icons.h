@@ -11,6 +11,7 @@ void CloseIcons(bool animate);
 bool IconsShown();                         // open, and there are some
 void IconsChanged();                       // kIconsMessage: open, the box is made anew soon
 bool OnIcons(POINT cursor);                // the cursor is on the box
+bool IconClicked();                        // one was, since they opened
 bool IconsTouched();                       // something is pressed there, or a finger was until just now
 // The keyboard, while the bar has it. Left goes to the first icon; right of the last column the charms have it again.
 bool IconsKey(WPARAM key, bool repeat);    // WM_KEYDOWN. False: it isn't the icons'
