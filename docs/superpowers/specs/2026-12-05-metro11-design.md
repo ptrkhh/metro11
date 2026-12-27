@@ -33,7 +33,7 @@ Why build it: Windhawk mods by babamohammed2022 (Oct–Nov 2026) already recreat
 
 1. **Mode:** always on, in laptop and tablet use alike [U]. A menu exits to stock Windows 11 [U].
 2. **Taskbar:** auto-hidden while the mode is on [U].
-3. **Charms:** Search, Start, Settings. No Share or Devices, because Windows 11 apps don't support them [U].
+3. **Charms:** Search, Notifications, Start, Keyboard, Settings [U, 2026-12-27]. No Share or Devices, because Windows 11 apps don't support them [U].
 4. **Start screen** that also lists all apps [U], with Windows 8.1 behaviour [P].
 5. **Left-edge switcher:** swipe in to pull in the last app; swipe in and back out for the app list [U].
 6. **Forced maximize**, with Windows 11 snap allowed [U].
@@ -87,7 +87,7 @@ Not in v1 [C]:
   - No `uiAccess`. Our windows can't sit above Windows' own system UI (Start menu, Search, Quick Settings, Notification Center), and `RegisterPointerInputTarget` is unavailable.
   - UIPI: an unelevated process can't move, maximize, or send input to elevated windows.
   - Smart App Control blocks unsigned EXEs and has no per-app exception, so it must be off. SmartScreen warns on first run. The README explains both [P].
-- **Windhawk** (v1.6 or newer, for ARM64) is required for the Start button and Win key redirect [U, approach 1].
+- **Windhawk** (v1.6 or newer, for ARM64) is only needed for the Windows 8.1 look of Windows Search [U, 2026-12-24]. The redirect of the Start button and the Win key, for which it was required at first [U, approach 1], isn't built (section 8).
 - **Emulated apps:** many apps on Snapdragon run emulated as x64. Nothing is injected into apps; the only code inside another process is the Explorer mod [P].
 - **Copyright:** we redraw everything. Fonts that ship with Windows (Segoe UI, Segoe UI Symbol, Segoe Fluent Icons) are fine to use [P]. WinJS (MIT) gets credit in About for the motion values [C].
 
@@ -130,7 +130,7 @@ Four parts:
   - If Search doesn't have the parts the mod knows, as in the new design that Microsoft is rolling out, or in high contrast, Search stays as Windows made it. The title is English only [C].
   - A finger held on a result opens its menu as it lifts; only a mouse or pen drags a result [C]. Without that, a held finger starts a drag that never ends, and Search hangs.
   - The same window draws the search box of Windows' own Start menu, so the look goes on as Search opens and off as it closes.
-- Without the Start redirect mod, the app still runs. The Win key and Start button then open Windows 11's Start, and the app explains once how to add the mod.
+- Without Windhawk the app still runs, and Search looks as Windows made it. The taskbar's Start button opens Windows 11's Start; the option in 9.2 hides it with the taskbar.
 
 **Admin helper** [P helper; C details]:
 
@@ -164,7 +164,7 @@ Four parts:
 - **Entering** [U/P]:
   - Taskbar auto-hide on.
   - Windows' left- and right-edge swipes off.
-  - Win key and Start button go to our Start.
+  - The Win key goes to our Start.
   - Forced maximize, charms, switcher, hot corners and shortcuts on.
 - If metro11 can't save Windows' own settings, the mode doesn't start: nothing of it runs, a notice says so, and the tray offers "Enter Windows 8 mode" again [U, 2026-12-19].
 - **Exiting**, from Settings charm > "Exit Windows 8 mode" [P]:
@@ -247,7 +247,7 @@ Four parts:
 
 ### 9.5 Start screen [P unless tagged]
 
-- **Open:** Win key, Start charm, bottom-left corner, or the taskbar Start button.
+- **Open:** Win key, Start charm, or bottom-left corner.
 - **Layout:** full screen, over the taskbar. Header "Start". Tiles in named groups scroll sideways with momentum (touch, mouse wheel, touchpad).
 - **Top right:** as in Windows 8.1 Update:
   - User name and picture, with a menu: Lock, Sign out.
