@@ -105,3 +105,4 @@ metro11_test(icon_box_test)
 
 metro11_test(win_tap_test)   # all of it is in win_tap.h
 metro11_test(icon_asking_test)   # all of it is in icon_asking.h
+metro11_test(foreground_news_test)   # the same

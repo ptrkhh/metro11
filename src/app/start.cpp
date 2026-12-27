@@ -1010,8 +1010,8 @@ void ForgetSearch() {
 // Start that Windows refused the foreground, or under a pane or the name box, gets no WM_ACTIVATE; or it came too early to tell.
 void StartForeground(HWND w) {
     if (!w || !g_open) return;
-    const bool panel = std::exchange(g_panel, IsPanel(w));   // it had the foreground until now
-    const bool icons = IsIconWindow(w);
+    const bool icons = IsIconWindow(w);   // asked once: it can be shown between two looks
+    const bool panel = std::exchange(g_panel, icons || IsWindowsPanel(w) || IsClickToDo(w));   // it had the foreground until now
     const HWND owner = std::exchange(g_owner, icons && !IsWindowVisible(w) ? w : nullptr);
     if (icons) SetTimer(StartLayer()->Hwnd(), kIconTimer, kSearchMs, nullptr);
     else g_noMenu = 0;   // not from one of them to the next: a menu can have the foreground itself, and give it back to its owner

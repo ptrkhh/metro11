@@ -12,6 +12,7 @@
 #include "charms.h"
 #include "edge_geometry.h"
 #include "files.h"
+#include "foreground_news.h"
 #include "look.h"
 #include "maximizer.h"
 #include "mode.h"
@@ -36,6 +37,7 @@ std::vector<Strip> g_strips;   // the one at the top first: the side ones lie ab
 HWND g_app = nullptr;
 float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
+ForegroundNews g_news;
 uint64_t g_lastTouchMs = 0;
 
 // Who takes the swipes from an edge, and when one commits. After a Begin that says yes come Tracks and one End.
@@ -310,6 +312,16 @@ bool SamePlace(const Strip& a, const Strip& b) {
     return a.edge == b.edge && a.monitor == b.monitor && a.dpi == b.dpi && a.touchscreen == b.touchscreen &&
            EqualRect(&a.monitorRect, &b.monitorRect) && EqualRect(&a.rect, &b.rect);
 }
+
+void OnForeground(HWND w) {
+    RaiseEdges();
+    SeeForeground(w);
+    AttentionForeground(w);
+    CharmsForeground(w);
+    SwitcherForeground(w);
+    StartForeground(w);
+    SearchFlipForeground(w);
+}
 }   // namespace
 
 void StartEdges(HWND app) {
@@ -330,8 +342,9 @@ void StartEdges(HWND app) {
     const RAWINPUTDEVICE touch{HID_USAGE_PAGE_DIGITIZER, HID_USAGE_DIGITIZER_TOUCH_SCREEN, RIDEV_INPUTSINK, app};
     if (!RegisterRawInputDevices(&touch, 1, sizeof touch)) Log("edges: no raw touch input (error %lu)", GetLastError());
     g_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { RaiseEdges(); SeeForeground(w); AttentionForeground(w); CharmsForeground(w); SwitcherForeground(w); StartForeground(w); SearchFlipForeground(w); }, 0, 0,
+                                       [](HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWORD) { if (g_news.Event(uintptr_t(w))) OnForeground(w); }, 0, 0,
                                        WINEVENT_OUTOFCONTEXT);
+    g_news = ForegroundNews{uintptr_t(GetForegroundWindow())};
     if (!g_foregroundHook) Log("edges: no foreground hook (error %lu)", GetLastError());
     Recent() = {};   // without the hook nobody saw what was in front since: the Z order knows better
     SeeForeground(WindowInFront());
@@ -377,6 +390,7 @@ void RefreshEdges() {
 }
 
 void PollEdges(POINT cursor) {
+    if (const HWND front = GetForegroundWindow(); g_news.Poll(uintptr_t(front))) OnForeground(front);
     POINTER_INFO pi{};
     if (g_gesture.strip >= 0) {
         const bool top = g_strips[size_t(g_gesture.strip)].edge == Edge::Top;
