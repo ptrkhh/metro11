@@ -408,7 +408,8 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
         // its window comes forward, as by a tap on its tile, and nothing is started. Not for an address: what opens that can be
         // another program, and slow. FindAppWindow and SwitchTo work on this thread too: ui::IsOurs doesn't know our windows here,
         // but those are tool windows, which count as no app's.
-        const bool open = app && note.opens == Note::Opens::Activator && FindAppWindow(*app, *apps);
+        const auto its = [&] { return app && note.opens == Note::Opens::Activator ? FindAppWindow(*app, *apps) : nullptr; };
+        const bool open = its() != nullptr;
         const auto answer = std::make_shared<std::promise<HRESULT>>();
         const std::shared_future<HRESULT> result = answer->get_future();
         std::thread([answer, note, activator] {
@@ -420,16 +421,19 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
             return result.wait_until(start + limit) == std::future_status::ready ? result.get() : HRESULT_FROM_WIN32(ERROR_TIMEOUT);
         };
         HRESULT hr = outcome(open ? kOpenAnswerTime : kAnswerTime);
-        const HWND window = open && FAILED(hr) ? FindAppWindow(*app, *apps) : nullptr;   // again: its latest by now
+        const HWND window = open && FAILED(hr) ? its() : nullptr;   // again: its latest by now
         if (open && !window) hr = outcome(kAnswerTime);   // it has closed meanwhile: as an app without one
+        // From the tray an app can have come up by itself, without an answer. The user may have gone on since: it is left alone. A
+        // splash that is still up sees that window as any that is new.
+        const bool came = !window && FAILED(hr) && its();
         const double ms = MsSince(start);
         const char* how = note.opens == Note::Opens::Address ? "an address" : "its activator";
         if (SUCCEEDED(hr)) {
             Log("notes: opened one of %ls by %s, in %.0f ms", name.c_str(), how, ms);
         } else {
             Log("notes: can't open one of %ls by %s (0x%08lx), after %.0f ms: %s", name.c_str(), how, static_cast<unsigned long>(hr), ms,
-                window ? "its window instead" : "starting the app");
-            const Switched switched = window ? SwitchTo(window, name) : Switched::No;
+                window ? "its window instead" : came ? "it has come up by itself" : "starting the app");
+            const Switched switched = window ? SwitchTo(window, name) : came ? Switched::Yes : Switched::No;
             if (switched == Switched::No) ShellOpen(L"shell:AppsFolder\\" + tileApp, name, splash, launch);
             else if (switched == Switched::Refused && splash) PostMessageW(splash, kLaunchFailedMessage, launch, 0);   // it waits for it
         }

@@ -14,6 +14,7 @@ void WatchNotes(HWND app, bool on);                  // on: a look at once, then
 std::vector<Note> NotesNow();                        // newest first
 void RemoveNotes(std::vector<uint32_t> ids);         // from Windows' list too; gone from NotesNow() at once
 // Not for Opens::App. As OpenBehindFlip's `open`: if it can't be opened, or its app doesn't answer for 5 s, `tileApp` starts, as by
-// ShellOpen. Is `tileApp` open already and doesn't answer for 0.5 s, its window comes forward instead, as by a tap on its tile, and
-// it isn't started again; an address always has the 5 s. If the window or the start fails too, `splash` gets kLaunchFailedMessage.
+// ShellOpen; not if it has come up by itself by then, as from the tray. Is `tileApp` open already and doesn't answer for 0.5 s, its
+// window comes forward instead, as by a tap on its tile. An address always has the 5 s, and then `tileApp` starts. If the window or
+// the start fails too, `splash` gets kLaunchFailedMessage.
 void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);
