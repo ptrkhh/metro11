@@ -36,6 +36,19 @@ int main() {
     CHECK(!ParseToast(Xml(L"<text> </text><text placement=\"attribution\">via x</text>")));
     CHECK(ParseToast(Xml(L"<text>{k}</text>"), {{L"k", L"a\r\nb"}})->header == L"a b");
     CHECK(!ParseToast(L"<!DOCTYPE toast [<!ENTITY a \"b\">]>" + Xml(L"<text>&a;</text>")));
+    // a view that no null ends: what follows it isn't part of it
+    const std::wstring longer = Xml(L"<text>x</text>") + L"<garbage";
+    CHECK(ParseToast(std::wstring_view(longer).substr(0, longer.size() - 8))->header == L"x");
+    // control characters are left out, also a null from a value
+    const std::wstring controls{L'\0', L'\x1', L'\x7F'};
+    CHECK(!ParseToast(Xml(L"<text>{k}</text>"), {{L"k", controls}}));
+    CHECK(ParseToast(Xml(L"<text>{k}</text><text>{k}</text>"), {{L"k", L"wo" + controls + L"rd"}})->header == L"word");
+    CHECK(ParseToast(Xml(L"<text>{k}</text><text>{k}</text>"), {{L"k", L"wo" + controls + L"rd"}})->text == L"word");
+    // only a protocol makes an address: else the launch text is the activator's, as it is
+    for (const wchar_t* type : {L"background", L"foreground"}) {
+        const auto n = ParseToast(Xml(L"<text>x</text>", L" activationType=\"" + std::wstring(type) + L"\" launch=\"mail:1\""));
+        CHECK(n && n->opens == Note::Opens::Activator && n->launch == L"mail:1");
+    }
 
     CHECK(UnixOfFileTime(116444736000000000) == 0 && UnixOfFileTime(116444736010000000) == 1);
     CHECK(UnixOfFileTime(INT64_MIN) < 0);
@@ -45,5 +58,7 @@ int main() {
     CHECK(!BelongsTo(Note{.app = L"Some.App_1!App"}, L"D:\\x\\some.exe", L"Some App"));   // an app of its own: only its id counts
     const Note site{.app = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!https://example.org/"};
     CHECK(BelongsTo(site, L"MSEdge", L"Browser") && BelongsTo(site, L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App", L""));
-    CHECK(BelongsTo(Note{.app = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App"}, L"MSEdge", L"") && !BelongsTo(site, L"Else", L"example.org"));
+    CHECK(BelongsTo(Note{.app = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App"}, L"MSEdge", L""));
+    const Note named{.app = site.app, .appName = L"example.org"};   // Edge's goes to Edge's tile only, whatever its name
+    CHECK(!BelongsTo(named, L"Else", L"example.org"));
 }

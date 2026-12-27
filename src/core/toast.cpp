@@ -19,6 +19,7 @@ void Add(std::wstring& to, std::wstring_view line) {
             space = !to.empty();
             continue;
         }
+        if (std::iswcntrl(c)) continue;   // a value can bring a null
         if (space) to += L' ';
         space = false;
         to += c;
@@ -45,7 +46,7 @@ bool MayOpen(std::wstring_view address) {
 std::optional<Note> ParseToast(std::wstring_view xml, const NoteData& data) {
     try {
         XmlDocument doc;
-        doc.LoadXml(xml);
+        doc.LoadXml(winrt::hstring(xml));   // a copy: a reference must end with a null, else the process aborts
         const XmlElement toast = doc.DocumentElement();
         if (toast.TagName() != L"toast") return std::nullopt;
         const auto bindings = toast.GetElementsByTagName(L"binding");
@@ -57,6 +58,7 @@ std::optional<Note> ParseToast(std::wstring_view xml, const NoteData& data) {
             if (line.size() > 2 && line.front() == L'{' && line.back() == L'}')
                 if (const auto value = data.find(line.substr(1, line.size() - 2)); value != data.end()) line = value->second;
             Add(note.header.empty() ? note.header : note.text, line);
+            if (note.text.size() > kMostText) break;   // the rest would be cut off
         }
         if (note.header.empty()) return std::nullopt;
         Cut(note.header);
