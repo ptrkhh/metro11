@@ -150,8 +150,11 @@ void AddTrayIcon() {
         ui.TryEnqueue([added, taskbar] {
             g_adding = false;
             g_taskbar = added ? taskbar : nullptr;
-            if (g_quitting) QuitNow();
-            else if (g_addAgain && FindTaskbar() != g_taskbar) AddTrayIcon();
+            if (g_quitting) return QuitNow();
+            if (!g_addAgain) return;
+            const HWND now = FindTaskbar();
+            if (now == taskbar) RefreshEdges();   // it was no new Explorer that asked for it again: its display scale can have changed
+            if (now != g_taskbar) AddTrayIcon();
         });
     }).detach();
 }
@@ -234,7 +237,10 @@ void ImportFromFile() { ImportLayout(g_hwnd); }
 void QuitNow() {
     g_quitting = true;
     UpdateTaskbars();   // now: the rest may have to wait
-    if (g_adding) return;   // an add that came after the removal would leave the icon behind: its result calls this again
+    if (g_adding) {   // an add that came after the removal would leave the icon behind: its result calls this again
+        CloseEverything();   // the wait can take seconds: so the tap is seen to have worked
+        return;
+    }
     if (g_settings.mode) ExitModeNow();
     PostQuitMessage(0);
 }
