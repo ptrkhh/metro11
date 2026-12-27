@@ -183,7 +183,7 @@ Four parts:
   - It comes back when the option is switched off, the mode ends, metro11 quits, or keeps crashing.
   - A swipe up from the bottom edge still opens Windows 11's Start; that is Windows' own, and accepted [U].
   - Not replaced [U]: unread numbers and progress bars on app buttons, the buttons' right-click menus, dragging a file onto a button, the mark for new notifications.
-  - An app that wants attention (its button would blink) shows a sign at the left edge, where the strip comes from [U]: its icon, for 5 seconds in which the PC is in use; a tap opens the app [C].
+  - An app that wants attention (its button would blink) shows a sign at the left edge, where the strip comes from [U]: its icon, for 5 seconds in which the PC is in use; a tap opens the app [C]. None for an app that is in sight already, snapped beside the one in front: there only the mark in the list (9.6) [U, 2026-12-27]. After the user has sent an app's sign away, that app gets no new one until it has been in front [U, 2026-12-27]. None over a full-screen program [C].
 - Without that option, Windows shows the taskbar over Start while Windows Search is open. It lifts the taskbar to a level (window band 6) that a normal program's window can't lie above; measured on 2026-12-24. The option above is the way around it [C].
 
 ### 9.3 Input

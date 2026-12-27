@@ -124,8 +124,10 @@ struct TrayIcon {
 class TrayIcons {
 public:
     using Draw = std::function<std::shared_ptr<const Pixels>(uint32_t icon)>;   // the program's icon handle, only good now
-    // What Shell_NotifyIcon sends: WM_COPYDATA with dwData 1. `explorer`: what Explorer answered. Returns what to answer the program.
-    bool OnData(const void* data, size_t size, bool explorer, const Draw& draw);
+    // What Shell_NotifyIcon sends: WM_COPYDATA with dwData 1. `explorer`: what Explorer answered; none: it didn't. Returns what to
+    // answer the program: Explorer's answer (none: no), but yes to an added icon that Explorer says it has already. The list
+    // follows the program either way.
+    bool OnData(const void* data, size_t size, std::optional<bool> explorer, const Draw& draw);
     bool Drop(const std::function<bool(uint32_t window)>& alive);   // those whose window has gone. True: some
     const std::vector<TrayIcon>& All() const;                       // in the order they came
     unsigned Changes() const;   // goes up with every change that can be seen
@@ -163,7 +165,8 @@ public:
 What `OnData` reads (packed, the same from 32- and 64-bit programs): `DWORD signature` (0x34753423), `DWORD message`, then `NOTIFYICONDATAW` as a 32-bit program has it: `size, window, id, flags, callback, icon` (DWORD each), `wchar_t tip[128]`, `DWORD state, stateMask`, `wchar_t info[256]`, `DWORD version`, `wchar_t title[64]`, `DWORD infoFlags`, `GUID guid`, `DWORD balloonIcon`: 956 bytes. Older programs send less: at least up to `tip` must be there, and nothing beyond `size` is read. `ParseWhere` reads `DWORD magic, message (1: left and top, 2: right and bottom), size, padding, window, id`, `GUID guid`.
 
 - An icon is found by its GUID if the message has one (`NIF_GUID`), else by window and id. Found by GUID, it takes the message's window and id: the program may have started anew.
-- `NIM_ADD`: it is ours now; the answer is yes, whatever Explorer said. `NIM_MODIFY`: of a known one the answer is yes; an unknown one is taken only if Explorer said yes, for else the program must add it. `NIM_SETVERSION`: `version`, yes if known. `NIM_DELETE`: it goes; yes if it was known. Everything else, and what isn't understood: Explorer's answer.
+- `NIM_ADD`: it is ours now; the answer is yes if Explorer gave any answer: it says no when it has the icon already. `NIM_MODIFY`: an unknown one is taken only if Explorer said yes, for else the program must add it. `NIM_SETVERSION`: `version`. `NIM_DELETE`: it goes. To all but `NIM_ADD`, and to what isn't understood, the program gets Explorer's answer, also about icons we know: after a restart Explorer must be able to say no, so that programs add their icons again. If Explorer didn't answer, the answer is no.
+- At most 256 icons.
 - `version` is also taken from `NIM_ADD` and `NIM_MODIFY` if it is 3 or 4 and `NIF_INFO` isn't set (that field is a balloon's time otherwise).
 - `ClickMessages`: Tap is `WM_LBUTTONDOWN`, `WM_LBUTTONUP`; DoubleTap `WM_LBUTTONDBLCLK`, `WM_LBUTTONUP`; both with `NIN_SELECT` after it from version 3 on. Menu is `WM_RBUTTONDOWN`, `WM_RBUTTONUP`, with `WM_CONTEXTMENU` after it from version 3 on. Version 4: `wParam` is `MAKEWPARAM(x, y)`, `lParam` `MAKELPARAM(message, id)`. Below: `wParam` the id, `lParam` the message.
 - `CharmCenterY` and `CharmAt` take their middle from `kCharmCount`, which is 5.
@@ -179,10 +182,10 @@ add.callback = 0x8001; add.Tip(L"one");
 CHECK(t.OnData(&add, sizeof add, false, draw));            // Explorer has it already and says no: yes all the same
 CHECK(t.All().size() == 1 && t.All()[0].Shown() && t.All()[0].tip == L"one" && t.All()[0].version == 0 && draws == 1);
 Msg v = Msg(NIM_SETVERSION, 0x100, 7, 0); v.version = 4;
-CHECK(t.OnData(&v, sizeof v, false, draw) && t.All()[0].version == 4);
+CHECK(t.OnData(&v, sizeof v, true, draw) && t.All()[0].version == 4);
 Msg tip = Msg(NIM_MODIFY, 0x100, 7, NIF_TIP); tip.Tip(L"two");
 const unsigned before = t.Changes();
-CHECK(t.OnData(&tip, sizeof tip, false, draw) && t.All()[0].tip == L"two" && t.Changes() != before && draws == 1);
+CHECK(t.OnData(&tip, sizeof tip, true, draw) && t.All()[0].tip == L"two" && t.Changes() != before && draws == 1);
 Msg balloon = Msg(NIM_MODIFY, 0x100, 7, NIF_INFO); balloon.version = 3;   // the time of a balloon, not a version
 CHECK(t.OnData(&balloon, sizeof balloon, true, draw) && t.All()[0].version == 4);
 Msg stranger = Msg(NIM_MODIFY, 0x200, 1, NIF_MESSAGE | NIF_ICON); stranger.callback = 0x8002;
@@ -201,7 +204,11 @@ Msg endless = Msg(NIM_ADD, 0x500, 1, NIF_MESSAGE | NIF_TIP); endless.callback = 
 CHECK(t.OnData(&endless, sizeof endless, true, draw) && t.All().back().tip.size() == 128);
 CHECK(t.OnData(&endless, 8 + 24 + 20, true, draw) && t.All().back().tip.size() == 10);   // a short one: only what is there
 Msg del = Msg(NIM_DELETE, 0x100, 7, 0);
-CHECK(t.OnData(&del, sizeof del, false, draw) && !t.OnData(&del, sizeof del, false, draw));
+CHECK(t.OnData(&del, sizeof del, true, draw) && !t.OnData(&del, sizeof del, false, draw));
+TrayIcons u;                                                // Explorer's no is passed on, and none counts as no; the list follows all the same
+CHECK(u.OnData(&add, sizeof add, false, draw) && !u.OnData(&v, sizeof v, false, draw) && u.All()[0].version == 4);
+CHECK(!u.OnData(&del, sizeof del, false, draw) && u.All().empty());
+CHECK(!u.OnData(&add, sizeof add, std::nullopt, draw) && u.All().size() == 1);
 CHECK(t.Drop([](uint32_t w) { return w != 0x200; }) && !t.Drop([](uint32_t) { return true; }));
 // clicks
 TrayIcon i{.window = 1, .id = 7, .callback = 0x8001};
@@ -369,6 +376,13 @@ void CloseAttention();                                  // the sign goes at once
 - [ ] **Step 1:** The checklist (`docs/checklists/robustness.md`) gets rows for: each icon's tap, hold, double tap, by finger and mouse; icons that come, change and go while the box is open; Explorer restarted, with the icons' window there and with the taskbar hidden (it comes back as the desktop, and the icons too); metro11 killed, and killed three times; the mode ended, Quit, sign-out with the taskbar hidden; an administrator's program with an icon; Win alone, held, with every combination used, with Search, Windows' Start and an administrator's window in front; two displays; portrait; the sign while away, over a video, with two apps; the touch keyboard over an app and over Start.
 - [ ] **Step 2:** The whole plan is reviewed; what must be fixed is fixed. All four builds pass, x64 too.
 - [ ] **Step 3:** The spec and this plan say what was built. Ask the user before the push.
+
+## Found while building
+
+- Windows can tell late which window has come to the front: 5 s, for OneDrive's list over Start. So the poll looks too, every 50 ms (`core/foreground_news.h`).
+- An Explorer that is busy still does what it was told before: a hide of an app that has ended can come after the watchdog's show. So the first show of each run, and the watchdog's, always goes out.
+- A program sends its icon's messages through metro11, and Explorer's no has to reach it: only then does it add the icon again after a restart of Explorer. What Explorer missed while it was busy is asked for again.
+- The mouse had to go within 8 DIP of the edge before the bar opened; pointing at a charm now does it too.
 
 ## Self-review
 
