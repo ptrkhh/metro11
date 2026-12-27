@@ -46,7 +46,7 @@ Why build it: Windhawk mods by babamohammed2022 (Oct–Nov 2026) already recreat
 
 Not in v1, but the design leaves a seam [U]:
 
-- **Live tiles.** Tiles are static (icon and name). The layout file leaves room for live-tile plugins.
+- **Live-tile plugins:** tiles with content of their own, such as weather. The layout file leaves room for them. Tiles that show their apps' notifications are in v1 (9.5) [U, 2026-12-27].
 - **Own Windows 8.1-style panes** for Search, Wi-Fi, notifications and input language. v1 opens Windows' own panels. Each charm and quick-button action is defined in one place, so an own pane can replace it later.
 
 Out, by the user's decision [U]:
@@ -253,16 +253,18 @@ Four parts:
   - User name and picture, with a menu: Lock, Sign out.
   - Power: Sleep, Hibernate (as in the Power charm) [U, 2026-12-24], Shut down, Restart.
   - Search: opens Windows Search, over Start, which stays open as with the Search charm [U, 2026-12-27].
-- **Tiles:** small, medium, wide and large. Static: icon and name [U].
+- **Tiles:** small, medium, wide and large, with the app's icon and name.
+  - **Notifications** [U, 2026-12-27]: a medium, wide or large tile shows its app's notifications, those in Windows' Notification Center, in turn with its icon: all of them, 6 seconds each, a large tile three at a time. Every tile with notifications has their number at the bottom right; a small one shows only that. A tap still opens the app.
+  - They are read from Windows' own database, read-only, and only while Start is open; Windows' privacy setting for notifications counts. Their texts are never logged or stored. If the database can't be read, tiles show icon and name [C].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.
 - **Tap a tile:** switch to the app's most recent window if one is open, as Windows 8.1 did; otherwise launch the app. Its window is always maximized then, also if it was snapped or of any other size [U, 2026-12-27]; the same from All Apps and from Windows Search over Start [C]. Excluded, fixed-size and administrators' windows stay as they are [C]. Each tile has its own switch, "Always open a new window", in its menu; it is off for every tile at first [U, 2026-12-23].
 - **Desktop tile:** shows the desktop, like Win+D.
-- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", the same items for its app as in All Apps (Uninstall, and for desktop apps Open file location and Run as administrator) [U, 2026-12-24], Unpin from Start [U, 2026-12-23]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
+- **Customize:** press-and-hold or right-click a tile opens a small white menu at the tile, for touch and mouse alike: its size, "Always open a new window", the same items for its app as in All Apps (Uninstall, and for desktop apps Open file location and Run as administrator) [U, 2026-12-24], Unpin from Start [U, 2026-12-23]. Above them its app's notifications, in a part that scrolls: a tap opens one, an X dismisses it; "Clear notifications" dismisses all of that app's, in Windows' own list too; "Turn live tile off" [U, 2026-12-27]. A notification that doesn't say what it opens opens its app [C]. A tap outside an open menu on Start only closes the menu; it starts nothing [U, 2026-12-23]. Hold and drag (the mouse: just drag) moves it; the other tiles make room. Dropping a tile between two groups makes a new group. Groups can be named, by a menu on the group.
 - **Pinch:** zoomed-out view of all groups (semantic zoom); also Ctrl + mouse wheel and a "-" button at the bottom right. Tap a group to go to it, drag one to move it [U, 2026-12-23].
 - **Background:** the Windows 8.1 colour palette, purple by default (Windows 8.1's scheme 18: #180052 with accent #4617B4 [U, 2026-12-19]), with an option to use the desktop wallpaper. Set in Personalize.
 - **First run:** pins whichever of these exist: Edge, File Explorer, Settings, Store, Photos, Outlook, Calendar, Terminal, Desktop.
-- **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format].
+- **Layout file:** saved automatically; it can be exported and imported. It has a version number and room per tile for a future live-tile plugin [U seam; C format], and `"liveOff"` for a tile that shows no notifications.
 - **Typing on Start:** opens Windows Search and passes the typed text on [P; C details]. Tried first: 10 of 10 words arrived whole and in order, 2026-12-23. Start stays open under Windows Search, however it was opened [U, 2026-12-24]. What is opened from it comes up behind the flip, as from a tile [U, 2026-12-24]: the app's logo flips out of the place where Search was [C]. A window of no known app comes up without a flip.
 - **Opened from Windows Search with Start closed:** the same flip, also for what its menus open (Open file location, Uninstall) [U, 2026-12-26]. As Search opens, metro11 takes a picture of the screen, and shows it over everything from the choice until the flip covers it, so the new window isn't seen before [U]. The picture is only kept in memory, and goes with Search. After 2 s without a window it goes, and the flip still comes if the app does within 10 s [C]. "Run as administrator" gets no flip [U].
 - **Keyboard:** arrow keys move between tiles; Enter launches; Esc or Win returns to the last app [C].
@@ -361,6 +363,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
   - Finger-driven motion (switcher card, top-edge drag, charms swipe) comes from existing online videos.
   - The user's eye, on the 2-in-1, is the final judge.
 - Starting an app: its tile flips over and grows into a full-screen splash in its colour with its icon, which stays until the app's window is there and maximized. Switching to an open window flips the same way, to a picture of that window as it is, or of the maximized one if it was snapped or minimized [C]; where a picture is difficult, a minimized or protected window say, to the icon. Pictures stay in memory and go with the splash [U, 2026-12-23].
+- A tile's next notification: the tile's content moves up by its height, 2000 ms on the main curve (WinJS's `createPeekAnimation`); each tile at a moment of its own [U, 2026-12-27: the mockup].
 - Animations run on the system compositor, so they stay smooth when our UI thread is busy [P]. Except live pictures of windows: the compositor can't move those, so metro11 does, once per frame (measured 2026-12-24).
 - Targets [C]:
   - No dropped frames at the display's refresh rate on the 2-in-1.

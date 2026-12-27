@@ -697,6 +697,7 @@ Plans 2–6 are written after this plan's findings, from the same spec, on the 2
   - The Windhawk mod, and sign-in landing on Start.
 - **Plan 5:** the switcher and top-edge snap.
 - **Plan 5b:** without the taskbar: five charms, the programs' icons beside the clock box, the Win key, and an option that hides the taskbar (spec 9.2). It takes the place of the Start redirect mod.
+- **Plan 5c:** Start's tiles show their apps' notifications (spec 9.5).
 - **Plan 6, ship:**
   - The admin helper, packaging and first run, uninstall, the README, and the release workflow.
   - A motion pass against the Windows 8.1 references.
