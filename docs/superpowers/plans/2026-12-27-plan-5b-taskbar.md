@@ -252,7 +252,7 @@ inline constexpr wchar_t kIconsWindowName[] = L"metro11 icons";   // the title o
 HWND FindTaskbar();             // the primary display's; null: Explorer isn't running, or isn't ready
 void ShowTaskbars(bool show);   // all displays'
 // tray_host.h
-inline constexpr UINT kIconsMessage = WM_APP + 9;   // posted to the app's window when something that can be seen changed; never a second one before IconsNow
+inline constexpr UINT kIconsMessage = WM_APP + 13;   // posted to the app's window when something that can be seen changed; never a second one before IconsNow
 void StartTrayHost(HWND app);
 void StopTrayHost();
 std::vector<TrayIcon> IconsNow();                      // those to show. UI thread
