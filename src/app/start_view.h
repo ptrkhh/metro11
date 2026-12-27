@@ -10,11 +10,26 @@
 #include "ui.h"
 
 // What Start shows. UI thread only. DIPs are Start's, from the monitor's top-left.
+struct TileLook {   // all that a tile's picture shows; a live one's changes on top of it (live_tiles.h)
+    TileSize size = TileSize::Medium;
+    float w = 0, h = 0, scale = 1;
+    uint32_t color = 0;                   // the app's own, or the accent
+    bool desktop = false;                 // our own tile: a glyph instead of an icon
+    std::wstring name;                    // empty on a small tile
+    std::shared_ptr<const Pixels> icon;   // null until loaded. Held, so another icon never gets its address
+    auto operator<=>(const TileLook&) const = default;
+};
+// Its parts, for a DrawFn of its size.
+void DrawTileColor(ID2D1DeviceContext* dc, const TileLook& look);
+void DrawTileIcon(ID2D1DeviceContext* dc, const TileLook& look);
+void DrawTileName(ID2D1DeviceContext* dc, const TileLook& look, float right);   // as far as `right`
+
 struct TileView {
     TileRef ref;                    // its place in the layout (hidden tiles have no TileView)
     std::wstring app;               // the Apps folder ID, or kDesktopTile
     D2D1_RECT_F rect;               // with the tiles scrolled to the start
     ui::wuc::SpriteVisual visual{nullptr};
+    TileLook look;
 };
 struct GroupView {
     size_t group;                   // its index in the layout

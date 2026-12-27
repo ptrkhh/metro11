@@ -58,6 +58,10 @@ void FillRect(ID2D1DeviceContext* dc, D2D1_RECT_F r, uint32_t argb);
 void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, D2D1_RECT_F box,
           uint32_t argb, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING,
           DWRITE_PARAGRAPH_ALIGNMENT valign = DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+// A text of another program's, whatever letters it has, in lines of `line` DIPs. It wraps, unless `box` has room for one line only;
+// what doesn't fit ends in "...". Emoji have their colours.
+void Lines(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, float line, D2D1_RECT_F box,
+           uint32_t argb);
 float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight);
 void Glyph(ID2D1DeviceContext* dc, wchar_t glyph, float size, D2D1_RECT_F box, uint32_t argb);   // centred in box
 void Symbol(ID2D1DeviceContext* dc, wchar_t symbol, float size, D2D1_POINT_2F middle, uint32_t argb);   // look::kSymbolFont's; its ink around `middle`

@@ -21,9 +21,11 @@
 #include "files.h"
 #include "keys.h"
 #include "layout_files.h"
+#include "live_tiles.h"
 #include "maximizer.h"
 #include "mode.h"
 #include "new_apps.h"
+#include "notifications.h"
 #include "pane.h"
 #include "program_icons.h"
 #include "search_flip.h"
@@ -371,6 +373,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kStartImagesMessage) {
         OnStartImages();
+        return 0;
+    }
+    if (msg == kNotesMessage) {
+        OnNotes();
         return 0;
     }
     if (msg == kAccountMessage) {

@@ -26,6 +26,7 @@ inline constexpr int kStartTitleDelayMs = 20, kStartTitleFadeMs = 140, kStartBac
 inline constexpr float kStartExitScale = 0.64f;
 inline constexpr int kStartExitTilesMs = 100, kStartExitTitleMs = 160;
 inline constexpr int kStartExitBackgroundDelayMs = 190, kStartExitBackgroundMs = 100;
+inline constexpr int kPeekMs = 2000;   // a tile's next notification, up by the tile's height: WinJS's createPeekAnimation
 inline constexpr int kTileSlideMs = 200;   // a tile to its new place after a change of the layout [C]
 // Dragging a tile [C]: how much it grows as it is lifted, how long it takes into its place when let go, how often the
 // others make room somewhere else at most, and how fast Start scrolls under it at the screen's edges (DIP/s).

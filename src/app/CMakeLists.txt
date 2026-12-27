@@ -31,5 +31,5 @@ target_link_libraries(metro11 PRIVATE dcomp)
 target_sources(metro11 PRIVATE menu.cpp account.cpp images.cpp tray_host.cpp)
 target_link_libraries(metro11 PRIVATE windowscodecs shlwapi)
 
-target_sources(metro11 PRIVATE notifications.cpp)
+target_sources(metro11 PRIVATE notifications.cpp live_tiles.cpp)
 target_link_libraries(metro11 PRIVATE winsqlite3)

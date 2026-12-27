@@ -107,6 +107,6 @@ metro11_test(win_tap_test)   # all of it is in win_tap.h
 metro11_test(icon_asking_test)   # all of it is in icon_asking.h
 metro11_test(foreground_news_test)   # the same
 
-target_sources(metro11_core PRIVATE toast.cpp)
+target_sources(metro11_core PRIVATE toast.cpp tile_turns.cpp)
 metro11_test(toast_test)
-metro11_test(tile_turns_test)   # all of it is in tile_turns.h
+metro11_test(tile_turns_test)

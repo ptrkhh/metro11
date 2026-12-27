@@ -65,6 +65,14 @@ inline constexpr float kStartTitle = 56, kStartTitleTop = 36, kStartTitleHeight 
 inline constexpr float kGroupName = 20, kGroupNameAbove = 36, kGroupNameHeight = 28;
 inline constexpr float kNameBoxWidth = 280, kNameBoxHeight = 40, kNameBoxPad = 10;   // where a group's name is typed; height and pad [C]
 inline constexpr float kTileName = 14.67f, kTilePad = 10, kTileNameHeight = 30;
+// An app's notifications on its tile, as the mockup the user chose [U]: a header, and under it the text, in the name's font and size.
+inline constexpr float kNoteLeft = 20, kNoteRight = 12, kNoteTop = 12, kNoteTopLarge = 14;   // from the tile's edges
+inline constexpr float kNoteHeader = 26, kNoteHeaderLine = 34, kNoteLine = 20;   // the header's size; its line's height; a line of the text
+inline constexpr int kNoteLines = 3, kNoteLinesLarge = 2, kNotesLarge = 3;   // lines of text; on a large tile, which shows so many at once
+inline constexpr float kNoteStep = 80;   // there, from one to the next
+// How many there are, at the bottom right, on the name's line; and on a small tile.
+inline constexpr float kNumber = 16, kNumberRight = 12, kNumberGap = 8;   // the gap from a long name [C]
+inline constexpr float kNumberSmall = 13, kNumberSmallRight = 6, kNumberSmallBottom = 2, kNumberSmallHeight = 20;
 inline constexpr float kIconSmall = 32, kIconMedium = 64, kIconLarge = 96;   // 64 in a medium tile: Microsoft's docs
 inline constexpr float kStartButton = 40, kStartButtonsTop = 52, kStartButtonsRight = 48, kStartButtonGap = 8;
 // The arrow to All Apps and back, measured on Windows 8.1: its ring, at the left margin, the ring's line, and from the ring to

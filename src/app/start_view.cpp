@@ -10,6 +10,7 @@
 #include "apps_page.h"
 #include "apps_view.h"
 #include "files.h"
+#include "live_tiles.h"
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
@@ -41,15 +42,6 @@ HMONITOR g_monitor = nullptr;
 ui::Monitor g_mon{};
 StartLayout g_layout;
 
-struct TileLook {   // all that a tile's drawing shows
-    TileSize size;
-    float w, h, scale;
-    uint32_t color;                       // the app's own, or the accent
-    bool desktop;                         // our own tile: a glyph instead of an icon
-    std::wstring name;                    // empty on a small tile
-    std::shared_ptr<const Pixels> icon;   // null until loaded. Held, so another icon never gets its address
-    auto operator<=>(const TileLook&) const = default;
-};
 std::map<TileLook, ui::Drawing> g_drawings;           // the shown tiles', for the next build. Twins share one
 
 void Create(const ui::Layer::Handler& handler) {
@@ -71,24 +63,19 @@ void Create(const ui::Layer::Handler& handler) {
     g_picture.Children().InsertAtTop(g_scroll);
 }
 
-wuc::SpriteVisual TileSprite(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
-    const bool named = tile.size != TileSize::Small;   // small tiles show no name (Windows 8.1)
-    const TileLook look{.size = tile.size, .w = w, .h = h, .scale = g_mon.scale,
-                        .color = app && app->tileColor ? app->tileColor : accent,
-                        .desktop = !app,
-                        .name = !named ? L"" : app ? app->name : L"Desktop",
-                        .icon = app ? app->icon : nullptr};
-    return ui::Sprite(w, h, look.scale, [&look, named](ID2D1DeviceContext* dc) {   // shows nothing that isn't in `look`
-        dc->Clear(D2D1::ColorF(look.color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
-        const float icon = !named ? look::kIconSmall : look.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
-        const float y = (look.h - icon) / 2 - (named ? 8 : 0);
-        const D2D1_RECT_F box{(look.w - icon) / 2, y, (look.w + icon) / 2, y + icon};
-        if (look.icon) ui::Bitmap(dc, *look.icon, box);
-        else if (look.desktop) ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
-        if (named)
-            ui::Text(dc, look.name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
-                     {look::kTilePad, look.h - look::kTileNameHeight, look.w - look::kTilePad, look.h - 4}, TileTextColor(look.color),
-                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+TileLook LookOf(const Tile& tile, const App* app, float w, float h, uint32_t accent) {
+    return {.size = tile.size, .w = w, .h = h, .scale = g_mon.scale,
+            .color = app && app->tileColor ? app->tileColor : accent,
+            .desktop = !app,
+            .name = tile.size == TileSize::Small ? L"" : app ? app->name : L"Desktop",   // small tiles show no name (Windows 8.1)
+            .icon = app ? app->icon : nullptr};
+}
+
+wuc::SpriteVisual TileSprite(const TileLook& look) {
+    return ui::Sprite(look.w, look.h, look.scale, [&look](ID2D1DeviceContext* dc) {   // shows nothing that isn't in `look`
+        DrawTileColor(dc, look);
+        DrawTileIcon(dc, look);
+        DrawTileName(dc, look, look.w - look::kTilePad);
     }, &g_drawings[look]);
 }
 
@@ -199,6 +186,26 @@ void AddSort() {   // beside the title "Apps": the order of its rows, and a menu
 }
 }   // namespace
 
+void DrawTileColor(ID2D1DeviceContext* dc, const TileLook& look) {
+    dc->Clear(D2D1::ColorF(look.color & 0xFFFFFF));   // all of it: 150 DIP can end in mid-pixel, where FillRect would blend
+}
+
+void DrawTileIcon(ID2D1DeviceContext* dc, const TileLook& look) {
+    const bool named = look.size != TileSize::Small;
+    const float icon = !named ? look::kIconSmall : look.size == TileSize::Large ? look::kIconLarge : look::kIconMedium;
+    const float y = (look.h - icon) / 2 - (named ? 8 : 0);
+    const D2D1_RECT_F box{(look.w - icon) / 2, y, (look.w + icon) / 2, y + icon};
+    if (look.icon) ui::Bitmap(dc, *look.icon, box);
+    else if (look.desktop) ui::Glyph(dc, glyph::kDesktop, icon * 0.75f, box, look::kText);
+}
+
+void DrawTileName(ID2D1DeviceContext* dc, const TileLook& look, float right) {
+    if (look.size == TileSize::Small) return;
+    ui::Text(dc, look.name, look::kTileName, DWRITE_FONT_WEIGHT_SEMI_LIGHT,
+             {look::kTilePad, look.h - look::kTileNameHeight, right, look.h - 4}, TileTextColor(look.color),
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+}
+
 // No wider than the monitor, and no more letters than fit there: a group of many tiles can be wider than a surface may be
 // (16,384 px), and a name from an imported file can have any length.
 wuc::SpriteVisual NameSprite(const std::wstring& name, float w) {
@@ -222,7 +229,7 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
     g_page.Children().RemoveAll();
     g_scroll.Children().RemoveAll();
     g_groups.clear();
-    g_tiles.clear();
+    const std::vector<TileView> before = std::exchange(g_tiles, {});
     if (scale != was) g_drawings.clear();   // none fits any more. The old tiles keep theirs: RedrawStart holds them until the new ones are there
 
     g_page.Children().InsertAtTop(BuildBackground());
@@ -284,18 +291,20 @@ void BuildView(HMONITOR m, const ui::Layer::Handler& handler, std::function<void
             const TileRect& r = g.tiles[ti];
             const Tile& tile = *shown[gi][ti];
             const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
-            const wuc::SpriteVisual sprite = TileSprite(tile, app, r.w, r.h, s.startAccent);
+            TileLook look = LookOf(tile, app, r.w, r.h, s.startAccent);
+            const wuc::SpriteVisual sprite = TileSprite(look);
             sprite.Offset({r.x - g.x, r.y, 0});   // whole DIPs: the grid is in 80 DIP units
             group.Children().InsertAtTop(sprite);
             const float x = look::kStartLeft + r.x, y = top + r.y;
             const size_t at = size_t(&tile - g_layout.groups[gi].tiles.data());
-            g_tiles.push_back({{gi, at}, tile.app, {x, y, x + r.w, y + r.h}, sprite});
+            g_tiles.push_back({{gi, at}, tile.app, {x, y, x + r.w, y + r.h}, sprite, std::move(look)});
         }
         g_scroll.Children().InsertAtTop(group);
         const float left = look::kStartLeft + g.x;
         g_groups.push_back({gi, {left, top, left + g.width, top + float(rows) * 160 - kTileGap}, group});
     }
     std::erase_if(g_drawings, [](auto& d) { return !std::exchange(d.second.used, false); });   // of tiles that are gone or have changed
+    BuildLiveTiles(before);
     const float content = look::kStartLeft + GridWidth(placed) + look::kStartLeft;
     TilesScroller().SetEnd(content - g_mon.w);
     TilesScroller().Carry(g_scroll, scale);

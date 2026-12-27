@@ -210,6 +210,16 @@ void Text(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FON
     Write(dc, text, look::kFont, size, weight, box, argb, align, valign);
 }
 
+void Lines(ID2D1DeviceContext* dc, std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight, float line, D2D1_RECT_F box,
+           uint32_t argb) {
+    const auto format = Format(look::kFont, size, weight);
+    if (box.bottom - box.top >= 2 * line) format->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);   // also in a word too long for a line
+    // All lines the same height, whatever font a letter comes from; Segoe UI's letters in its middle.
+    format->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line, line / 2 + 0.414f * size);
+    dc->DrawText(text.data(), UINT32(text.size()), format.get(), box, Brush(dc, argb).get(),
+                 D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+
 float TextWidth(std::wstring_view text, float size, DWRITE_FONT_WEIGHT weight) {
     winrt::com_ptr<IDWriteTextLayout> layout;
     if (FAILED(g_dwrite->CreateTextLayout(text.data(), UINT32(text.size()), Format(look::kFont, size, weight).get(),

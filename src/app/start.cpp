@@ -20,6 +20,7 @@
 #include "flip_limits.h"
 #include "keys.h"
 #include "launch.h"
+#include "live_tiles.h"
 #include "look.h"
 #include "maximizer.h"
 #include "menu.h"
@@ -321,6 +322,7 @@ std::function<void()> Leave(bool animate) {
     ResetStartCorner();
     g_open = false;
     g_active = false;
+    SeeLiveTiles(g_app, false);
     KillTimer(StartLayer()->Hwnd(), kAnswerTimer);
     KillTimer(StartLayer()->Hwnd(), kSearchTimer);
     KillTimer(StartLayer()->Hwnd(), kIconTimer);
@@ -393,7 +395,7 @@ void InvokeTile(int i) {
     const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
     if (app) {   // it starts, or its window comes forward: its tile becomes its splash
         const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
-        OpenApp(*app, apps, newWindow ? nullptr : FindAppWindow(*app, *apps), tile.rect, tile.visual, tile.visual);
+        OpenApp(*app, apps, newWindow ? nullptr : FindAppWindow(*app, *apps), tile.rect, tile.visual, FlatTile(i));
         return;
     }
     CloseStart(true);
@@ -871,7 +873,7 @@ void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const w
     if (app && opener && tile) {
         for (size_t i = 0; i < TileViews().size(); ++i) {
             const TileView t = TileViews()[i];
-            if (t.ref == *tile && t.app == id && shows(Target::Tile, i, t.rect)) return flip(t.rect, t.visual, t.visual);
+            if (t.ref == *tile && t.app == id && shows(Target::Tile, i, t.rect)) return flip(t.rect, t.visual, FlatTile(int(i)));
         }
     } else if (app && opener) {
         for (size_t i = 0; i < AppRowViews().size(); ++i) {
@@ -936,6 +938,7 @@ void OpenStart(HMONITOR m) {
     RaiseEdges();
     g_open = true;
     CloseSplash(false);   // now that Start covers it: hidden with the foreground, it would let an app come forward
+    SeeLiveTiles(g_app, true);
     PrepareAppsPage();
     RefreshStartApps();   // fresh for the next opening
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
