@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include "app.h"
+#include "attention.h"
 #include "charms.h"
 #include "edges.h"
 #include "files.h"
@@ -259,6 +260,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
                 const wuc::SpriteVisual& face, std::function<void()> covered,
                 const std::function<void(HWND splash, WPARAM launch)>& open, uint32_t faceColor, bool maximize) {
     CloseSplash(false);   // the last launch's
+    CloseAttention();     // it would lie over it
     if (!g_layer) g_layer = std::make_unique<ui::Layer>(0, SplashMessage);
     const unsigned generation = ++g_generation;
     g_covered = std::move(covered);

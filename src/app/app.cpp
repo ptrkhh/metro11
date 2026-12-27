@@ -160,6 +160,7 @@ void OnDisplayChange() {
 void Choose(const wchar_t* option, const std::wstring& choice, float Settings::*setting, float value) {
     CloseBar(false);
     CloseSwitcher(false);
+    CloseAttention();
     const float start = ui::StartScale();
     ChangeSettings([setting, value](Settings& s) { s.*setting = value; });
     if (ui::StartScale() != start) RelayoutStart();

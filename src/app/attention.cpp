@@ -37,8 +37,10 @@ struct Blinker {
     HWND window = nullptr;
     ULONGLONG blinkedMs = 0;   // the last time
     bool wants = false;
+    bool sentAway = false;     // the user did that with its sign: none comes until it has been in front
 };
 std::vector<Blinker> g_blinkers;      // whose buttons have blinked
+HWND g_due = nullptr;          // gets a sign with one of the next polls: the newest one that may have one
 
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};   // its content; Offset.X slides it in and out
@@ -51,6 +53,7 @@ struct Press {
     UINT32 id;                 // the pointer that made it
     D2D1_POINT_2F at;
     bool right;                // with the right mouse button (or the pen's)
+    bool swipes = false;       // a swipe from the left edge that began on the sign
 };
 std::optional<Press> g_press;
 
@@ -63,6 +66,19 @@ bool FullScreenProgram() {   // a maximized window is none, although it covers t
     QUERY_USER_NOTIFICATION_STATE state{};
     return !StartOpen() && SUCCEEDED(SHQueryUserNotificationState(&state)) &&   // Start lies over it
            (state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE);
+}
+
+bool InSight(HWND w) {   // snapped beside the one in front: a tap on a sign would break up the two
+    const std::vector<HWND> others = OutOfSight();
+    return std::find(others.begin(), others.end(), w) == others.end();
+}
+
+bool MaySign(const Blinker& a) {   // a starting app's window can blink before the splash brings it to the front
+    return a.wants && !a.sentAway && TaskbarHidden() && !SwitcherOpen() && !Swiping() && !SplashOpen() && !FullScreenProgram() && !InSight(a.window);
+}
+
+auto Find(HWND w) {
+    return std::find_if(g_blinkers.begin(), g_blinkers.end(), [w](const Blinker& a) { return a.window == w; });
 }
 
 bool InUse() {
@@ -86,6 +102,11 @@ void Leave() {   // slides out
              [generation] {
                  if (generation == g_generation) g_layer->Hide();
              });
+}
+
+void SendAway() {   // the user does
+    if (const auto app = Find(g_of); app != g_blinkers.end()) app->sentAway = true;
+    Leave();
 }
 
 void ShowSign(HWND w) {   // in place of another app's
@@ -119,14 +140,12 @@ void ShowSign(HWND w) {   // in place of another app's
 void OnBlink(HWND from) {
     const HWND w = IsWindow(from) ? SwitchableOf(from) : nullptr;   // any program can have sent this
     if (!w) return;
-    auto app = std::find_if(g_blinkers.begin(), g_blinkers.end(), [w](const Blinker& a) { return a.window == w; });
+    auto app = Find(w);
     if (app == g_blinkers.end()) app = g_blinkers.insert(app, {.window = w});
     const ULONGLONG now = GetTickCount64(), last = std::exchange(app->blinkedMs, now);
     if (w == WindowInFront() || w == SwitchableOf(GetForegroundWindow())) return;   // the latter: Start is still closing over it
     app->wants = true;
-    // A starting app's window can blink before the splash brings it to the front.
-    if ((last && now - last <= kGoesOnMs) || !TaskbarHidden() || SwitcherOpen() || Swiping() || SplashOpen() || FullScreenProgram()) return;
-    ShowSign(w);
+    if (!(last && now - last <= kGoesOnMs) && MaySign(*app)) g_due = w;
 }
 
 void Take() {   // the tap landed on our window, so Windows lets us take the foreground
@@ -157,15 +176,20 @@ void OnPointer(UINT msg, WPARAM wp) {
         return;
     }
     const float dx = p.x - g_press->at.x, dy = p.y - g_press->at.y;
-    const bool slipped = std::hypot(dx, dy) >= look::kTapSlop, right = g_press->right;
-    if (slipped || up) g_press.reset();
-    if (slipped) {   // no tap any more
-        if (std::abs(dx) <= std::abs(dy)) return;
-        if (dx < 0) Leave();
-        else if (pi.pointerType == PT_TOUCH) OpenSwitcher(g_monitor);   // a swipe from the left edge that began on the sign
-    } else if (up) {
-        right ? Leave() : Take();
+    if (!g_press->swipes && std::hypot(dx, dy) >= look::kTapSlop) {   // no tap any more
+        const bool sideways = std::abs(dx) > std::abs(dy);
+        if (sideways && dx > 0 && pi.pointerType == PT_TOUCH) {
+            g_press->swipes = true;
+        } else {
+            g_press.reset();
+            if (sideways && dx < 0) SendAway();
+            return;
+        }
     }
+    if (!up) return;
+    const Press press = *std::exchange(g_press, std::nullopt);
+    if (press.swipes) OpenSwitcher(g_monitor);   // only now, as after a swipe from the edge: under the finger it would take too long
+    else press.right ? SendAway() : Take();
 }
 
 bool SignMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {   // that a press takes no foreground is Layer's
@@ -214,21 +238,28 @@ void AttentionForeground(HWND w) {
     if (g_blinkers.empty()) return;
     const HWND seen = SwitchableOf(w);
     for (Blinker& a : g_blinkers)
-        if (a.window == seen) a.wants = false;
+        if (a.window == seen) a.wants = a.sentAway = false;
+    if (g_due == seen) g_due = nullptr;
     if (g_of == seen) Leave();
 }
 
 void PollAttention() {
     std::erase_if(g_blinkers, [](const Blinker& a) { return !IsWindow(a.window); });
+    AttentionForeground(GetForegroundWindow());   // it can have come there before it counted as a window: still cloaked
+    if (g_due && !TouchedLately()) {   // drawing it can take too long for a finger that is down
+        const auto app = Find(std::exchange(g_due, nullptr));
+        if (app != g_blinkers.end() && MaySign(*app)) ShowSign(app->window);
+    }
     if (!g_of) return;
     const ULONGLONG now = GetTickCount64(), since = now - std::exchange(g_polledMs, now);
     if (InUse()) g_seenMs += std::min(since, kPollMs);
-    if (g_seenMs >= motion::kSignMs || SwitchableOf(g_of) != g_of) Leave();   // the latter: its window has gone
+    // The second: its window has gone. Under a full-screen program without input its time would never end.
+    if (g_seenMs >= motion::kSignMs || SwitchableOf(g_of) != g_of || FullScreenProgram()) Leave();
 }
 
 void CloseAttention() {
     if (!g_layer) return;
-    g_of = nullptr;
+    g_of = g_due = nullptr;
     g_press.reset();
     ++g_generation;
     g_layer->Hide();
