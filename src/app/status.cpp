@@ -35,10 +35,11 @@ struct Network GetNetwork() {
         const ConnectionProfile p = NetworkInformation::GetInternetConnectionProfile();
         const NetworkConnectivityLevel level = p ? p.GetNetworkConnectivityLevel() : NetworkConnectivityLevel::None;
         if (level == NetworkConnectivityLevel::None) return n;   // also a profile whose connection has just gone
-        n.wifi = p.IsWlanConnectionProfile();
-        n.name = std::wstring(n.wifi ? p.WlanConnectionProfileDetails().GetConnectedSsid() : p.ProfileName());
-        n.connected = !n.wifi || !n.name.empty();
+        n.connected = true;
         n.internet = level == NetworkConnectivityLevel::InternetAccess;
+        n.wifi = p.IsWlanConnectionProfile();
+        n.name = n.wifi ? L"Wi-Fi" : L"Ethernet";   // if Windows keeps the real one to itself
+        if (const winrt::hstring name = n.wifi ? p.WlanConnectionProfileDetails().GetConnectedSsid() : p.ProfileName(); !name.empty()) n.name = name;
     } catch (const winrt::hresult_error& e) {
         Log("status: no network details (0x%08lx)", static_cast<unsigned long>(e.code().value));
     }
