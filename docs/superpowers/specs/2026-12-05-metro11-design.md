@@ -88,7 +88,7 @@ Not in v1 [C]:
   - UIPI: an unelevated process can't move, maximize, or send input to elevated windows.
   - Smart App Control blocks unsigned EXEs and has no per-app exception, so it must be off. SmartScreen warns on first run. The README explains both [P].
 - **Windhawk** (v1.6 or newer, for ARM64) is only needed for the Windows 8.1 look of Windows Search [U, 2026-12-24]. The redirect of the Start button and the Win key, for which it was required at first [U, approach 1], isn't built (section 8).
-- **Emulated apps:** many apps on Snapdragon run emulated as x64. Nothing is injected into apps; the only code inside another process is the Explorer mod [P].
+- **Emulated apps:** many apps on Snapdragon run emulated as x64. Nothing is injected into apps; the only code inside another process is the Search look mod, in SearchHost [P].
 - **Copyright:** we redraw everything. Fonts that ship with Windows (Segoe UI, Segoe UI Symbol, Segoe Fluent Icons) are fine to use [P]. WinJS (MIT) gets credit in About for the motion values [C].
 
 ## 7. Approaches
@@ -213,7 +213,7 @@ Four parts:
 - Bottom-left: Start.
 - Top-right or bottom-right: charms hint; the bar turns solid, with the charms' names, when the mouse slides along the edge or points at a charm [U, 2026-12-27].
 - As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C]. The bottom-left tip is a square as tall as the taskbar, and a shine runs over its logo about half a second after it appears [U, 2026-12-23].
-- A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19].
+- A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19]. A hint that shows already goes as a button goes down beside it [C].
 
 **Keyboard** [P]:
 

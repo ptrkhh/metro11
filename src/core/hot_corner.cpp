@@ -3,7 +3,7 @@
 
 HotCorner::HotCorner(CornerParams p) : p_(p) {}
 
-CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool outer, bool onHint) {
+CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool outer, bool onHint, bool held) {
     const bool inCorner = outer && fromEdge <= 0.0f &&
                           ((p_.top && y < p_.cornerDip) || (p_.bottom && y > height - p_.cornerDip));
     switch (state_) {
@@ -15,7 +15,11 @@ CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool outer,
         return CornerEvent::Hint;
     case State::Hint:
         if (fromEdge > p_.barDip) break;
-        if (onHint || (fromEdge <= p_.edgeDip && std::abs(y - startY_) >= p_.slideDip)) {
+        if (held && !onHint) {
+            Reset();
+            return CornerEvent::Hide;
+        }
+        if (!held && (onHint || (fromEdge <= p_.edgeDip && std::abs(y - startY_) >= p_.slideDip))) {
             state_ = State::Open;
             return CornerEvent::Open;
         }
