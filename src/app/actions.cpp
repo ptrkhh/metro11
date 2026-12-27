@@ -45,7 +45,7 @@ void Do(Action action, HMONITOR monitor) {
         SendKeys({VK_LWIN, 'S'});   // Windows Search [U]
         break;
     case Action::Start:
-        StartToggle(monitor);   // ours (spec 9.4); the Win key stays Windows' until the mod (Plan 4d)
+        StartToggle(monitor);   // ours (spec 9.4)
         break;
     case Action::Settings:
         OpenPane(monitor, Page::Settings);

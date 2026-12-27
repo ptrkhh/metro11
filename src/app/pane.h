@@ -15,6 +15,7 @@ bool PaneKept();   // the pane waits for, or under, one of Windows' own panels: 
 bool IsWindowsPanel(HWND w);
 bool IsSearchWindow(HWND w);   // Windows Search
 bool IsClickToDo(HWND w);
+bool IsWindowsStart(HWND w);   // Windows 11's own Start
 
 // The Power menu (power.h), above the pane's Power button.
 void OpenPowerMenu();

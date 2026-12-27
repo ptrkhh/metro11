@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <thread>
 #include "account.h"
@@ -285,7 +286,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == kKeysMessage) {
         if (!g_settings.mode) return 0;   // a key posted just before StopKeys must not open the charms after the mode is off
-        if (Shortcut(wp) == Shortcut::Charms) {
+        if (Shortcut(wp) == Shortcut::Start) {
+            static constexpr const char* kWhy[] = {"", "held, or with another key", "another window came in front", "metro11 didn't answer", "it didn't take our keys"};   // WinPress's order
+            if (WinPress(lp) == WinPress::Ours) {
+                EndMenu();   // the tray's: it only ends by itself when another program takes the foreground
+                StartKey();
+            } else if (lp > 0 && lp < LPARAM(std::size(kWhy))) {
+                Log("keys: Win: left to Windows: %s", kWhy[lp]);
+            }
+        } else if (Shortcut(wp) == Shortcut::Charms) {
             CharmsToggle();
         } else if (PaneOpen()) {   // Win+I again closes it
             CloseCharms(true);

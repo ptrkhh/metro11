@@ -9,6 +9,7 @@
 // The Start screen (spec 9.5): full screen on one monitor, over the taskbar, at Windows' scale times the tray's Start
 // size. UI thread only.
 void StartToggle(HMONITOR monitor);   // open on `monitor`, or back to the last app if open
+void StartKey();                      // Win, pressed alone (keys.h): StartToggle, or it closes Windows' own Start, or its Search over ours
 void OpenStart(HMONITOR monitor);
 // animate false: at once, with a starting app's splash (CloseEverything in app.h), or what is left of it as it goes out (card.cpp)
 void CloseStart(bool animate);

@@ -21,6 +21,7 @@
 #include "keys.h"
 #include "launch.h"
 #include "look.h"
+#include "maximizer.h"
 #include "menu.h"
 #include "motion.h"
 #include "name_box.h"
@@ -696,8 +697,7 @@ bool StartMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             return true;
         }
         if (wp == VK_ESCAPE && !repeat) {   // back to the last app [C]
-            CloseStart(true);
-            ui::RestoreForeground();
+            StartToggle(StartMonitor());
             return true;
         }
         if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
@@ -886,6 +886,7 @@ void OpenStart(HMONITOR m) {
     const auto start = std::chrono::steady_clock::now();
     ui::SetForegroundHome(nullptr);   // a splash's: an app that came forward under it is the one to remember
     ui::RememberForeground();
+    if (GetForegroundWindow() == g_app) ui::SetPreviousForeground(WindowInFront());   // the tray's menu took it from the last app
     CloseCharms(true);   // the bar or pane gives way (the Start charm opens Start)
     ResetZoom();
     ResetPage();
@@ -933,13 +934,30 @@ bool StartOpen() { return g_open; }
 bool StartPressed() { return g_press.down; }
 
 void StartToggle(HMONITOR monitor) {
-    if (g_open) {
-        CloseSwitcher(true);
-        CloseStart(true);
-        ui::RestoreForeground();
+    if (!g_open) return OpenStart(monitor);
+    CloseSwitcher(true);
+    CloseStart(true);
+    // Start can have opened over something that goes then, like Windows Search or a panel: the last app is the one below.
+    if (const HWND w = ui::PreviousForeground(); !OnScreen(w) || StaysUnder(w)) ui::SetPreviousForeground(WindowInFront());
+    ui::RestoreForeground();
+}
+
+void StartKey() {
+    const HWND front = GetForegroundWindow();
+    const char* did = "";
+    if (ExeName(front) == L"LockApp.exe") {
+        did = "nothing: the screen is locked";
+    } else if (IsWindowsStart(front)) {
+        did = SendKeys({VK_LWIN}) ? "Windows' Start closed" : "Windows' Start stays open";
+    } else if (g_open && StaysUnder(front)) {   // it goes as it loses the foreground. g_search stays on: see StartForeground
+        CloseCharms(true);   // a pane under Windows' panel
+        did = ui::Activate(StartLayer()->Hwnd()) ? "back to Start, from Windows Search or a panel" : "Windows refused to go back to Start";
     } else {
-        OpenStart(monitor);
+        StartToggle(MonitorFromWindow(front, MONITOR_DEFAULTTOPRIMARY));
+        CloseCharms(true);   // over a Start that has closed: as the Start charm does
+        did = g_open ? "Start opened" : "Start closed";
     }
+    Log("keys: Win: %s", did);
 }
 
 void StartLostForeground() { StartForeground(GetForegroundWindow()); }   // null while it is on its way: the hook says where to

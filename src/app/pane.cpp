@@ -477,6 +477,7 @@ bool PaneKept() { return g_open && KeptForWindowsPanel(); }
 bool IsWindowsPanel(HWND w) { return IsFrom(w, {L"ShellHost.exe", L"ShellExperienceHost.exe", L"TextInputHost.exe"}); }
 bool IsSearchWindow(HWND w) { return IsFrom(w, {L"SearchHost.exe"}); }
 bool IsClickToDo(HWND w) { return IsFrom(w, {L"ClickToDo.exe"}); }
+bool IsWindowsStart(HWND w) { return IsFrom(w, {L"StartMenuExperienceHost.exe"}); }
 
 void OpenPowerMenu() {
     if (!g_open) return;

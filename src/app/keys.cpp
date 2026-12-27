@@ -1,6 +1,7 @@
 #include "keys.h"
 #include "files.h"
 #include "key_hold.h"
+#include "win_tap.h"
 #include <atomic>
 
 namespace {
@@ -8,21 +9,13 @@ HWND g_target = nullptr;
 HANDLE g_thread = nullptr;
 DWORD g_threadId = 0;
 DWORD g_swallowed = 0;   // hook thread only: the key whose press we took, so its release goes too
+WinTap g_tap;            // hook thread only
+HWND g_front = nullptr;  // hook thread only: the foreground window as Win went down
 KeyHold g_hold;
 std::atomic<ULONGLONG> g_leaveMs = 0;
 constexpr UINT kHoldMessage = WM_APP;   // to the hook's thread: a holding began, so look after its time limit
 
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
-
-// So that releasing Win doesn't open Start: Windows then sees Win with another key, not Win alone. 0xE8 is an
-// unassigned virtual key; AutoHotkey's "menu mask key" uses it for the same reason.
-void MaskWin() {
-    INPUT in[2]{};
-    in[0].type = in[1].type = INPUT_KEYBOARD;
-    in[0].ki.wVk = in[1].ki.wVk = 0xE8;
-    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(2, in, sizeof(INPUT));
-}
 
 INPUT InputOf(const HeldKey& k) {
     INPUT in{};
@@ -31,6 +24,47 @@ INPUT InputOf(const HeldKey& k) {
     in.ki.wScan = k.scan & 0xFF;
     in.ki.dwFlags = (k.up ? KEYEVENTF_KEYUP : 0) | (k.extended ? KEYEVENTF_EXTENDEDKEY : 0);
     return in;
+}
+
+// So that releasing Win doesn't open Windows' Start: Windows then sees Win with another key, not Win alone. 0xE8 is an
+// unassigned virtual key; AutoHotkey's "menu mask key" uses it for the same reason. `release`, if there is one, is Win's,
+// and goes behind that. True: Windows took all of it, so the hook must take the real release. False: it must let that one
+// through, or Win would stay down.
+bool MaskWin(const HeldKey* release = nullptr) {
+    INPUT in[3]{InputOf({0xE8, 0, false, false}), InputOf({0xE8, 0, false, true})};
+    if (release) in[2] = InputOf(*release);
+    const UINT all = release ? 3 : 2;
+    UINT sent = SendInput(all, in, sizeof(INPUT));
+    if (sent < all) sent += SendInput(all - sent, in + sent, sizeof(INPUT));   // the rest: 0xE8 doesn't stay down either
+    return sent == all;
+}
+
+// While Win was down, the foreground went from one program's window to another's. Not if one of them is ours: with Win pressed
+// twice, quickly, our Start comes or goes during the second press. Nor if there was none for a moment, on the way.
+bool FrontChanged() {
+    const auto theirs = [](HWND w) { return w && GetWindowThreadProcessId(w, nullptr) != GetWindowThreadProcessId(g_target, nullptr); };
+    const HWND now = GetForegroundWindow();
+    return now != g_front && theirs(now) && theirs(g_front);
+}
+
+// Sees every real key. True: it is the release of Win, pressed alone, and metro11's.
+bool TakesWin(const HeldKey& k, ULONGLONG now) {
+    const bool tap = g_tap.OnKey(k.vk, k.up, now);
+    if (k.vk != VK_LWIN && k.vk != VK_RWIN) return false;
+    if (!k.up) {
+        if (Held(k.vk)) return false;   // it repeats
+        g_front = GetForegroundWindow();
+        if (Held(VK_CONTROL) || Held(VK_SHIFT) || Held(VK_MENU)) g_tap.Spoil();
+        return false;
+    }
+    const WinPress press = !tap                        ? WinPress::NotAlone
+                           : FrontChanged()            ? WinPress::OtherWindow
+                           : IsHungAppWindow(g_target) ? WinPress::Hung
+                           : !MaskWin(&k)              ? WinPress::KeysRefused
+                                                       : WinPress::Ours;
+    if (press == WinPress::Ours) g_leaveMs = now;
+    PostMessageW(g_target, kKeysMessage, WPARAM(Shortcut::Start), LPARAM(press));
+    return press == WinPress::Ours;
 }
 
 // Ends a holding that is older than it may be, whatever the UI thread is doing. True: none is on any more.
@@ -47,12 +81,16 @@ bool EndOldHold(ULONGLONG now) {
 LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
     const auto* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {   // injected: MaskWin, our actions, or another tool
-        if (!(k->flags & LLKHF_UP) && (k->vkCode == VK_ESCAPE || (k->vkCode == 'S' && (Held(VK_LWIN) || Held(VK_RWIN))))) g_leaveMs = GetTickCount64();
-        // First: while keys are held, our own Win + S makes Win look down below.
-        if (g_hold.OnKey({WORD(k->vkCode), WORD(k->scanCode), (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_UP) != 0}, GetTickCount64())) return 1;
+        const HeldKey key{WORD(k->vkCode), WORD(k->scanCode), (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_UP) != 0};
+        const ULONGLONG now = GetTickCount64();
+        if (!key.up && (key.vk == VK_ESCAPE || (key.vk == 'S' && (Held(VK_LWIN) || Held(VK_RWIN))))) g_leaveMs = now;
+        // First: while keys are held, our own Win + S makes Win look down below. Win itself is never held.
+        const bool held = g_hold.OnKey(key, now), takesWin = TakesWin(key, now);   // both see every key
+        if (held || takesWin) return 1;
         const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
         // Win is read live, not tracked from its events: a Win release the hook never sees (Win+L, an elevated
-        // window in front) would leave a tracked flag stuck. We never take Win events, so the live state is current.
+        // window in front) would leave a tracked flag stuck. The live state is current: a release that we take goes to
+        // Windows again at once.
         if (!down && k->vkCode == g_swallowed) {
             g_swallowed = 0;
             return 1;
@@ -71,6 +109,7 @@ LRESULT CALLBACK Hook(int code, WPARAM wp, LPARAM lp) {
 DWORD WINAPI Run(LPVOID) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);   // answer every key at once: Windows drops hooks that answer late
     g_swallowed = 0;   // a release an earlier hook thread never saw doesn't carry over
+    g_tap = {};
     const HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, Hook, GetModuleHandleW(nullptr), 0);
     if (!hook) {
         Log("keys: can't hook the keyboard (error %lu)", GetLastError());
