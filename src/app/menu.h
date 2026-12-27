@@ -10,6 +10,10 @@ struct MenuItem {
     std::function<void()> invoke;
     bool checked = false;   // a tick before the name; every name in a menu with a tick lines up
     bool line = false;      // a thin line above it
+    // With `dismiss` it is a notification, `name` its header. They come first. None of their words get into the log.
+    std::wstring text, time;
+    std::function<void()> dismiss = nullptr;   // its X: it goes, and the menu stays open
+    bool ofNotes = false;   // an item that goes with the last notification
 };
 
 // A white popup menu (Windows 8.1's) on `monitor`, drawn at Windows' scale times `size` (the Charms, Start or Switcher size).
@@ -18,6 +22,8 @@ struct MenuItem {
 // keyboard: Up, Down, Enter, Esc; opened by `keyboard`, it starts with its first item highlighted. A tap on another
 // window of ours closes the menu without `outside`, and still reaches that window: Start ignores one that closed a menu of
 // its own (MenuClosedBy). A tap anywhere else closes it and runs `outside`. UI thread only.
+// Notifications make it wider, and it lies beside `anchor` if there is no room below or above. They scroll above their items, or
+// where the screen is too low for that, all of it does (menu_rows.h). Delete is the X of the highlighted one.
 void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std::vector<MenuItem> items, HWND owner,
               std::function<void()> outside, bool keyboard = false);
 // Gives the foreground back to `owner` first, if the menu has it. Choosing an item closes the menu this way, at once,

@@ -292,6 +292,8 @@ void BuildLiveTiles(const std::vector<TileView>& before) {
     KeepBeat();
 }
 
+const std::vector<Note>& TileNotes(int tile) { return g_live[size_t(tile)].notes; }
+
 ui::wuc::SpriteVisual FlatTile(int tile) {
     const LiveTile& l = g_live[size_t(tile)];
     if (!l.on.label) return TileViews()[size_t(tile)].visual;

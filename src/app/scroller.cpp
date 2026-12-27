@@ -30,12 +30,12 @@ Scroller::Scroller() {
 
 void Scroller::SetEnd(float end) { tracker_.MaxPosition({std::max(0.0f, end), 0, 0}); }
 
-void Scroller::Carry(const wuc::Visual& page, float scale) const {
+void Scroller::Carry(const wuc::Visual& page, float scale, const wchar_t* channel) const {   // the tracker's own is X either way
     const auto follow = ui::Compositor().CreateExpressionAnimation(
         L"-Round(Clamp(tracker.Position.X, tracker.MinPosition.X, tracker.MaxPosition.X) * scale) / scale");
     follow.SetReferenceParameter(L"tracker", tracker_);
     follow.SetScalarParameter(L"scale", scale);
-    page.StartAnimation(L"Offset.X", follow);
+    page.StartAnimation(channel, follow);
 }
 
 float Scroller::End() const { return tracker_.MaxPosition().x; }

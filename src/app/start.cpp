@@ -853,6 +853,12 @@ void SortAllApps(bool byDate) {
     RedrawStart();   // the button says the order
 }
 
+void OpenTile(TileRef tile) {
+    const auto& all = TileViews();
+    const auto at = std::find_if(all.begin(), all.end(), [tile](const TileView& t) { return t.ref == tile; });
+    if (at != all.end()) InvokeTile(int(at - all.begin()));
+}
+
 void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const wchar_t* by,
                     const std::function<void(HWND splash, WPARAM launch)>& open) {
     const auto apps = Apps();

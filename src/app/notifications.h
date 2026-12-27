@@ -17,7 +17,7 @@ void RemoveNotes(std::vector<uint32_t> ids);         // from Windows' list too; 
 // If its app is asked (Opens::Activator), its windows count too:
 // - It is open, and fails or doesn't answer for 0.5 s: its window comes forward instead, as by a tap on its tile.
 // - It isn't, but has come up by itself when it fails or the 5 s are over, as from the tray: it is left alone.
-// - It answers within 0.5 s, but then the foreground is still ours, so nothing has opened: its window comes forward, or if it has
-//   none 1.5 s after the tap either, it starts.
+// - It answers within 0.5 s, but then the foreground is still ours, so nothing has opened: its window comes forward. If it has none,
+//   the same 1.5 s after the tap, but without a window then it starts.
 // If the window or the start fails too, `splash` gets kLaunchFailedMessage.
 void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);

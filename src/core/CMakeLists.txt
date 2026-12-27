@@ -110,3 +110,6 @@ metro11_test(foreground_news_test)   # the same
 target_sources(metro11_core PRIVATE toast.cpp tile_turns.cpp)
 metro11_test(toast_test)
 metro11_test(tile_turns_test)
+
+target_sources(metro11_core PRIVATE menu_rows.cpp)
+metro11_test(menu_rows_test)

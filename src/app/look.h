@@ -57,6 +57,12 @@ inline constexpr uint32_t kMenuColor = 0xFFFFFFFF, kMenuTextColor = 0xFF000000;
 inline constexpr uint32_t kMenuHover = 0x1F000000, kMenuPressed = 0x40000000;   // laid over an item
 inline constexpr float kMenuTick = 16, kMenuTickColumn = 28;   // the tick's size; how far it moves the names to the right [C]
 inline constexpr uint32_t kMenuLine = 0x33000000;   // between groups of items [C]
+// A tile's notifications at the top of its menu, as the mockup the user chose [U]: the menu's width then; the height of one,
+// with a header and a line of text; from the menu's right edge to the texts, and from the time to the header.
+inline constexpr float kMenuNotesWidth = 340, kMenuNote = 56, kMenuNotePadY = 8, kMenuNoteLine = 20;
+inline constexpr float kMenuNoteRight = 52, kMenuTimeGap = 12;
+inline constexpr float kMenuX = 44, kMenuXGlyph = 12;   // the X at the right edge: its width, as high as the notification; its size
+inline constexpr uint32_t kMenuNoteColor = 0xFF444444, kMenuTimeColor = 0xFF777777, kMenuXColor = 0xFF555555;
 
 // Start screen (spec 9.5): Windows 8.1's grid (start_grid.h) on a page 120 DIP in from the left (Microsoft's layout
 // docs); the rest are starting values from the Windhawk 8.1 Start mod, for Plan 6 to measure.
@@ -117,6 +123,7 @@ inline constexpr wchar_t kPower = 0xE7E8, kKeyboard = 0xE765, kProject = 0xEBC6,
 inline constexpr wchar_t kDesktop = 0xE7F4;   // TVMonitor, for the Desktop tile
 inline constexpr wchar_t kTick = 0xE73E;      // CheckMark
 inline constexpr wchar_t kMinus = 0xE738;     // Remove
+inline constexpr wchar_t kCancel = 0xE711;    // an X
 inline constexpr wchar_t kChevron = 0xE70D;   // ChevronDown
 inline constexpr wchar_t kDown = 0xE1FD, kUp = 0xE110;   // these two are kSymbolFont's
 }   // namespace glyph

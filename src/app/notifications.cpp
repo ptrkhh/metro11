@@ -426,14 +426,18 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch) {
         bool starts = false;     // the app, as by ShellOpen; neither: it is left alone
         if (asks && SUCCEEDED(hr)) {
             // Some apps take it and show nothing. Then the foreground is still ours: not ui::IsOurs, which goes by the thread.
+            const auto ours = [] {
+                DWORD front = 0;   // stays 0 if nothing has it: it is on its way to what has opened
+                GetWindowThreadProcessId(GetForegroundWindow(), &front);
+                return front == GetCurrentProcessId();
+            };
             std::this_thread::sleep_until(start + kLookTime);
-            DWORD front = 0;   // stays 0 if nothing has it: it is on its way to what has opened
-            GetWindowThreadProcessId(GetForegroundWindow(), &front);
-            if (front == GetCurrentProcessId() && !(window = its())) {
+            if (ours() && !(window = its())) {
                 std::this_thread::sleep_until(start + kLookAgainTime);   // its first window may be on its way
-                window = its();
-                starts = !window;
-                if (window && window == GetAncestor(GetForegroundWindow(), GA_ROOTOWNER)) window = nullptr;
+                if (ours()) {   // else something has opened by now, or the user has gone on
+                    window = its();
+                    starts = !window;
+                }
             }
         } else {
             // An app that is open may never answer: Windows starts its program once more, which hands over to the first and ends.

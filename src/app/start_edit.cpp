@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -14,10 +15,13 @@
 #include "files.h"
 #include "launch.h"
 #include "layout_edit.h"
+#include "live_tiles.h"
 #include "look.h"
 #include "menu.h"
+#include "menu_rows.h"
 #include "motion.h"
 #include "name_box.h"
+#include "notifications.h"
 #include "same_text.h"
 #include "start.h"
 #include "start_grid.h"
@@ -201,6 +205,16 @@ void AddAppItems(std::vector<MenuItem>& items, const App& app, std::optional<Til
     items.push_back({L"Open file location", [app, tile] { ShowAppFolder(app, tile); }});
     items.push_back({L"Run as administrator", [app] { RunAppAsAdmin(app); }});
 }
+
+// A notification of `app` in its tile's menu. It has its own copy: a tap opens just this one, also if it has gone since.
+MenuItem NoteItem(const Note& note, const std::wstring& app, TileRef tile, int64_t now) {
+    const auto open = [note, app, tile] {
+        RemoveNotes({note.id});
+        if (note.opens == Note::Opens::App) return OpenTile(tile);
+        OpenBehindFlip(app, tile, app.c_str(), [&](HWND splash, WPARAM launch) { OpenNote(note, app, splash, launch); });
+    };
+    return {.name = note.header, .invoke = open, .text = note.text, .time = TimeAgo(note.arrived, now), .dismiss = [id = note.id] { RemoveNotes({id}); }};
+}
 }   // namespace
 
 bool LoadStartLayout() {
@@ -314,15 +328,28 @@ void OpenTileMenu(int tile, bool keyboard) {
     const auto size = [&](const wchar_t* name, TileSize s) {
         return MenuItem{name, [ref, s] { ChangeLayout([ref, s](StartLayout& l) { ResizeTile(l, ref, s); }); }, t.size == s};
     };
-    std::vector<MenuItem> items{size(L"Small", TileSize::Small), size(L"Medium", TileSize::Medium),
-                                size(L"Wide", TileSize::Wide), size(L"Large", TileSize::Large)};
-    if (t.app != kDesktopTile)
-        items.push_back({L"Always open a new window", [ref, on = !t.newWindow] {
-            ChangeLayout([ref, on](StartLayout& l) {
-                if (ref.group < l.groups.size() && ref.tile < l.groups[ref.group].tiles.size())
-                    l.groups[ref.group].tiles[ref.tile].newWindow = on;
+    const auto turn = [&](bool Tile::*what) {   // on, or off again
+        return [ref, what, on = !(t.*what)] {
+            ChangeLayout([=](StartLayout& l) {
+                if (ref.group < l.groups.size() && ref.tile < l.groups[ref.group].tiles.size()) l.groups[ref.group].tiles[ref.tile].*what = on;
             });
-        }, t.newWindow, true});
+        };
+    };
+    const bool desktop = t.app == kDesktopTile;
+    std::vector<MenuItem> items;
+    std::vector<uint32_t> ids;
+    for (const Note& n : TileNotes(tile)) {
+        items.push_back(NoteItem(n, t.app, ref, std::time(nullptr)));
+        ids.push_back(n.id);
+    }
+    if (!ids.empty()) items.push_back({.name = L"Clear notifications", .invoke = [ids] { RemoveNotes(ids); }, .line = true, .ofNotes = true});
+    if (!desktop) items.push_back({t.liveOff ? L"Turn live tile on" : L"Turn live tile off", turn(&Tile::liveOff)});
+    items.push_back(size(L"Small", TileSize::Small));
+    items.back().line = !desktop;
+    items.push_back(size(L"Medium", TileSize::Medium));
+    items.push_back(size(L"Wide", TileSize::Wide));
+    items.push_back(size(L"Large", TileSize::Large));
+    if (!desktop) items.push_back({L"Always open a new window", turn(&Tile::newWindow), t.newWindow, true});
     const auto apps = Apps();
     if (const App* app = FindApp(*apps, t.app)) AddAppItems(items, *app, ref);   // not the Desktop tile, nor an app uninstalled just now
     items.push_back({L"Unpin from Start", [ref] { ChangeLayout([ref](StartLayout& l) { UnpinTile(l, ref); }); }, false, true});

@@ -24,6 +24,7 @@ void OnAppsChanged();                 // kAppsMessage: the app list or its icons
 void WarmStart(HWND app);             // mode start: load the layout, ask for the app list
 void RefreshStartApps();              // RefreshApps with the pinned apps. Only once the mode has started
 void SortAllApps(bool byDate);        // the choice is saved, and All Apps begins from its start again
+void OpenTile(TileRef tile);          // as a tap on it; nothing if it isn't shown any more
 // For an app's menu: `open` opens something in another app, `by` (an Apps folder ID), and Start closes. The tile the menu was
 // at, or without one the row of `app`, flips to the splash of `by`; `open` gets that splash, see OpenSplash. If one of them
 // isn't there any more, `open` runs without a splash.
