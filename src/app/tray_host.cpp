@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 #include "files.h"
+#include "icon_asking.h"
 #include "images.h"
 #include "taskbar.h"
 
@@ -19,10 +20,8 @@ constexpr wchar_t kClass[] = L"Shell_TrayWnd";
 constexpr UINT kExplorerMs = 2000;       // Explorer's time to answer a message
 constexpr UINT kSilentMs = 50;           // the same, for kExplorerMs after it has let all of that pass, and while we stop
 constexpr UINT kWatchMs = 100;
-constexpr ULONGLONG kAskMs = 1000;       // from making the window, or from what Explorer missed, to asking the programs for their icons
 constexpr ULONGLONG kDropMs = 2000;      // between two looks for programs that ended without taking their icon away
 constexpr ULONGLONG kClickedMs = 5000;   // a program clicked in our box is told our place for so long
-constexpr int kMostLines = 500;          // in the log, of icons that come and go: some programs add and remove theirs all day
 
 // The UI thread's.
 HWND g_app = nullptr;
@@ -35,8 +34,8 @@ std::atomic<HWND> g_window = nullptr;   // set by the icons' thread
 // The icons' thread's alone, so without a lock. Another program's message can only come in while the thread waits in
 // SendMessageTimeoutW, and nothing that changes these does.
 TrayIcons g_icons;
-ULONGLONG g_ask = 0;     // the programs are to be asked for their icons, kAskMs after this. 0: no
-bool g_missed = false;   // because Explorer didn't answer: it may lack one
+IconAsking g_asking;       // when to ask the programs for their icons
+HWND g_seen = nullptr;     // the Explorer window that is about
 std::map<uint32_t, std::wstring> g_programs;   // by window: a program's name, for the log also after its end
 
 // Both threads', and only ever held to copy.
@@ -65,13 +64,22 @@ std::wstring ProgramOf(uint32_t window) {   // its file name. Not maximizer.h's 
     return name;
 }
 
+// Lines that could come all day: some programs add and remove their icon again and again, and an Explorer may never answer.
+struct FewLines {
+    const char* about;
+    int left;   // in this run of metro11
+    template <class... A> void operator()(const char* format, A... a) {
+        if (left <= 0) return;
+        Log(format, a...);
+        if (--left == 0) Log("icons: no more lines about %s", about);
+    }
+};
+FewLines g_logChange{"icons that come and go", 500}, g_logAsking{"asking Explorer and the programs", 100};
+
 // After a change: a line in the log for each that came or went, and a copy for the UI thread.
 void Publish() {
-    static int lines = 0;
     const auto say = [](const TrayIcon& i, const char* what) {
-        if (lines >= kMostLines) return;
-        Log("icons: %ls %s, version %u, %s", g_programs[i.window].c_str(), what, i.version, i.Shown() ? "shown" : "not shown");
-        if (++lines == kMostLines) Log("icons: that was line %d, so no more of these", kMostLines);
+        g_logChange("icons: %ls %s, version %u, %s", g_programs[i.window].c_str(), what, i.version, i.Shown() ? "shown" : "not shown");
     };
     const std::vector<TrayIcon>& now = g_icons.All();
     for (const TrayIcon& i : now) {
@@ -123,11 +131,11 @@ std::optional<LRESULT> OurPlace(const WhereQuestion& q) {
 //   which so many programs could do at once. So nothing comes in while an icon's message waits: the others stand in line.
 // - During a hang of Explorer each of them would then wait for all before it. So after a whole kExplorerMs without an answer the
 //   next ones are short. 40 programs at once waited 6.3 s at most, 60 of them 7.5 s; Shell_NotifyIcon itself gives a hung
-//   Explorer 7 s, or as long as Windows doesn't notice the hang. What is lost by it is asked for again: g_missed.
+//   Explorer 7 s, or as long as Windows doesn't notice the hang. What is lost by it is asked for again: g_asking.
 // Any other message lets one more in: Explorer may have to send us one before it can answer, and must not wait for us.
 std::optional<LRESULT> AskExplorer(HWND explorer, UINT msg, WPARAM wp, LPARAM lp, bool icon) {
     static HWND asked = nullptr;   // the rest is about this one
-    static ULONGLONG silent = 0;   // when it last let a whole kExplorerMs pass; 0: it has answered since
+    static ULONGLONG silent = 0;   // when it last let a whole kExplorerMs pass; 0: it has answered since, more than a WM_NULL
     static bool said = false;
     static int nested = 0;
     if (std::exchange(asked, explorer) != explorer) {
@@ -144,11 +152,13 @@ std::optional<LRESULT> AskExplorer(HWND explorer, UINT msg, WPARAM wp, LPARAM lp
     const DWORD error = GetLastError();
     --nested;
     if (ok) {
-        silent = 0;
-        said = false;
+        if (msg != WM_NULL) {
+            silent = 0;
+            said = false;
+        }
         return LRESULT(answer);
     }
-    if (!std::exchange(said, true)) Log("icons: Explorer doesn't answer (message %u, error %lu)", msg, error);
+    if (!std::exchange(said, true)) g_logAsking("icons: Explorer doesn't answer (message %u, error %lu)", msg, error);
     if (!brief && GetTickCount64() - start >= kExplorerMs - 50) silent = GetTickCount64();   // 50: the clock goes in steps of 16
     return std::nullopt;
 }
@@ -171,10 +181,9 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (const HWND explorer = FindTaskbar()) answer = AskExplorer(explorer, msg, wp, lp, icon);
         else DestroyWindow(hwnd);   // now, not at the next look: a new Explorer must not find it, and messages come before timers
         if (!data || data->dwData != 1) return answer.value_or(0);
-        if (!answer) {
-            g_missed = true;
-            g_ask = GetTickCount64();
-        }
+        // ponytail: a NIM_MODIFY or NIM_DELETE that Explorer missed isn't made up for in its own list: Windows' taskbar shows an
+        // old picture until that program's next change. We would have to send it ourselves, from our list.
+        if (!answer) g_asking.Missed(GetTickCount64());
         const unsigned changes = g_icons.Changes();
         const bool taken = g_icons.OnData(data->lpData, data->cbData, answer ? std::optional(*answer != 0) : std::nullopt, Draw);
         if (g_icons.Changes() != changes) Publish();
@@ -187,8 +196,7 @@ LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 // As Explorer does. Not to our own process: there it means that Explorer has restarted.
 void AskForIcons() {
-    g_ask = 0;
-    g_missed = false;
+    g_asking.Asked();
     EnumWindows(
         [](HWND w, LPARAM) -> BOOL {
             DWORD pid = 0;
@@ -197,7 +205,7 @@ void AskForIcons() {
             return TRUE;
         },
         0);
-    Log("icons: asked the programs for theirs");
+    g_logAsking("icons: asked the programs for theirs");
 }
 
 // The window is there while Explorer's taskbar is, no longer: an Explorer that starts and finds it may take itself for a second
@@ -218,6 +226,8 @@ void Watch() {
     }
     RECT at{}, mine{};
     GetWindowRect(explorer, &at);
+    if (std::exchange(g_seen, explorer) != explorer) g_asking.NewExplorer(now);
+    else if (!window) g_asking.Missed(now);   // someone closed ours: what came since went past it
     if (!window) {
         window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClass, kIconsWindowName, WS_POPUP, at.left,
                                  at.top, at.right - at.left, at.bottom - at.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -227,7 +237,6 @@ void Watch() {
         }
         ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, nullptr);   // from sandboxed programs too
         g_window = window;
-        g_ask = now;
         failed = false;
         Log("icons: the window is there");
     }
@@ -236,9 +245,9 @@ void Watch() {
     if (!first || !EqualRect(&at, &mine))
         SetWindowPos(window, HWND_TOPMOST, at.left, at.top, at.right - at.left, at.bottom - at.top,
                      SWP_NOACTIVATE | (first ? SWP_NOZORDER : 0u));
-    if (!g_ask || now - g_ask < kAskMs) return;
+    if (!g_asking.Due(now)) return;
     if (AskExplorer(explorer, WM_NULL, 0, 0, true)) AskForIcons();   // it can take them now
-    else g_ask = GetTickCount64();
+    else g_asking.Later(GetTickCount64());
 }
 
 DWORD WINAPI Run(LPVOID) {
@@ -256,8 +265,9 @@ DWORD WINAPI Run(LPVOID) {
     }
     KillTimer(nullptr, timer);
     if (g_window) DestroyWindow(g_window);
-    if (g_missed) AskForIcons();   // from now on they go straight to Explorer
-    g_ask = 0;
+    if (g_asking.Missing()) AskForIcons();   // from now on they go straight to Explorer
+    g_asking = {};
+    g_seen = nullptr;
     g_icons = {};   // what changes from now on isn't seen
     g_programs.clear();
     const std::lock_guard lock(g_lock);
