@@ -35,9 +35,8 @@ struct TileTurns {
     unsigned moment = 0;     // the beat of every kFaceBeats at which it moves on
     bool news = false;       // the newest notification hasn't been a face yet, so it is the next one
     bool Due(unsigned beat) const { return beat % kFaceBeats == moment; }
-    // There are `notes` now. True: it moves on at once, for what came while Start was seen, and the turns go on from there.
-    bool Changed(size_t notes, const News& what, unsigned beat);
-    void Next(size_t notes);
+    bool Changed(size_t notes, const News& what);   // there are `notes` now. True: it moves on at once, for what came while Start was seen
+    void Next(size_t notes, unsigned beat);         // it moves on now, and its turns go on from there
     void Newest(size_t notes);   // with Windows' "Animation effects" off: it stays there
     void Resize(int each);       // the face that has the first of what it showed
 };

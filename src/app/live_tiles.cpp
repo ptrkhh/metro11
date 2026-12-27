@@ -7,6 +7,7 @@
 #include <utility>
 #include "apps.h"
 #include "apps_page.h"
+#include "edges.h"
 #include "look.h"
 #include "motion.h"
 #include "notifications.h"
@@ -20,7 +21,7 @@ namespace wuc = winrt::Windows::UI::Composition;
 
 constexpr UINT kBeatMs = 1000;
 constexpr double kStepMs = 2;    // a step begins no tile after this long, as in apps_page.cpp
-constexpr UINT kLiftMs = 100;    // how often a step that waits for a finger to lift looks
+constexpr UINT kLiftMs = 100;    // how often a step that waits for a finger to go looks
 constexpr ULONGLONG kFrames = 100;   // so much longer than kPeekMs, and a slide is surely over
 
 struct Layers {   // what lies on a tile that has notifications. They are its visual's, so a build throws them away with that
@@ -54,6 +55,18 @@ UINT_PTR g_beatTimer = 0, g_stepTimer = 0;
 bool EffectsOn() {   // Windows' "Animation effects"
     BOOL on = TRUE;
     return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) || on;
+}
+
+// A finger on any window of any program's, or a button held down on Start: then nothing is drawn, and no tile moves on. Most
+// drawings take under 2 ms, but now and then Windows takes over 10, to make room for one.
+bool Held() { return StartPressed() || TouchedLately(); }
+
+// These are on its face now. The one way to change that: a kept drawing always shows what `shown` says. False: they were already.
+bool Show(LiveTile& l, std::vector<Note> notes) {
+    if (notes == l.shown) return false;
+    l.shown = std::move(notes);
+    l.face = {};
+    return true;
 }
 
 bool Small(const LiveTile& l) { return l.look.size == TileSize::Small; }
@@ -134,9 +147,13 @@ void Dress(size_t i) {
     tile.Children().InsertAtTop(label);
 }
 
-void Rest(size_t i) {   // the last face is where it belongs; the others go, with their pictures
+void KeepFaces(Layers& on, size_t last) {   // the others go, with their pictures
+    for (; on.faces.size() > last; on.faces.erase(on.faces.begin())) on.strip.Children().Remove(on.faces.front());
+}
+
+void Rest(size_t i) {   // the last face is where it belongs
     Layers& on = g_live[i].on;
-    for (; on.faces.size() > 1; on.faces.erase(on.faces.begin())) on.strip.Children().Remove(on.faces.front());
+    KeepFaces(on, 1);
     on.strip.StopAnimation(L"Offset.Y");
     on.strip.Offset({0, 0, 0});
     on.faces.back().Offset({0, 0, 0});
@@ -149,11 +166,9 @@ void TurnTile(size_t i) {
     LiveTile& l = g_live[i];
     if (!l.on.strip || ZoomedOut() || OnAppsPage()) return;   // there it stays as it is; what is new is still its next face
     const bool moves = EffectsOn();
-    moves ? l.turns.Next(l.notes.size()) : l.turns.Newest(l.notes.size());
-    std::vector<Note> next = OnFace(l.notes, l.turns.turns);
-    if (next == l.shown) return;
-    l.shown = std::move(next);
-    l.face = {};
+    moves ? l.turns.Next(l.notes.size(), g_beat) : l.turns.Newest(l.notes.size());
+    if (!Show(l, OnFace(l.notes, l.turns.turns))) return;
+    KeepFaces(l.on, 2);   // in the middle of a slide those two are seen. An app that sends one after the other never lets it rest
     const wuc::SpriteVisual face = Draw(l, DrawFace, l.face);
     l.on.faces.push_back(face);
     l.on.strip.Children().InsertAtTop(face);
@@ -176,16 +191,14 @@ void KeepBeat() {   // only while a tile takes turns
     else if (!g_beatTimer) g_beatTimer = SetTimer(nullptr, 0, kBeatMs, OnBeat);
 }
 
-// What waits, for about kStepMs; the rest soon. Nothing while a finger is down, on a tile, dragging one, or scrolling: most drawings
-// take under 2 ms, but now and then Windows takes over 10, to make room for one.
-void Step() {
-    const bool pressed = StartPressed();
+void Step() {   // what waits, for about kStepMs; the rest soon, or once the finger has gone
+    const bool held = Held();
     const auto start = std::chrono::steady_clock::now();
     for (size_t i = 0; i < g_live.size(); ++i) {
         LiveTile& l = g_live[i];
         if (!l.redo && !l.turn) continue;
-        if (pressed || std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > kStepMs) {
-            g_stepTimer = SetTimer(nullptr, g_stepTimer, pressed ? kLiftMs : USER_TIMER_MINIMUM, OnStep);
+        if (held || std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > kStepMs) {
+            g_stepTimer = SetTimer(nullptr, g_stepTimer, held ? kLiftMs : USER_TIMER_MINIMUM, OnStep);
             return;
         }
         if (std::exchange(l.redo, false)) Dress(i);
@@ -199,10 +212,11 @@ void CALLBACK OnStep(HWND, UINT, UINT_PTR, DWORD) { Step(); }
 
 void CALLBACK OnBeat(HWND, UINT, UINT_PTR, DWORD) {
     ++g_beat;
+    const bool held = Held();
     for (size_t i = 0; i < g_live.size(); ++i) {
         LiveTile& l = g_live[i];
         if (l.on.slides && GetTickCount64() >= l.on.slides) Rest(i);
-        if (l.on.strip && l.turns.Due(g_beat) && !StartPressed()) l.turn = true;
+        if (l.on.strip && l.turns.Due(g_beat) && !held) l.turn = true;
     }
     Step();
 }
@@ -225,7 +239,7 @@ void Deal(int64_t since) {   // g_notes to their tiles. What came after `since` 
         if (notes[i] == l.notes) continue;
         const News news = WhatIsNew(l.notes, notes[i], since);
         l.notes = std::move(notes[i]);
-        if (l.turns.Changed(l.notes.size(), news, g_beat) || !effects) l.turn = true;
+        if (l.turns.Changed(l.notes.size(), news) || !effects) l.turn = true;
         l.redo = true;
     }
 }
@@ -256,7 +270,7 @@ void BuildLiveTiles(const std::vector<TileView>& before) {
         const int each = TileViews()[i].look.size == TileSize::Large ? look::kNotesLarge : 1;
         if (l.turns.turns.each != each) {
             l.turns.Resize(each);
-            l.shown = OnFace(l.notes, l.turns.turns);
+            Show(l, OnFace(l.notes, l.turns.turns));
         }
         if (l.look != TileViews()[i].look) l.face = l.label = {};
         l.look = TileViews()[i].look;
@@ -268,13 +282,10 @@ void BuildLiveTiles(const std::vector<TileView>& before) {
         l.redo = l.turn = false;
         if (Small(l) || l.notes.empty()) {   // small, or its notifications have gone, or were switched off
             l.turns.turns.face = 0;
-            l.shown.clear();
+            Show(l, {});
         } else if (!effects) {
             l.turns.Newest(l.notes.size());
-            if (std::vector<Note> newest = OnFace(l.notes, l.turns.turns); newest != l.shown) {
-                l.shown = std::move(newest);
-                l.face = {};
-            }
+            Show(l, OnFace(l.notes, l.turns.turns));
         }
         if (!l.notes.empty()) Dress(i);
     }

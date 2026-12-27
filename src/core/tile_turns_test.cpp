@@ -50,24 +50,27 @@ void NewsTest() {
 void TileTurnsTest() {
     // New since the last time: the newest is the next face, at the tile's own moment; then they go on from there.
     TileTurns t{.turns = {.face = 3}, .moment = 2};
-    CHECK(!t.Changed(6, {2, false}, 7) && t.turns.face == 3 && t.moment == 2);
-    t.Next(6); CHECK(t.turns.face == 1);
-    t.Next(6); CHECK(t.turns.face == 2);
+    CHECK(!t.Changed(6, {2, false}) && t.turns.face == 3);
+    t.Next(6, 8); CHECK(t.turns.face == 1 && t.moment == 2);
+    t.Next(6, 14); CHECK(t.turns.face == 2 && t.moment == 2);
     // New while Start is seen: at once, and the next face 6 beats later.
-    CHECK(t.Changed(7, {1, true}, 9) && t.moment == 3 && !t.Due(10) && t.Due(15));
-    t.Next(7); CHECK(t.turns.face == 1);
+    CHECK(t.Changed(7, {1, true}));
+    t.Next(7, 15); CHECK(t.turns.face == 1 && t.moment == 3 && !t.Due(16) && !t.Due(20) && t.Due(21));
+    // It had to wait, for a finger: the 6 beats begin once it is there.
+    CHECK(t.Changed(8, {1, true}) && t.moment == 3);
+    t.Next(8, 20); CHECK(t.turns.face == 1 && !t.Due(21) && !t.Due(25) && t.Due(26));
     // It couldn't move then: still the next face, also if another one goes meanwhile.
     t.turns.face = 4;
-    CHECK(t.Changed(8, {1, true}, 9) && !t.Changed(7, {}, 10));
-    t.Next(7); CHECK(t.turns.face == 1);
+    CHECK(t.Changed(9, {1, true}) && !t.Changed(8, {}));
+    t.Next(8, 26); CHECK(t.turns.face == 1);
     // All gone: the icon is next, and nothing is news any more.
     t.turns.face = 1;
-    CHECK(!t.Changed(8, {1, false}, 11) && !t.Changed(0, {}, 11));
-    t.Next(0); CHECK(t.turns.face == 0);
-    t.Changed(2, {}, 11); t.turns.face = 1; t.Next(2); CHECK(t.turns.face == 2);
+    CHECK(!t.Changed(8, {1, false}) && !t.Changed(0, {}));
+    t.Next(0, 32); CHECK(t.turns.face == 0);
+    t.Changed(2, {}); t.turns.face = 1; t.Next(2, 38); CHECK(t.turns.face == 2);
     // "Animation effects" off.
-    t.Changed(3, {1, false}, 11); t.Newest(3); CHECK(t.turns.face == 1);
-    t.Next(3); CHECK(t.turns.face == 2);   // on again: it was seen
+    t.Changed(3, {1, false}); t.Newest(3); CHECK(t.turns.face == 1);
+    t.Next(3, 44); CHECK(t.turns.face == 2);   // on again: it was seen
     t.Newest(0); CHECK(t.turns.face == 0);
     // Another size: the face that has the first of those it showed.
     t.turns.face = 5; t.Resize(3); CHECK(t.turns.each == 3 && t.turns.face == 2);

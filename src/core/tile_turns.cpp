@@ -19,15 +19,14 @@ News WhatIsNew(const std::vector<Note>& was, const std::vector<Note>& now, int64
     return news;
 }
 
-bool TileTurns::Changed(size_t notes, const News& what, unsigned beat) {
+bool TileTurns::Changed(size_t notes, const News& what) {
     turns.Changed(notes);
     news = notes && (news || what.added);
-    if (!what.seen) return false;
-    moment = beat % kFaceBeats;
-    return true;
+    return what.seen;
 }
 
-void TileTurns::Next(size_t notes) {
+void TileTurns::Next(size_t notes, unsigned beat) {
+    moment = beat % kFaceBeats;
     if (std::exchange(news, false)) turns.Arrived(1);
     else turns.Next(notes);
 }
