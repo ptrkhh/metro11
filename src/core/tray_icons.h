@@ -26,8 +26,10 @@ struct TrayIcon {
 class TrayIcons {
 public:
     using Draw = std::function<std::shared_ptr<const Pixels>(uint32_t icon)>;   // the program's icon handle, only good now
-    // What Shell_NotifyIcon sends: WM_COPYDATA with dwData 1. `explorer`: what Explorer answered. Returns what to answer the program.
-    bool OnData(const void* data, size_t size, bool explorer, const Draw& draw);
+    // What Shell_NotifyIcon sends: WM_COPYDATA with dwData 1. `explorer`: what Explorer answered; none: it didn't. Returns what to
+    // answer the program: Explorer's answer (none: no), but yes to an added icon that Explorer says it has already. The list
+    // follows the program either way.
+    bool OnData(const void* data, size_t size, std::optional<bool> explorer, const Draw& draw);
     bool Drop(const std::function<bool(uint32_t window)>& alive);   // those whose window has gone. True: some
     const std::vector<TrayIcon>& All() const { return icons_; }     // in the order they came
     unsigned Changes() const { return changes_; }                   // goes up with every change that can be seen

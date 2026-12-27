@@ -9,7 +9,7 @@
 // icons too. It is only there while Explorer's taskbar is. All below: UI thread only.
 inline constexpr UINT kIconsMessage = WM_APP + 13;   // posted to the app's window when something that can be seen changed; never a second one before IconsNow
 void StartTrayHost(HWND app);
-void StopTrayHost();                                 // takes milliseconds; while Explorer hangs, 4 s at most
+void StopTrayHost();                                 // while Explorer hangs: 4 s at most, and 0.06 s for each program that waits for it
 std::vector<TrayIcon> IconsNow();                    // those to show
 struct IconPlace {
     uint32_t window, id;

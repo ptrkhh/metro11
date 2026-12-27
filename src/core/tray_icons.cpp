@@ -5,6 +5,7 @@
 
 namespace {
 constexpr DWORD kSignature = 0x34753423;
+constexpr size_t kMostIcons = 256;
 
 // What comes with dwData 1, the same from 32- and 64-bit programs: the two, then NOTIFYICONDATAW as a 32-bit program has
 // it. Older programs send less of it.
@@ -47,13 +48,13 @@ bool TrayIcon::Shown() const {
     return !hidden && callback && !explorers;
 }
 
-// ponytail: no limit on the number of icons; a program of the same user that floods us can do worse anyway.
-bool TrayIcons::OnData(const void* data, size_t size, bool explorer, const Draw& draw) {
-    if (!data || size < sizeof(Head) + offsetof(Data, tip)) return explorer;
+bool TrayIcons::OnData(const void* data, size_t size, std::optional<bool> explorer, const Draw& draw) {
+    const bool yes = explorer.value_or(false);
+    if (!data || size < sizeof(Head) + offsetof(Data, tip)) return yes;
     const auto* const bytes = static_cast<const uint8_t*>(data);
     Head head;
     std::memcpy(&head, bytes, sizeof head);
-    if (head.signature != kSignature) return explorer;
+    if (head.signature != kSignature) return yes;
     Data d{};   // what wasn't sent stays zero
     std::memcpy(&d, bytes + sizeof head, std::min(size - sizeof head, sizeof d));
 
@@ -64,23 +65,24 @@ bool TrayIcons::OnData(const void* data, size_t size, bool explorer, const Draw&
     case NIM_ADD:
         break;
     case NIM_MODIFY:
-        if (!known && !explorer) return false;   // the program must add it
+        if (!known && !yes) return false;   // the program must add it
         break;
     case NIM_SETVERSION:
-        if (!known) return explorer;
-        if (icons_[at].version != d.version) {
+        if (known && icons_[at].version != d.version) {
             icons_[at].version = d.version;
             ++changes_;
         }
-        return true;
+        return yes;
     case NIM_DELETE:
-        if (!known) return explorer;
-        icons_.erase(icons_.begin() + at);
-        ++changes_;
-        return true;
+        if (known) {
+            icons_.erase(icons_.begin() + at);
+            ++changes_;
+        }
+        return yes;
     default:
-        return explorer;
+        return yes;
     }
+    if (!known && icons_.size() >= kMostIcons) return yes;
 
     if (!known) icons_.emplace_back();
     TrayIcon& icon = icons_[at];
@@ -94,7 +96,7 @@ bool TrayIcons::OnData(const void* data, size_t size, bool explorer, const Draw&
     if (d.flags & NIF_STATE && d.stateMask & NIS_HIDDEN) icon.hidden = d.state & NIS_HIDDEN;
     if (!(d.flags & NIF_INFO) && (d.version == 3 || d.version == NOTIFYICON_VERSION_4)) icon.version = d.version;   // else a balloon's time
     if (!known || icon != before) ++changes_;
-    return true;
+    return head.message == NIM_ADD ? explorer.has_value() : yes;   // added: it may have it already, and then says no
 }
 
 bool TrayIcons::Drop(const std::function<bool(uint32_t window)>& alive) {

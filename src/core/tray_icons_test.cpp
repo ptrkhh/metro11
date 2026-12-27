@@ -3,6 +3,7 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <random>
 #include "check.h"
 #include "tray_icons.h"
@@ -63,11 +64,12 @@ void Garbage(const TrayIcons::Draw& draw) {
         uint8_t* const last = pages + page - size;
         std::memcpy(last, bytes, size);
         for (const uint8_t* data : {static_cast<const uint8_t*>(heap.get()), static_cast<const uint8_t*>(last)}) {
-            t.OnData(data, size, random() % 2 != 0, draw);
+            const auto answer = random() % 3;
+            t.OnData(data, size, answer < 2 ? std::optional(answer == 1) : std::nullopt, draw);
             ParseWhere(data, size);
         }
     }
-    CHECK(!t.All().empty());   // some got in
+    CHECK(!t.All().empty() && t.All().size() <= 256);   // some got in
     for (const TrayIcon& i : t.All()) CHECK(i.tip.size() <= 128);
     VirtualFree(pages, 0, MEM_RELEASE);
 }
@@ -85,12 +87,12 @@ int main() {
     CHECK(t.OnData(&add, sizeof add, false, draw));            // Explorer has it already and says no: yes all the same
     CHECK(t.All().size() == 1 && t.All()[0].Shown() && t.All()[0].tip == L"one" && t.All()[0].version == 0 && draws == 1);
     Msg v = Msg(NIM_SETVERSION, 0x100, 7, 0); v.version = 4;
-    CHECK(t.OnData(&v, sizeof v, false, draw) && t.All()[0].version == 4);
+    CHECK(t.OnData(&v, sizeof v, true, draw) && t.All()[0].version == 4);
     Msg tip = Msg(NIM_MODIFY, 0x100, 7, NIF_TIP); tip.Tip(L"two");
     const unsigned before = t.Changes();
-    CHECK(t.OnData(&tip, sizeof tip, false, draw) && t.All()[0].tip == L"two" && t.Changes() != before && draws == 1);
+    CHECK(t.OnData(&tip, sizeof tip, true, draw) && t.All()[0].tip == L"two" && t.Changes() != before && draws == 1);
     const unsigned same = t.Changes();
-    CHECK(t.OnData(&tip, sizeof tip, false, draw) && t.Changes() == same);   // nothing new: no change
+    CHECK(t.OnData(&tip, sizeof tip, true, draw) && t.Changes() == same);   // nothing new: no change
     Msg balloon = Msg(NIM_MODIFY, 0x100, 7, NIF_INFO); balloon.version = 3;   // the time of a balloon, not a version
     CHECK(t.OnData(&balloon, sizeof balloon, true, draw) && t.All()[0].version == 4);
     Msg stranger = Msg(NIM_MODIFY, 0x200, 1, NIF_MESSAGE | NIF_ICON); stranger.callback = 0x8002;
@@ -111,8 +113,33 @@ int main() {
     CHECK(t.OnData(&endless, sizeof endless, true, draw) && t.All().back().tip.size() == 128);
     CHECK(t.OnData(&endless, 8 + 24 + 20, true, draw) && t.All().back().tip.size() == 10);   // a short one: only what is there
     Msg del = Msg(NIM_DELETE, 0x100, 7, 0);
-    CHECK(t.OnData(&del, sizeof del, false, draw) && !t.OnData(&del, sizeof del, false, draw));
+    CHECK(t.OnData(&del, sizeof del, true, draw) && !t.OnData(&del, sizeof del, false, draw));
     CHECK(t.Drop([](uint32_t w) { return w != 0x200; }) && !t.Drop([](uint32_t) { return true; }));
+
+    // Explorer's no is passed on: after a restart of it the program must add its icon again. The list follows all the same.
+    TrayIcons u;
+    CHECK(u.OnData(&add, sizeof add, false, draw) && u.All().size() == 1);
+    CHECK(!u.OnData(&v, sizeof v, false, draw) && u.All()[0].version == 4);
+    CHECK(!u.OnData(&tip, sizeof tip, false, draw) && u.All()[0].tip == L"two");
+    CHECK(!u.OnData(&del, sizeof del, false, draw) && u.All().empty());
+    // Explorer didn't answer, so it may not have the icon: no, whatever it is about. The list follows too.
+    CHECK(!u.OnData(&add, sizeof add, std::nullopt, draw) && u.All().size() == 1);
+    CHECK(!u.OnData(&v, sizeof v, std::nullopt, draw) && u.All()[0].version == 4);
+    CHECK(!u.OnData(&tip, sizeof tip, std::nullopt, draw) && u.All()[0].tip == L"two");
+    CHECK(!u.OnData(&stranger, sizeof stranger, std::nullopt, draw) && u.All().size() == 1);
+    CHECK(!u.OnData(&del, sizeof del, std::nullopt, draw) && u.All().empty());
+    CHECK(!u.OnData(&add, 4, std::nullopt, draw));
+
+    // no more than 256; those that are in still change and go
+    Msg many = Msg(NIM_ADD, 0x600, 0, NIF_MESSAGE);
+    for (; many.id < 256; ++many.id) CHECK(u.OnData(&many, sizeof many, false, draw));
+    CHECK(u.All().size() == 256 && !u.OnData(&many, sizeof many, false, draw) && u.OnData(&many, sizeof many, true, draw));
+    many.message = NIM_MODIFY;
+    CHECK(u.OnData(&many, sizeof many, true, draw) && u.All().size() == 256 && !FindIcon(u.All(), 0x600, 256, GUID{}));
+    many.id = 255; many.callback = 5;
+    CHECK(u.OnData(&many, sizeof many, true, draw) && u.All().back().callback == 5);
+    many.message = NIM_DELETE;
+    CHECK(u.OnData(&many, sizeof many, true, draw) && u.All().size() == 255);
 
     // where an icon is
     Where q;
