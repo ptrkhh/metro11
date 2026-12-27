@@ -204,7 +204,7 @@ std::vector<Option> Options() {
         float one;   // so many of them are 1 in the settings
         const wchar_t *unit, *note;
     };
-    const Kind size{{100, 120, 140}, 100, L"%", L" (Windows' scale)"}, width{{2, 4, 6, 8}, 1, L" DIP", L" (default)"};
+    const Kind size{{100, 120, 140}, 100, L"%", L" (Windows' scale)"}, start{{80, 100, 120, 140}, 100, L"%", size.note}, width{{2, 4, 6, 8}, 1, L" DIP", L" (default)"};
     const auto option = [](const wchar_t* name, float Settings::*setting, const Kind& kind) {
         Option o{name};
         for (const int n : kind.choices) {
@@ -224,7 +224,7 @@ std::vector<Option> Options() {
             Log("app: Hide the taskbar %ls", choice);
         }});
     }
-    return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, size),
+    return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, start),
             option(L"Switcher size", &Settings::switcherScale, size), hide, option(L"Right edge width", &Settings::rightStripDip, width)};
 }
 

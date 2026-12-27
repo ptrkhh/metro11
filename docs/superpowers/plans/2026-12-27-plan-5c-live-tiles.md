@@ -179,7 +179,7 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);   //
 - **The view is built anew** (`BuildView`: a resize, an app list): each tile keeps its face and its moment.
 - The flip of a starting app takes the tile as it is seen. `Flip` in `splash.cpp` shows only the brush of its `face`, not what lies on it, so `InvokeTile` and `OpenBehindFlip` give it a flat drawing of the tile, made at the tap: the face it shows, name and number.
 - Zoomed out, on All Apps, while a tile is dragged, a finger down on that tile, "Animation effects" off: it doesn't move on.
-- [ ] **Step 1:** Build it. All tests pass. **Step 2:** Pictures from a harness with made-up notifications: each size, 0, 1, 3 and 20 of them, long and short, light and dark tiles, at the three Start sizes; and with 188 tiles, 20 of them live, how long the timer and a face take (under 4 ms). Commit: `feat: Start's tiles show their apps' notifications`.
+- [ ] **Step 1:** Build it. All tests pass. **Step 2:** Pictures from a harness with made-up notifications: each size, 0, 1, 3 and 20 of them, long and short, light and dark tiles, at each Start size; and with 188 tiles, 20 of them live, how long the timer and a face take (under 4 ms). Commit: `feat: Start's tiles show their apps' notifications`.
 
 ### Task 4: The menu
 

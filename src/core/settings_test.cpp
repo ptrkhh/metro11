@@ -106,6 +106,11 @@ int main() {
     CHECK(!SettingsFromJson("{\"appsByDate\":\"yes\"}").has_value());
     CHECK(SettingsFromJson("{\"startScale\":1.5}")->startScale == 1.0f);
     CHECK(!SettingsFromJson("{\"startScale\":\"big\"}").has_value());
+    // Start alone can be smaller than Windows' scale, too [U]: 80%
+    look.startScale = 0.8f;
+    CHECK(SettingsToJson(look).find("\"startScale\":0.8") != std::string::npos && SettingsFromJson(SettingsToJson(look)) == look);
+    CHECK(SettingsFromJson("{\"startScale\":0.7}")->startScale == 1.0f);
+    CHECK(SettingsFromJson("{\"charmsScale\":0.8}")->charmsScale == 1.0f);
     // the switcher's size [U]: saved and read; missing or out of range: 1; not a number: broken
     CHECK(Settings{}.switcherScale == 1.0f);
     Settings strip;

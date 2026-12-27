@@ -15,7 +15,7 @@ struct Settings {
     uint32_t startBackground = kStartSchemes[kDefaultScheme].background;   // Personalize [U], 0xFFRRGGBB
     uint32_t startAccent = kStartSchemes[kDefaultScheme].accent;           // Personalize [U]
     bool startWallpaper = false;   // Start shows the desktop wallpaper behind the tiles [U]
-    float startScale = 1.0f;       // Start drawn larger than Windows' scale (tray "Start size") [U]
+    float startScale = 1.0f;       // Start drawn larger or smaller than Windows' scale (tray "Start size") [U]
     float switcherScale = 1.0f;    // the switcher drawn larger than Windows' scale ("Switcher size") [U]
     bool appsByDate = false;       // All Apps sorted by date installed, not by name
     bool hideTaskbar = false;      // no taskbar at all while the mode is on ("Hide the taskbar") [U]

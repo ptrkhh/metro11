@@ -4,6 +4,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <format>
 #include <string>
+#include <tuple>
 #include <utility>
 #include "files.h"
 #include "json_object.h"
@@ -49,11 +50,11 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         const double dip = v.GetNumber();
         if (dip >= 1 && dip <= 16) s.rightStripDip = float(dip);   // other numbers: the default
     }
-    for (const auto [key, scale] : {std::pair{L"charmsScale", &s.charmsScale}, std::pair{L"startScale", &s.startScale}, std::pair{L"switcherScale", &s.switcherScale}}) {
+    for (const auto [key, scale, least] : {std::tuple{L"charmsScale", &s.charmsScale, 1.0}, std::tuple{L"startScale", &s.startScale, 0.8}, std::tuple{L"switcherScale", &s.switcherScale, 1.0}}) {
         if (!o.HasKey(key)) continue;
         const IJsonValue v = o.GetNamedValue(key);
         if (v.ValueType() != JsonValueType::Number) return std::nullopt;
-        if (const double n = v.GetNumber(); n >= 1 && n <= 1.4) *scale = float(n);   // 1-1.4, what the tray offers: larger overflows small or portrait screens
+        if (const double n = v.GetNumber(); n >= least && n <= 1.4) *scale = float(n);   // what the tray offers: larger overflows small or portrait screens
     }
     for (const auto [key, color] : {std::pair{L"startBackground", &s.startBackground}, std::pair{L"startAccent", &s.startAccent}}) {
         if (!o.HasKey(key)) continue;
