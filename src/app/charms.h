@@ -3,7 +3,7 @@
 #include <d2d1.h>
 #include "edge_swipe.h"
 
-// The charms bar (charms_layout.h) and the clock box (spec 9.4). UI thread only.
+// The charms bar (charms_layout.h), and the clock box with the programs' icons (program_icons.h) (spec 9.4). UI thread only.
 // Win+C: opens the bar on the foreground window's monitor, or closes whatever of ours is open.
 void CharmsToggle();
 // Touch, from a right-edge strip: Begin once the swipe engages (false: busy), Track the finger (DIPs from the
@@ -14,9 +14,10 @@ void CharmsSwipeEnd(SwipeResult result);
 // Mouse, touchpad and pen, from a right corner: the hint (false: busy), then the bar, or gone when the mouse leaves.
 bool CharmsHint(HMONITOR monitor);
 void CharmsMouseOpen();
-void CharmsMouseLeave();
+void CharmsMouseLeave();        // from the bar the clock and the icons stay a little longer, so that the mouse can get there
+void PollCharms(POINT cursor);   // every ~50 ms: takes them away then
 void CharmsForeground(HWND window);   // another window took the foreground (the mode's hook in edges.cpp)
-// The bar and the clock box only.
+// The bar, the clock box and the icons only.
 void CloseBar(bool animate);
 // Everything of ours that opens from the charms. animate false: at once (mode exit, display change).
 void CloseCharms(bool animate);

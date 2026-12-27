@@ -16,6 +16,7 @@
 #include "look.h"
 #include "motion.h"
 #include "pane.h"
+#include "program_icons.h"
 #include "splash.h"
 #include "status.h"
 #include "switcher.h"
@@ -36,6 +37,7 @@ constexpr struct {
                           {Action::TouchKeyboard, L"Keyboard", glyph::kKeyboard},
                           {Action::Settings, L"Settings", glyph::kSettings}};
 constexpr UINT_PTR kHoldTimer = 1;   // on the bar, while a press on Start may become a hold
+constexpr ULONGLONG kStayMs = 2000, kLeftMs = 500;   // how long the clock and the icons stay after the mouse has left the bar; and them [C]
 
 State g_state = State::Hidden;
 bool g_byMouse = false;   // opened from a corner: closes when the mouse leaves it
@@ -45,7 +47,8 @@ ui::Monitor g_mon{};
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // a charm, or -1
 float g_downX = 0, g_downY = 0;                   // where the press on the bar began
 std::optional<UINT32> g_pointer;                  // the pointer whose first button made it
-unsigned g_generation = 0;                        // so an old close animation can't hide a newer opening
+unsigned g_generation = 0, g_clockGeneration = 0;   // so an old close animation can't hide a newer opening: the bar's; the clock box's
+ULONGLONG g_stayUntil = 0;                        // the bar has gone and the clock and the icons are still there, until then; 0: they aren't
 
 std::unique_ptr<ui::Layer> g_bar, g_clock;
 wuc::ContainerVisual g_panel{nullptr};   // the bar's content; its Offset.x slides it in and out
@@ -76,7 +79,7 @@ bool HasClickToDo() {
 }
 
 void SetHighlight() {
-    const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : g_focus;
+    const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : IconsFocused() ? -1 : g_focus;
     g_highlight.IsVisible(i >= 0);
     if (i < 0) return;
     const float top = CharmCenterY(i, g_mon.h, Pitch()) - Pitch() / 2;
@@ -145,8 +148,8 @@ void Prepare(HMONITOR m) {
     Unpress();
 }
 
-// The clock box as of now, at the bottom-left of g_monitor, still hidden.
-void PrepareClock() {
+// The clock box as of now, at the bottom-left of g_monitor, still hidden. Returns where.
+D2D1_RECT_F PrepareClock() {
     g_clockPanel.Children().RemoveAll();
     const std::wstring time = TimeText(), day = DayText(), date = DateText();
     const Network net = GetNetwork();
@@ -176,7 +179,39 @@ void PrepareClock() {
     const float top = ui::Snap(g_mon.h - look::kClockBottom - h, g_mon.scale);
     box.Offset({left, top, 0});
     g_clockPanel.Children().InsertAtTop(box);
-    g_clock->Place(g_monitor, {left, top, left + box.Size().x, top + box.Size().y});
+    const D2D1_RECT_F at{left, top, left + box.Size().x, top + box.Size().y};
+    g_clock->Place(g_monitor, at);
+    return at;
+}
+
+void ShowClock() {   // with the programs' icons: fading in, or in place of those that have stayed
+    const D2D1_RECT_F at = PrepareClock();
+    ++g_clockGeneration;
+    if (!std::exchange(g_stayUntil, 0)) ui::JumpOpacity(g_clockPanel, 0);
+    g_clock->Show(false);
+    ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
+    OpenIcons(g_monitor, at, RestX());
+}
+
+void HideClock(bool animate) {
+    g_stayUntil = 0;
+    const unsigned generation = ++g_clockGeneration;
+    CloseIcons(animate);
+    if (!animate) {
+        g_clock->Hide();
+        return;
+    }
+    ui::Then([] { ui::Fade(g_clockPanel, 0, motion::kFadeOutMs); },
+             [generation] {
+                 if (generation == g_clockGeneration) g_clock->Hide();
+             });
+}
+
+// Whether one of these keys or mouse buttons is down, or was since the last call. Which one is never kept.
+bool Pressed(int first, int last) {
+    bool any = false;
+    for (int key = first; key <= last; ++key) any |= (GetAsyncKeyState(key) & 0x8001) != 0;   // all of them: asking takes the mark away
+    return any;
 }
 
 // The bar (still out at the right) and the clock box (fading in) on monitor m. False: Windows refused the bar
@@ -184,19 +219,16 @@ void PrepareClock() {
 bool Appear(HMONITOR m, bool activate) {
     ui::RememberForeground();
     Prepare(m);
-    PrepareClock();
     ++g_generation;
     g_bar->Place(m, {RestX(), 0, g_mon.w, g_mon.h});
     ui::JumpX(g_panel, OutX());
     ui::JumpOpacity(g_panel, 1);
     Solid(1);
     g_byMouse = false;
-    ui::JumpOpacity(g_clockPanel, 0);
     const bool keyboard = g_bar->Show(activate);
     CloseSwitcher(true);   // only now: it gives the foreground back if the bar didn't take it
-    g_clock->Show(false);
+    ShowClock();
     RaiseEdges();   // our strips stay above the bar, for the next swipe (edge-spike findings, problem 7)
-    ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
     return keyboard;
 }
 
@@ -296,7 +328,9 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             ui::RestoreForeground();
             return true;
         }
-        if (wp == VK_UP) {
+        if (IconsKey(wp, (lp & (1 << 30)) != 0)) {
+            if (!IconsFocused()) g_focus = std::max(g_focus, 0);   // back on the charms
+        } else if (wp == VK_UP) {
             g_focus = g_focus <= 0 ? kCharmCount - 1 : g_focus - 1;
         } else if (wp == VK_DOWN) {
             g_focus = (g_focus + 1) % kCharmCount;
@@ -306,12 +340,42 @@ bool BarMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         }
         SetHighlight();
         return true;
+    case WM_CONTEXTMENU:   // the menu key or Shift+F10 (-1)
+        return lp == -1 && IconsMenuKey();
     case WM_ACTIVATE:   // a tap or click outside made something else active: close, and the tap goes through [U]
         g_barActive = LOWORD(wp) != WA_INACTIVE;
         if (LOWORD(wp) == WA_INACTIVE && !ui::IsOurs(reinterpret_cast<HWND>(lp))) CharmsLostForeground();
         return false;
     }
     return false;
+}
+
+void Close(bool animate, bool stay) {   // stay: not the clock and the icons
+    if (g_state == State::Hidden) {
+        if (!animate && g_bar) {   // it may still be sliding out
+            ++g_generation;
+            g_bar->Hide();
+            HideClock(false);
+        } else if (g_stayUntil) {
+            HideClock(true);
+        }
+        return;
+    }
+    g_state = State::Hidden;
+    g_byMouse = false;
+    g_barActive = false;
+    Unpress();
+    ResetCorners();   // a cursor resting in the corner doesn't reopen what just closed
+    if (!stay) HideClock(animate);
+    const unsigned generation = ++g_generation;
+    if (!animate) {
+        g_bar->Hide();
+        return;
+    }
+    ui::Then([] { ui::Move(g_panel, L"Offset.X", OutX(), motion::kEdgeUiMs); },
+             [generation] {
+                 if (generation == g_generation) g_bar->Hide();   // else opened again meanwhile
+             });
 }
 }   // namespace
 
@@ -354,7 +418,6 @@ bool CharmsHint(HMONITOR m) {
     if (g_state != State::Hidden) return false;
     ui::RememberForeground();   // as Appear does: Esc after corner > Settings goes back to this window
     Prepare(m);
-    g_clock->Hide();   // a hint that interrupts a close animation mustn't leave the clock window up
     ++g_generation;
     const float top = CharmCenterY(0, g_mon.h, Pitch()) - Pitch() / 2;
     const float bottom = CharmCenterY(kCharmCount - 1, g_mon.h, Pitch()) + Pitch() / 2;
@@ -375,56 +438,40 @@ bool CharmsHint(HMONITOR m) {
 void CharmsMouseOpen() {
     if (g_state != State::Hint) return;
     CloseSwitcher(true);
-    PrepareClock();
     g_bar->Place(g_monitor, {RestX(), 0, g_mon.w, g_mon.h});
     ui::Fade(g_background, 1, motion::kFadeInMs);
     for (const auto& label : g_labels) ui::Fade(label, 1, motion::kFadeInMs);
-    ui::JumpOpacity(g_clockPanel, 0);
-    g_clock->Show(false);
-    ui::Fade(g_clockPanel, 1, motion::kFadeInMs);
+    ShowClock();
     g_state = State::Open;
     Log("charms: open (mouse)");
 }
 
 void CharmsMouseLeave() {
-    if (g_byMouse && g_state != State::Hidden) CloseBar(true);
+    if (!g_byMouse || g_state == State::Hidden) return;
+    if (g_state == State::Open && IconsShown()) {
+        g_stayUntil = GetTickCount64() + kStayMs;
+        Pressed(1, 0xFE);   // from now on
+    }
+    Close(true, g_stayUntil != 0);   // also after a hint, while they still stay from before
 }
 
-void CharmsForeground(HWND w) {   // a bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]
-    if (g_state == State::Open && !g_byMouse && !g_barActive && w && !ui::IsOurs(w)) CharmsLostForeground();
+void PollCharms(POINT c) {
+    if (!g_stayUntil) return;
+    RECT clock;
+    const bool on = IconsTouched() || OnIcons(c) || (GetWindowRect(g_clock->Hwnd(), &clock) && PtInRect(&clock, c));
+    const bool touch = TouchedLately() && !IconsTouched(), button = Pressed(VK_LBUTTON, VK_XBUTTON2), key = Pressed(VK_BACK, 0xFE);
+    if (touch || key || (button && !on) || (!on && GetTickCount64() >= g_stayUntil)) HideClock(true);
+    else if (on) g_stayUntil = GetTickCount64() + kLeftMs;
 }
 
-void CloseBar(bool animate) {
-    if (g_state == State::Hidden) {
-        if (!animate && g_bar) {   // it may still be sliding out
-            ++g_generation;
-            g_bar->Hide();
-            g_clock->Hide();
-        }
-        return;
-    }
-    g_state = State::Hidden;
-    g_byMouse = false;
-    g_barActive = false;
-    Unpress();
-    ResetCorners();   // a cursor resting in the corner doesn't reopen what just closed
-    const unsigned generation = ++g_generation;
-    if (!animate) {
-        g_bar->Hide();
-        g_clock->Hide();
-        return;
-    }
-    ui::Then(
-        [] {
-            ui::Move(g_panel, L"Offset.X", OutX(), motion::kEdgeUiMs);
-            ui::Fade(g_clockPanel, 0, motion::kFadeOutMs);
-        },
-        [generation] {
-            if (generation != g_generation) return;   // opened again meanwhile
-            g_bar->Hide();
-            g_clock->Hide();
-        });
+void CharmsForeground(HWND w) {
+    IconsForeground(w);
+    if (!w || ui::IsOurs(w)) return;
+    if (g_stayUntil) HideClock(true);
+    if (g_state == State::Open && !g_byMouse && !g_barActive) CharmsLostForeground();   // a bar Windows refused the foreground gets no WM_ACTIVATE: a tap outside shows up here [U]
 }
+
+void CloseBar(bool animate) { Close(animate, false); }
 
 void CloseCharms(bool animate) {
     CloseBar(animate);
@@ -441,5 +488,6 @@ void WarmCharms() {
     if (g_state != State::Hidden) return;
     Prepare(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY));
     PrepareClock();
+    WarmIcons();
     HasClickToDo();
 }

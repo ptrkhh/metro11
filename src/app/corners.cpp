@@ -53,6 +53,7 @@ void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool he
 }   // namespace
 
 void PollCorners(POINT c) {
+    PollCharms(c);
     PollSwitcher(c);
     g_afterMenu = SwitcherOpen() && (g_afterMenu || MenuOpen() || SwitcherDragging());   // here, so that also a menu right after a touch is seen
     if (TouchedLately()) {   // a touch moved the cursor: corners are for pointing, not touch [C]

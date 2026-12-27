@@ -21,6 +21,7 @@
 #include "mode.h"
 #include "new_apps.h"
 #include "pane.h"
+#include "program_icons.h"
 #include "search_flip.h"
 #include "search_look.h"
 #include "settings.h"
@@ -157,7 +158,7 @@ void CloseEverything(bool start) {
     // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
     // the app coming forward would make them close themselves, animated.
     if (!start && StartOpen()) ui::RestoreForeground();
-    CloseCharms(false);     // the bar with its clock, the pane, and any menu
+    CloseCharms(false);     // the bar with its clock and the programs' icons, the pane, and any menu
     if (start) CloseStart(false);
     ResetStartCorner();     // the tip: Start leaves it if it is closed itself
 }
@@ -297,6 +298,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == kAppsMessage) {
         if (wp) SeeAppList();   // before what shows the new ones
         OnAppsChanged();
+        return 0;
+    }
+    if (msg == kIconsMessage) {
+        IconsChanged();
         return 0;
     }
     if (msg == kStartImagesMessage) {

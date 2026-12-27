@@ -26,6 +26,11 @@ inline constexpr uint32_t kBarColor = 0xFF111111;
 inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, kClockPadX = 24, kClockGap = 16;
 inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22;
 inline constexpr uint32_t kClockColor = 0xE0000000;
+// The programs' icons beside it (icon_box.h), in a box of its colour. A picture whose own pixels make up something from
+// kIconOwnLeast to kIconOwnMost is drawn in them, any other one as large as kIconPicture.
+inline constexpr float kIconPicture = 20, kIconOwnLeast = 16, kIconOwnMost = 24;
+// An icon's text, in a box of the clock's colour above it: its size and line [C], at most how wide; the box's pads; from the icon's cell [C].
+inline constexpr float kIconText = 12, kIconTextLine = 16, kIconTextWidth = 400, kIconTextPadX = 8, kIconTextPadY = 6, kIconTextGap = 4;
 
 // The switcher's strip: at the left edge, full height, as wide as a picture and its margins. As Windows 8's [U], measured on
 // screenshots. Its Start button is as the corner's tip (kStartTip) [U].
