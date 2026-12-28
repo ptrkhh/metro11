@@ -391,7 +391,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 - No touchscreen: everything works by mouse and keyboard, and there are no edge strips.
 - Several monitors:
   - Start, charms and switcher open on the monitor where they were invoked: the corner's or edge's monitor, or for shortcuts, the foreground window's monitor.
-  - So do Windows' Search, Notification Center, Quick Settings and Wi-Fi list when metro11 opens them [U for the first two, 2026-12-28]. Windows opens them on the main monitor only, so metro11 moves them as they come, and back as they have closed. Opened by Windows' own keys they stay on the main monitor [C].
+  - So do Windows' Search, Notification Center, Quick Settings and Wi-Fi list when metro11 opens them [U for the first two, 2026-12-28]. Windows opens them on the main monitor only, so metro11 moves them as they come, and back as they have closed. Opened by Windows' own keys they stay on the main monitor [C]. On a monitor less tall than the main one, Notification Center's lowest row (the focus timer) is cut off: Windows doesn't lay it out again for the new height.
   - Hot corners work on every monitor, also where another one lies beyond the edge [U, 2026-12-28]: the cursor stops there, in all of the corner's size. Windows does so only in its outermost 6 px; a low-level mouse hook does the rest, and only while there are several monitors. A drag, a touch, a pen and a program's own moves pass [C]. While a hint, the bar or the strip is up, up to 24 DIP over that edge still counts as on it [C]. Edge strips exist only on touch displays.
 - Per-monitor DPI aware (v2). WinJS pixel values are effective pixels at 100% scale.
 
