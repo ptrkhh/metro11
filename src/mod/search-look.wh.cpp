@@ -1,9 +1,12 @@
 // ==WindhawkMod==
 // @id              metro11-search-look
 // @name            metro11: Search like Windows 8.1
-// @description     Windows Search as Windows 8.1's Search pane, while metro11's Windows 8 mode is on. The results stay Windows' own.
+// @description     Windows Search as Windows 8.1's Search pane at the right edge, with Windows' own results. Needs metro11, and is only on while metro11's Windows 8 mode is on.
 // @version         1.0
-// @author          metro11
+// @author          ptrkhh
+// @github          https://github.com/ptrkhh
+// @homepage        https://github.com/ptrkhh/metro11
+// @license         MIT
 // @include         SearchHost.exe
 // @architecture    x86-64
 // @compilerOptions -lole32 -loleaut32 -lruntimeobject -lgdi32 -luser32 -ldwmapi
@@ -13,12 +16,20 @@
 /*
 # metro11: Search like Windows 8.1
 
-Shows Windows Search as a full-height pane at the right edge, as in Windows 8.1, in the colours and size of metro11's Start and
-charms. Searching itself and the results stay Windows' own.
+Windows Search as a full-height pane at the right edge, as it was in Windows 8.1. It slides in from the right, for touch, mouse
+and keyboard alike. The searching itself and the results stay Windows' own.
 
-- It needs metro11, and is only on while metro11's Windows 8 mode is on. Otherwise Search looks as Windows made it.
-- It is made for the Search of Windows 11 build 26300, December 2026. If it doesn't know the Search it finds, it leaves it alone.
-- To add it: Windhawk > Create a new mod, replace everything with this file, Compile mod.
+![Windows Search as a pane at the right edge, the files in it made up](https://raw.githubusercontent.com/ptrkhh/metro11/main/docs/media/search.png)
+
+**This mod belongs to [metro11](https://github.com/ptrkhh/metro11)**, a free program that brings Windows 8.1's touch interface to
+Windows 11: Start with live tiles, charms and edge swipes. The mod takes the colours of metro11's Start and the size of its
+charms. **Without metro11 it changes nothing.**
+
+- It is on while metro11's Windows 8 mode is on. Leave the mode, and Search looks as Windows made it again.
+- It is off in high contrast.
+- It was made and tried on Windows 11 build 26300 on ARM64, in December 2026. If it doesn't know the Search it finds, it leaves
+  it as it is.
+- There are no settings here: colours and sizes are chosen in metro11.
 */
 // ==/WindhawkModReadme==
 
