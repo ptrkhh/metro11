@@ -38,7 +38,7 @@ constexpr wchar_t kReleases[] = L"https://github.com/ptrkhh/metro11/releases";
 constexpr struct {
     const char* name;
     float height;
-} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 736}};
+} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 816}};
 
 struct Item {   // something to tap, click or reach with the keyboard
     D2D1_RECT_F rect;   // DIPs from the pane's top-left
@@ -273,7 +273,7 @@ void BuildPersonalize() {
 // What the tray menu has too: app.cpp has the lists, and does the work.
 void BuildOptions() {
     const float pad = look::kPanePad, gap = look::kQuickGap, h = look::kPaneItemHeight;
-    const float apart = std::clamp(8 + (g_mon.h - kPages[int(Page::Options)].height) / 6, 8.0f, 24.0f);   // closer together on a low screen
+    const float apart = std::clamp(8 + (g_mon.h - kPages[int(Page::Options)].height) / 7, 8.0f, 24.0f);   // closer together on a low screen
     const uint32_t accent = CurrentSettings().startAccent;
     AddPageTitle(L"Options");
     float y = look::kPaneTop + 72;

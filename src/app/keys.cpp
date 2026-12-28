@@ -14,6 +14,7 @@ HWND g_front = nullptr;  // hook thread only: the foreground window as Win went 
 KeyHold g_hold;
 std::atomic<ULONGLONG> g_leaveMs = 0;
 constexpr UINT kHoldMessage = WM_APP;   // to the hook's thread: a holding began, so look after its time limit
+constexpr UINT kMouseMessage = WM_APP + 1;   // the same: HookMouse, with its HOOKPROC as the lParam
 
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
@@ -121,11 +122,19 @@ DWORD WINAPI Run(LPVOID) {
         return 1;   // HoldKeys can't reach this thread then
     }
     UINT_PTR timer = 0;   // only while keys are held
+    HHOOK mouse = nullptr;
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {   // low-level hooks are called inside this loop
         if (msg.message == kHoldMessage) timer = SetTimer(nullptr, timer, 50, nullptr);
         else if (msg.message == WM_TIMER && EndOldHold(GetTickCount64())) KillTimer(nullptr, timer);
+        else if (msg.message == kMouseMessage) {
+            if (mouse) UnhookWindowsHookEx(mouse);
+            const auto proc = reinterpret_cast<HOOKPROC>(msg.lParam);
+            mouse = proc ? SetWindowsHookExW(WH_MOUSE_LL, proc, GetModuleHandleW(nullptr), 0) : nullptr;
+            if (proc && !mouse) Log("keys: can't hook the mouse (error %lu)", GetLastError());
+        }
     }
+    if (mouse) UnhookWindowsHookEx(mouse);
     EndOldHold(UINT64_MAX);   // the mode ends: at once
     UnhookWindowsHookEx(hook);
     return 0;
@@ -145,6 +154,11 @@ void StopKeys() {
     WaitForSingleObject(g_thread, INFINITE);
     CloseHandle(g_thread);
     g_thread = nullptr;
+}
+
+void HookMouse(HOOKPROC proc) {
+    if (!g_thread) return;
+    while (!PostThreadMessageW(g_threadId, kMouseMessage, 0, reinterpret_cast<LPARAM>(proc)) && WaitForSingleObject(g_thread, 10) == WAIT_TIMEOUT) {}   // as above
 }
 
 ULONGLONG LastLeaveKey() { return g_leaveMs; }

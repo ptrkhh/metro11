@@ -18,7 +18,8 @@ std::string SettingsToJson(const Settings& s) {
     JsonArray exclusions;
     for (const auto& e : s.maximizeExclusions) exclusions.Append(JsonValue::CreateStringValue(e));
     o.SetNamedValue(L"maximizeExclusions", exclusions);
-    o.SetNamedValue(L"rightStripDip", JsonValue::CreateNumberValue(s.rightStripDip));
+    o.SetNamedValue(L"sideStripDip", JsonValue::CreateNumberValue(s.sideStripDip));
+    o.SetNamedValue(L"cornerDip", JsonValue::CreateNumberValue(s.cornerDip));
     for (const auto [key, scale] : {std::pair{L"charmsScale", s.charmsScale}, std::pair{L"startScale", s.startScale}, std::pair{L"switcherScale", s.switcherScale}})
         o.SetNamedValue(key, JsonValue::CreateNumberValue(std::stod(std::format("{}", scale))));   // via the float's shortest text, so the file says 1.2, not the double 1.2000000476837158
     o.SetNamedValue(L"startBackground", JsonValue::CreateStringValue(HexColor(s.startBackground)));
@@ -45,11 +46,11 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         for (const IJsonValue& e : v.GetArray())
             if (e.ValueType() == JsonValueType::String) s.maximizeExclusions.emplace_back(e.GetString());
     }
-    if (o.HasKey(L"rightStripDip")) {
-        const IJsonValue v = o.GetNamedValue(L"rightStripDip");
+    for (const auto [key, dip, most] : {std::tuple{L"rightStripDip", &s.sideStripDip, 16.0}, std::tuple{L"sideStripDip", &s.sideStripDip, 16.0}, std::tuple{L"cornerDip", &s.cornerDip, 64.0}}) {   // the first: an old file's
+        if (!o.HasKey(key)) continue;
+        const IJsonValue v = o.GetNamedValue(key);
         if (v.ValueType() != JsonValueType::Number) return std::nullopt;
-        const double dip = v.GetNumber();
-        if (dip >= 1 && dip <= 16) s.rightStripDip = float(dip);   // other numbers: the default
+        if (const double n = v.GetNumber(); n >= 1 && n <= most) *dip = float(n);   // other numbers: the default
     }
     for (const auto [key, scale, least] : {std::tuple{L"charmsScale", &s.charmsScale, 1.0}, std::tuple{L"startScale", &s.startScale, 0.8}, std::tuple{L"switcherScale", &s.switcherScale, 1.0}}) {
         if (!o.HasKey(key)) continue;

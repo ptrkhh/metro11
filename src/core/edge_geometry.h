@@ -2,10 +2,12 @@
 #include <windows.h>
 #include "edge_swipe.h"
 
-// Strip widths the user picked on the device: left 8 DIP (Plan 1); right 4 DIP (Plan 3, narrowed from 6 so more of a
-// classic scrollbar at the right edge stays reachable by touch). Windows 11's thin scrollbars that hug the edge stay
-// under the strip at any width that still catches swipes: drag those by touchpad, mouse or pen, or pan the content.
-inline constexpr float kLeftStripDip = 8.0f, kRightStripDip = 4.0f;
+// The side strips' width, unless the user picks another one: 4 DIP (Plan 3, narrowed from 6 so more of a classic scrollbar at
+// the right edge stays reachable by touch). Windows 11's thin scrollbars that hug the edge stay under the strip at any width
+// that still catches swipes: drag those by touchpad, mouse or pen, or pan the content.
+inline constexpr float kSideStripDip = 4.0f;
+// So far along the edge from a corner counts as in it, for the mouse. The user found Windows' own 6 px too small.
+inline constexpr float kCornerDip = 24.0f;
 // At the top: as wide as the zone in which a swipe from there may begin, or the app would get the touch as well.
 inline constexpr float kTopStripDip = 12.0f;
 
@@ -21,3 +23,6 @@ bool StripShouldReturn(const RECT& strip, UINT dpi, float marginDip, POINT curso
 // left; `orientation` is the display's (DMDO_DEFAULT, _90, _180, _270). With DMDO_90 the device is turned clockwise: what was
 // its left edge is at the top.
 POINT OnMonitor(float x, float y, DWORD orientation, const RECT& monitor);
+// The cursor is about to go from `monitor` to `to`, on another one. True if it would leave within `px` of a corner, along the
+// edge that it crosses: then `to` becomes the place on that edge, where it is to stop.
+bool StopsInCorner(const RECT& monitor, LONG px, POINT& to);

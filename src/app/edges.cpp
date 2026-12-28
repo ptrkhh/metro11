@@ -35,7 +35,7 @@ struct Strip {
 };
 std::vector<Strip> g_strips;   // the one at the top first: the side ones lie above it in the corners
 HWND g_app = nullptr;
-float g_rightDip = kRightStripDip;   // the right strip's width (settings.json)
+float g_sideDip = kSideStripDip;   // the width of the left and the right strips (settings.json)
 HWINEVENTHOOK g_foregroundHook = nullptr;
 ForegroundNews g_news;
 uint64_t g_lastTouchMs = 0;
@@ -300,10 +300,10 @@ std::vector<Strip> WantedStrips() {
                                            .rect = StripRect(Edge::Top, r, dpi, kTopStripDip), .dpi = dpi, .touchscreen = devices[i].device});
         if (left && !MonitorFromRect(&beyond, MONITOR_DEFAULTTONULL))
             strips.push_back({.edge = Edge::Left, .monitor = m, .monitorRect = r,
-                              .rect = StripRect(Edge::Left, r, dpi, kLeftStripDip), .dpi = dpi});
+                              .rect = StripRect(Edge::Left, r, dpi, g_sideDip), .dpi = dpi});
         if (right)
             strips.push_back({.edge = Edge::Right, .monitor = m, .monitorRect = r,
-                              .rect = StripRect(Edge::Right, r, dpi, g_rightDip), .dpi = dpi});
+                              .rect = StripRect(Edge::Right, r, dpi, g_sideDip), .dpi = dpi});
     }
     return strips;
 }
@@ -440,7 +440,7 @@ bool Swiping() { return g_gesture.begun; }
 
 bool TouchedLately() { return GetTickCount64() - g_lastTouchMs < 500; }
 
-void SetRightStripWidth(float dip) {
-    g_rightDip = dip;
+void SetSideStripWidth(float dip) {
+    g_sideDip = dip;
     RefreshEdges();   // does nothing while the mode is off
 }

@@ -23,14 +23,25 @@ int main() {
     // exclusions that aren't strings are skipped
     CHECK(SettingsFromJson("{\"maximizeExclusions\":[1,\"a.exe\"]}")->maximizeExclusions ==
           std::vector<std::wstring>{L"a.exe"});
-    // the right edge's width: kept when 1-16 DIP; other numbers give the default; not a number: broken
-    CHECK(Settings{}.rightStripDip == 4.0f);
-    CHECK(SettingsFromJson("{\"rightStripDip\":5}")->rightStripDip == 5.0f);
-    CHECK(SettingsFromJson("{\"rightStripDip\":99}")->rightStripDip == 4.0f);
-    CHECK(SettingsFromJson("{\"rightStripDip\":0.5}")->rightStripDip == 4.0f);
-    CHECK(!SettingsFromJson("{\"rightStripDip\":\"wide\"}").has_value());
+    // the side edges' width: kept when 1-16 DIP; other numbers give the default; not a number: broken
+    CHECK(Settings{}.sideStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"sideStripDip\":5}")->sideStripDip == 5.0f);
+    CHECK(SettingsFromJson("{\"sideStripDip\":99}")->sideStripDip == 4.0f);
+    CHECK(SettingsFromJson("{\"sideStripDip\":0.5}")->sideStripDip == 4.0f);
+    CHECK(!SettingsFromJson("{\"sideStripDip\":\"wide\"}").has_value());
+    // its old name, from when it was the right edge's: only until the new one is there
+    CHECK(SettingsFromJson("{\"rightStripDip\":6}")->sideStripDip == 6.0f);
+    CHECK(SettingsFromJson("{\"rightStripDip\":6,\"sideStripDip\":2}")->sideStripDip == 2.0f);
+    CHECK(SettingsToJson(Settings{}).find("rightStripDip") == std::string::npos);
+    // the corners' size: the same, 1-64 DIP
+    CHECK(Settings{}.cornerDip == 24.0f);
+    CHECK(SettingsFromJson("{\"cornerDip\":48}")->cornerDip == 48.0f);
+    CHECK(SettingsFromJson("{\"cornerDip\":0}")->cornerDip == 24.0f);
+    CHECK(SettingsFromJson("{\"cornerDip\":65}")->cornerDip == 24.0f);
+    CHECK(!SettingsFromJson("{\"cornerDip\":true}").has_value());
     Settings narrow;
-    narrow.rightStripDip = 3;
+    narrow.sideStripDip = 3;
+    narrow.cornerDip = 12;
     CHECK(SettingsFromJson(SettingsToJson(narrow)) == narrow);
     // the charms' size: kept when 1-1.4; other numbers give 1; not a number: broken
     CHECK(Settings{}.charmsScale == 1.0f);
