@@ -27,6 +27,7 @@
 #include "new_apps.h"
 #include "notifications.h"
 #include "pane.h"
+#include "panel_place.h"
 #include "program_icons.h"
 #include "search_flip.h"
 #include "search_look.h"
@@ -193,6 +194,7 @@ void CloseEverything(bool start) {
     CloseSwitcher(false);   // the strip with its menu, and the corner's hint
     CloseAttention();
     EndSearchFlip();
+    PutPanelBack();
     CloseSplash(false);
     // Before a pane or menu that has it hides: Windows could pick an app, and Start would close. Not with Start closed:
     // the app coming forward would make them close themselves, animated.
@@ -400,6 +402,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 PollCharms(cursor);   // first: PollEdges asks for the mouse's buttons, and only who asks first hears of a short click
                 PollEdges(cursor);
                 PollCorners(cursor);
+                PollPanels();
                 PollAttention();
             } else {
                 LoseSwipe();

@@ -8,6 +8,7 @@
 #include "files.h"
 #include "launch.h"
 #include "pane.h"
+#include "panel_place.h"
 #include "start.h"
 #include "touch_keyboard.h"
 #include "ui.h"
@@ -42,6 +43,7 @@ void Do(Action action, HMONITOR monitor) {
     Log("action: %s", kNames[int(action)]);
     switch (action) {
     case Action::Search:
+        PanelTo(monitor);
         SendKeys({VK_LWIN, 'S'});   // Windows Search [U]
         break;
     case Action::Start:
@@ -55,14 +57,17 @@ void Do(Action action, HMONITOR monitor) {
         break;
     case Action::WiFi:   // Windows' network list [U/P]; the pane stays underneath [U]
         KeepPaneForWindowsPanel();
+        PanelTo(monitor);
         ShellOpen(L"ms-availablenetworks:", L"the network list");
         break;
     case Action::Volume:   // Quick Settings [P]
     case Action::Screen:
         KeepPaneForWindowsPanel();
+        PanelTo(monitor);
         SendKeys({VK_LWIN, 'A'});
         break;
     case Action::Notifications:   // Notification Center [P]
+        PanelTo(monitor);
         ShellOpen(L"ms-actioncenter:", L"Notification Center");
         CloseCharms(true);
         if (StartOpen()) ui::RestoreForeground();   // now: as the bar hides, Windows could pick an app, and Start would close

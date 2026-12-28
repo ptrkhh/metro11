@@ -56,6 +56,14 @@ int main() {
     CHECK(stops(main, POINT{1900, 1085}, 1900, 1079));
     CHECK(passes(main, POINT{960, -3}));
 
+    // Windows' panels on another monitor, as they lay on the user's main one: Search, Notification Center, Quick Settings
+    const RECT second{-1842, 0, 0, 1036};
+    CHECK(Same(OnOtherMonitor(RECT{460, 142, 1460, 1080}, main, second), RECT{-1421, 98, -421, 1036}));
+    CHECK(Same(OnOtherMonitor(RECT{1470, 0, 1920, 1080}, main, second), RECT{-450, 0, 0, 1036}));
+    CHECK(Same(OnOtherMonitor(RECT{1440, 0, 1920, 1040}, main, second), RECT{-480, 0, 0, 996}));
+    // one that is larger than the other monitor
+    CHECK(Same(OnOtherMonitor(RECT{460, 142, 1460, 1080}, main, RECT{1920, 0, 2720, 600}), RECT{1920, 0, 2720, 600}));
+
     // the top edge: 12 DIP at 125% is 15 px, and its last row is still less than 12 DIP in
     CHECK(Same(StripRect(Edge::Top, beside, 120, kTopStripDip), RECT{1920, -200, 4480, -185}));
     CHECK(InwardDip(Edge::Top, beside, 120, POINT{2000, -200}) == 0.0f);
