@@ -1,7 +1,9 @@
 #include "corners.h"
 #include <shellscalingapi.h>
+#include <algorithm>
 #include <limits>
 #include "charms.h"
+#include "edge_geometry.h"
 #include "edges.h"
 #include "hot_corner.h"
 #include "look.h"
@@ -20,6 +22,20 @@ bool g_afterMenu = false;   // the strip has had its menu open, or a picture dra
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 
+// The cursor's monitor. Between two monitors Windows stops the cursor only in the outermost rows of a corner (6 px, measured on
+// Windows 11), so sliding on from there it soon slips over the edge: up to 24 DIP beyond still counts as on the edge.
+HMONITOR MonitorAt(POINT& c) {
+    const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
+    const HMONITOR from = g_left.Active() ? g_leftMonitor : g_corner.Active() ? g_monitor : nullptr;
+    MONITORINFO mi{sizeof mi};
+    UINT dpiX = 96, dpiY = 96;
+    if (!from || from == m || !GetMonitorInfoW(from, &mi) || FAILED(GetDpiForMonitor(from, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)) ||
+        StripShouldReturn(mi.rcMonitor, dpiX, 24, c))
+        return m;
+    c = {std::clamp(c.x, mi.rcMonitor.left, mi.rcMonitor.right - 1), std::clamp(c.y, mi.rcMonitor.top, mi.rcMonitor.bottom - 1)};
+    return from;
+}
+
 // The window used before; sliding down from there, the switcher's strip, which goes when the cursor leaves it.
 void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool held) {
     // The strip stays with its menu, and while something is dragged out of it, wherever the cursor is. That is beside the strip,
@@ -33,9 +49,7 @@ void PollSwitcherCorner(POINT c, HMONITOR m, const RECT& r, float scale, bool he
         if (g_left.Active() && fromEdge > g_column) CloseSwitcher(true);
         return;
     }
-    const bool outer = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
-                       !MonitorFromPoint({c.x, r.top - 1}, MONITOR_DEFAULTTONULL);
-    switch (g_left.Update(fromEdge, float(c.y - r.top) / scale, float(r.bottom - r.top) / scale, outer && !held)) {
+    switch (g_left.Update(fromEdge, float(c.y - r.top) / scale, float(r.bottom - r.top) / scale, !held)) {
     case CornerEvent::Hint:
         if (!SwitcherHint(m)) g_left.Reset();
         break;
@@ -63,7 +77,7 @@ void PollCorners(POINT c) {
         }
         return;
     }
-    const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
+    const HMONITOR m = MonitorAt(c);
     MONITORINFO mi{sizeof mi};
     UINT dpiX = 96, dpiY = 96;
     if (!GetMonitorInfoW(m, &mi) || FAILED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return;
@@ -93,11 +107,7 @@ void PollCorners(POINT c) {
         g_monitor = m;
     }
     PollSwitcherCorner(c, m, r, scale, held);   // before the others: what it shows goes before theirs comes
-    const bool outer = !MonitorFromPoint({r.right, c.y}, MONITOR_DEFAULTTONULL);   // no monitor beyond this edge
-    // The bottom-left corner: Start's tip. Its pixel counts only on outer edges, as the right corners do.
-    const bool leftOuter = !MonitorFromPoint({r.left - 1, c.y}, MONITOR_DEFAULTTONULL) &&
-                           !MonitorFromPoint({c.x, r.bottom}, MONITOR_DEFAULTTONULL);
-    const bool inLeftCorner = leftOuter && c.x == r.left && c.y == r.bottom - 1;
+    const bool inLeftCorner = c.x == r.left && c.y == r.bottom - 1;   // the bottom-left corner: Start's tip
     const bool onTip = c.x >= r.left && c.x < r.left + g_tipPx && c.y >= r.bottom - g_tipPx && c.y < r.bottom;
     if (SwitcherOpen()) {
         ResetStartCorner();   // its own Start button is there; no tip comes later either, before the cursor has left
@@ -112,7 +122,7 @@ void PollCorners(POINT c) {
         break;
     }
     switch (g_corner.Update(float(r.right - 1 - c.x) / scale, float(c.y - r.top) / scale,
-                            float(r.bottom - r.top) / scale, outer, OnCharmsHint(c), held)) {
+                            float(r.bottom - r.top) / scale, true, OnCharmsHint(c), held)) {
     case CornerEvent::Hint:
         if (!CharmsHint(m)) g_corner.Reset();   // already open some other way
         break;

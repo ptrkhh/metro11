@@ -3,8 +3,8 @@
 
 HotCorner::HotCorner(CornerParams p) : p_(p) {}
 
-CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool outer, bool onHint, bool held) {
-    const bool inCorner = outer && fromEdge <= 0.0f &&
+CornerEvent HotCorner::Update(float fromEdge, float y, float height, bool counts, bool onHint, bool held) {
+    const bool inCorner = counts && fromEdge <= 0.0f &&
                           ((p_.top && y < p_.cornerDip) || (p_.bottom && y > height - p_.cornerDip));
     switch (state_) {
     case State::Idle:
