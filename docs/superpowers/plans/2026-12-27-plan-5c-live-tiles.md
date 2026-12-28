@@ -111,7 +111,7 @@ struct Turns {   // faces: 0 is the icon; then the notifications, newest first, 
 };
 ```
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
 
 ```cpp
 // toast_test.cpp
@@ -149,7 +149,7 @@ t.face = 2; t.Changed(3); CHECK(t.face == 2);
 // start_layout_test.cpp: "liveOff":true is read and written as "newWindow" is, only when true; "live":{...} beside it stays as it is
 ```
 
-- [ ] **Step 2:** Run, see them fail. **Step 3:** Build it (XML by `Windows.Data.Xml.Dom`). **Step 4:** All pass. Commit: `feat: what a notification says, and the turns of a tile`.
+- [x] **Step 2:** Run, see them fail. **Step 3:** Build it (XML by `Windows.Data.Xml.Dom`). **Step 4:** All pass. Commit: `feat: what a notification says, and the turns of a tile`.
 
 ### Task 2: Reading, removing, opening
 
@@ -168,8 +168,8 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);   //
 - **The activator** is looked up once for each sender: `CustomActivator` in that registry key, else `System.AppUserModel.ToastActivatorCLSID` of the Start menu shortcut with its id (read from the `.lnk`), else `ToastActivatorCLSID` in its package's manifest (the package by the family name in the sender's id: Edge's entry in the Apps folder isn't its package's; then as `ManifestTileColor` in `apps.cpp`). Without one, `Activator` becomes `App` here, so a tap knows at once what it does.
 - What is read must be what Notification Center shows: a test program compares the ids and the texts with the listener's, on this PC, and prints only counts.
 - **Opening:** `AllowSetForegroundWindow(ASFW_ANY)` first, as `ShellOpen` does, while the tap still gives the right; the rest on a thread of its own. `Address`: `LaunchUriAsync`. `Activator`: the app's `INotificationActivationCallback`, with `CoAllowSetForegroundWindow`. A failure, or no answer after 5 s: `ShellOpen` starts `tileApp`, for the same `splash`. An app that has a window already gets 0.5 s for its activator: then, or after a failure, that window comes forward, as by a tap on its tile, and the app isn't started again (some programs that are running never answer). Nor is one that had no window at the tap but has one when it fails or the 5 s are over: it came up by itself, as from the tray, and is left alone. An activator that answers within 0.5 s may still have shown nothing: if the foreground is metro11's own then, the app's window comes forward, or if it has none 1.5 s after the tap either, the app starts.
-- [ ] **Step 1:** Build it, with a small trial program that lists the notifications (made up from the same module) and opens the one that is tapped. All tests pass. Commit: `feat: Windows' notifications, read and opened`.
-- [ ] **Step 2:** The user tries it with one notification of each app: did the right thing open? What doesn't work is decided before Task 4.
+- [x] **Step 1:** Build it, with a small trial program that lists the notifications (made up from the same module) and opens the one that is tapped. All tests pass. Commit: `feat: Windows' notifications, read and opened`.
+- [x] **Step 2:** The user tries it with one notification of each app: did the right thing open? What doesn't work is decided before Task 4.
 
 ### Task 3: The tiles
 
@@ -179,7 +179,7 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);   //
 - **The view is built anew** (`BuildView`: a resize, an app list): each tile keeps its face and its moment.
 - The flip of a starting app takes the tile as it is seen. `Flip` in `splash.cpp` shows only the brush of its `face`, not what lies on it, so `InvokeTile` and `OpenBehindFlip` give it a flat drawing of the tile, made at the tap: the face it shows, name and number.
 - Zoomed out, on All Apps, while a tile is dragged, a finger down on that tile, "Animation effects" off: it doesn't move on.
-- [ ] **Step 1:** Build it. All tests pass. **Step 2:** Pictures from a harness with made-up notifications: each size, 0, 1, 3 and 20 of them, long and short, light and dark tiles, at each Start size; and with 188 tiles, 20 of them live, how long the timer and a face take (under 4 ms). Commit: `feat: Start's tiles show their apps' notifications`.
+- [x] **Step 1:** Build it. All tests pass. **Step 2:** Pictures from a harness with made-up notifications: each size, 0, 1, 3 and 20 of them, long and short, light and dark tiles, at each Start size; and with 188 tiles, 20 of them live, how long the timer and a face take (under 4 ms). Commit: `feat: Start's tiles show their apps' notifications`.
 
 ### Task 4: The menu
 
@@ -188,9 +188,9 @@ void OpenNote(Note note, std::wstring tileApp, HWND splash, WPARAM launch);   //
 - A tap on one removes it (`RemoveNotes`) and opens it. `App`: as a tap on the tile, `void OpenTile(TileRef tile)` in `start.h`. Else `OpenBehindFlip` from the tile to its own app, with `OpenNote` as `open`: the splash covers Start, and goes as for any app that starts.
 - Below them "Clear notifications" and "Turn live tile off" (or "on"), a line, then the items of today.
 - One that arrives while the menu is open doesn't move it: it is there the next time.
-- [ ] **Step 1:** Build it. All tests pass. **Step 2:** Pictures with 0, 1, 5 and 20 and with the tile switched off, landscape and portrait, on 1536 x 960 and 1280 x 720 DIP, at the three sizes. Commit: `feat: a tile's notifications in its menu`.
-- [ ] **Step 3:** All four builds. A test version for the user, with a short list of what to try.
+- [x] **Step 1:** Build it. All tests pass. **Step 2:** Pictures with 0, 1, 5 and 20 and with the tile switched off, landscape and portrait, on 1536 x 960 and 1280 x 720 DIP, at the three sizes. Commit: `feat: a tile's notifications in its menu`.
+- [x] **Step 3:** All four builds. A test version for the user, with a short list of what to try.
 
 ### Task 5: Wrap up
 
-- [ ] The device checklist's rows; the user's findings fixed; a review of the whole plan; all four builds; a search for private names; ask before the push.
+- [x] The device checklist's rows; the user's findings fixed; a review of the whole plan; all four builds; a search for private names; ask before the push.

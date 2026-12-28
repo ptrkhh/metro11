@@ -68,7 +68,7 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | C22 | Press Win+Ctrl+Shift+B (Windows resets the graphics driver), then open the bar and the Settings pane | Both draw normally; the log may say "ui: the graphics device was lost; making a new one". | pass 2026-12-19 (73af61e): no "device was lost" line logged |
 | C23 | Tray > Charms size: 100%, 120%, 140% | Each opening draws the bar, clock box, pane and menu at that size; settings.json keeps "charmsScale"; swipes and corners line up with the bar. | pass 2026-12-13 (d9c2f16, 9a7e68c) |
 | C24 | Drag a window by its title bar into the top-right corner and let go there; drag a file into the bottom-right corner | No hint while dragging or right after letting go; moving out and back in shows it. | not run: the user saw no need (nobody drags into the top corner) |
-| C25 | Open the bar: with Wi-Fi, with Wi-Fi off in Quick Settings, on a network that asks to sign in first; Battery percentage On, then the bar again; with the charger and without | The clock box has the time in the middle of its height, the day and the date, and the network's symbol: Wi-Fi, with an X, with a "!". The same symbol on the Settings charm's Wi-Fi button. The number stands below the battery, which has a bolt on the charger. |  |
+| C25 | Open the bar: with Wi-Fi, with Wi-Fi off in Quick Settings, on a network that asks to sign in first; Battery percentage On, then the bar again; with the charger and without | The clock box has the time in the middle of its height, the day and the date, and the network's symbol: Wi-Fi, with an X, with a "!". The same symbol on the Settings charm's Wi-Fi button. The number stands below the battery, which has a bolt on the charger. | partly 2026-12-27 (6f38ee8), by hand (the user): the time, the date, the bolt on the charger, the number below the battery. Open: Wi-Fi off, a network that asks to sign in. |
 
 ## Start (plan 4a)
 
@@ -239,4 +239,21 @@ T1 to T12 with the taskbar as usual, the others with "Hide the taskbar" on.
 | T19 | Hidden: a program blinks while another one is in front (`FlashWindowEx`); tap its sign; again, and send the sign away; again | The sign shows for 5 s, and a tap opens the program. The name's band in the strip is coloured until the program was in front. Once sent away, no new sign until then. | pass 2026-12-27 (3b9f72b), by hand (the user) |
 | T20 | The same while nobody uses the PC; over a full-screen video; with the program snapped beside the one in front; over Start, then close Start onto a maximized app | The 5 s begin with the next touch. No sign over the video, nor for the one in sight, only the mark. The sign stays as Start closes. |  |
 | T21 | Two displays; portrait; the charms at 140%: T4, T13, T19 | The icons lie above the clock where there is no room beside it. The sign shows on the display in use. |  |
-| T22 | Hidden, and then not: exit the mode and enter it again from the tray icon's menu; open Volume, Second screen and Search, and close them | All programs' icons are beside the clock, a second or two after the panel has gone; after many panels within 10 minutes it can take up to 5 minutes for one that came meanwhile. | 1dd1b92: 3 of 8 after entering from the menu |
+| T22 | Hidden, and then not: exit the mode and enter it again from the tray icon's menu; open Volume, Second screen and Search, and close them | All programs' icons are beside the clock, a second or two after the panel has gone; after many panels within 10 minutes it can take up to 5 minutes for one that came meanwhile. | 1dd1b92: 3 of 8 after entering from the menu. pass 2026-12-27 (aa62a38): all 8 (the user, and the log) |
+
+## Notifications on the tiles (plan 5c)
+
+| # | Do | Expect | Result |
+| --- | --- | --- | --- |
+| N1 | Open Start with notifications of several apps in Notification Center; watch it for a minute | Each tile shows its app's one after the other and then its icon, 6 s each, at a moment of its own; the number is at the bottom right. Nothing stutters, also while Start opens and scrolls. | pass 2026-12-27 (1d5b9a4), by hand (the user) |
+| N2 | A new one comes while Start is open; the same with a finger resting on the screen | It slides in at once; with the finger, about half a second after that is lifted. | pass 2026-12-27 (1d5b9a4), by hand (the user) |
+| N3 | Tap a tile while it shows a notification; look at a small tile | The app opens. The small one has only the number. | pass 2026-12-27 (1d5b9a4), by hand (the user) |
+| N4 | Hold such a tile, right-click it: tap a notification | The menu has all of the app's at the top. The tile flips and the app opens, at that notification if the app can. It is gone from the tile and from Notification Center. |  |
+| N5 | An X in the menu, several one after the other, the last one | That one goes, the menu stays; nothing is opened by a quick second tap. It is gone in Notification Center too. |  |
+| N6 | "Clear notifications"; "Turn live tile off", and on again | Only that app's go, also in Notification Center. Off, the tile has icon and name, also after a restart of metro11; its menu has no notifications. |  |
+| N7 | An app with 20: scroll its part of the menu by finger, wheel, touchpad and Up/Down; Delete; Enter | It scrolls and chooses nothing; Delete is the X, Enter opens. |  |
+| N8 | The menu in portrait, and at Start size 80% and 140% | It is whole on the screen, and its lowest items can be reached. |  |
+| N9 | Dismiss one in Notification Center, then open Start; the same with Start open | It is gone from its tile at that tile's next face, after 6 s at the latest. |  |
+| N10 | Switch "Notifications" off for an app in Windows' Settings; switch "Notification access" off under Privacy | The app's tile gets no new ones; with access off no tile shows any. |  |
+| N11 | An app that isn't running, one that is open, one in the tray: open one of its notifications | The app comes to the front each time, and isn't started twice. | partly 2026-12-27 (f5d5969), in a trial program: all apps tried came to the front |
+| N12 | An hour with Start closed; Start open for ten minutes | Closed, metro11 reads no notification. Open, it uses little of a processor core, and its memory doesn't grow. |  |
