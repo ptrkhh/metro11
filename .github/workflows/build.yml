@@ -23,3 +23,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build and test (Release)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Arch ${{ matrix.arch }} -Config Release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: metro11-${{ matrix.arch }}
+          path: build/${{ matrix.arch }}-release/src/app/metro11.exe
+          if-no-files-found: error
