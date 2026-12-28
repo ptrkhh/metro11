@@ -16,7 +16,8 @@ bool CanSnap(HWND w);   // resizable, with a maximize box, and no dialog open: t
 // other window takes it, another program's or one of ours, that is the end.
 // The user is told of each of the two kinds of failure once per start of the mode. One at a time: a new one ends the last one, as
 // EndSnap does.
-void SnapWindow(HWND w, DropPlace half, std::function<void(bool)> done);
+// monitor: the one it is on its way to (MoveTo), and it snaps there; null: where it is.
+void SnapWindow(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done);
 HWND Snapping();   // the window under way. Null: none
 void EndSnap();    // the one under way, if any: no keys are sent any more, and the user isn't told
 void StopSnap();   // mode exit: that, and what the user was told may be said again

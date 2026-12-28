@@ -1,5 +1,7 @@
 #include "windows.h"
 #include <dwmapi.h>
+#include <shellscalingapi.h>
+#include <algorithm>
 #include <cwchar>
 #include <iterator>
 #include "launch.h"
@@ -119,6 +121,40 @@ HWND PreviousWindow() {
     for (const HWND w : OutOfSight())
         if (HasPicture(w)) open.push_back(uintptr_t(w));
     return HWND(Recent().Previous(open, uintptr_t(WindowInFront()), GetTickCount64()));
+}
+
+bool MoveTo(HWND w, HMONITOR monitor) {
+    const HMONITOR from = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);   // of a minimized one: where it was before
+    WINDOWPLACEMENT p{sizeof p};
+    MONITORINFO was{sizeof was}, mi{sizeof mi};
+    RECT r{};
+    if (from == monitor || !GetWindowPlacement(w, &p) || !GetWindowRect(w, &r) || !GetMonitorInfoW(from, &was) || !GetMonitorInfoW(monitor, &mi)) return false;
+    const RECT &old = was.rcWork, &work = mi.rcWork;
+    const auto there = [&](const RECT& a) {   // as far from the top left as before, and all of it on the screen
+        const LONG wide = std::min(a.right - a.left, work.right - work.left), high = std::min(a.bottom - a.top, work.bottom - work.top);
+        const LONG x = std::clamp(work.left + a.left - old.left, work.left, work.right - wide), y = std::clamp(work.top + a.top - old.top, work.top, work.bottom - high);
+        return RECT{x, y, x + wide, y + high};
+    };
+    const bool icon = IsIconic(w) != FALSE;
+    if (icon || IsZoomed(w)) {
+        p.rcNormalPosition = there(p.rcNormalPosition);   // else it would go back to the old monitor as it is restored
+        OffsetRect(&p.rcNormalPosition, mi.rcMonitor.left - work.left, mi.rcMonitor.top - work.top);   // in "workspace coordinates", as in maximizer.cpp
+        p.flags = WPF_ASYNCWINDOWPLACEMENT | (p.flags & WPF_RESTORETOMAXIMIZED);   // async, here and below: a hung app can't block us
+        p.showCmd = icon ? SW_SHOWMINNOACTIVE : SW_SHOWMAXIMIZED;
+        p.ptMaxPosition = {-1, -1};
+        if (!SetWindowPlacement(w, &p)) return false;
+        if (icon) return true;
+        // That alone leaves a maximized one where it is. It overhangs the work area by its frame, if it has one.
+        UINT dpi = 96, dpiY = 96;
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpiY);
+        const int over = r.left < old.left ? GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 0;
+        r = work;
+        InflateRect(&r, over, over);
+    } else {
+        if (r.left <= was.rcMonitor.left && r.top <= was.rcMonitor.top && r.right >= was.rcMonitor.right && r.bottom >= was.rcMonitor.bottom) return false;
+        r = there(r);
+    }
+    return SetWindowPos(w, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) != FALSE;
 }
 
 HWND OpenDialog(HWND w) {
