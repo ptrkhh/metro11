@@ -9,7 +9,7 @@
 // @license         MIT
 // @include         SearchHost.exe
 // @architecture    x86-64
-// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lgdi32 -luser32 -ldwmapi
+// @compilerOptions -lole32 -loleaut32 -lruntimeobject -lgdi32 -luser32 -ldwmapi -lcomctl32
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
@@ -40,6 +40,7 @@ charms. **Without metro11 it changes nothing.**
 #define WINRT_LEAN_AND_MEAN
 #include <windows.h>
 #include <inspectable.h>
+#include <commctrl.h>
 #include <dwmapi.h>
 #undef GetCurrentTime
 #include <atomic>
@@ -299,6 +300,14 @@ bool Showing() {
     return !cloaked && IsWindowVisible(w) && wux::Window::Current().Visible();
 }
 
+bool Wanted(HWND w, RECT& want) {   // the pane's place: the right edge of the screen the window is on
+    MONITORINFO m{sizeof m};
+    if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m)) return false;
+    want = m.rcMonitor;
+    want.left = want.right - std::lround(kWidth * g_look.scale * GetDpiForWindow(w) / 96);
+    return true;
+}
+
 void Place() {   // Windows puts the panel in its own place, and cuts it to its own size, each time it opens
     const HWND w = Hwnd();
     if (const HRGN now = CreateRectRgn(0, 0, 0, 0); GetWindowRgn(w, now) == ERROR) {   // not cut
@@ -308,12 +317,27 @@ void Place() {   // Windows puts the panel in its own place, and cuts it to its 
         g_region = now;
         SetWindowRgn(w, nullptr, TRUE);
     }
-    MONITORINFO m{sizeof m};
-    RECT r{};
-    if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) || !GetWindowRect(w, &r)) return;
-    const long width = std::lround(kWidth * g_look.scale * GetDpiForWindow(w) / 96);
-    const RECT want{m.rcMonitor.right - width, m.rcMonitor.top, m.rcMonitor.right, m.rcMonitor.bottom};
-    if (!EqualRect(&r, &want)) SetWindowPos(w, nullptr, want.left, want.top, width, want.bottom - want.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    RECT r{}, want{};
+    if (!Wanted(w, want) || !GetWindowRect(w, &r)) return;
+    if (!EqualRect(&r, &want)) SetWindowPos(w, nullptr, want.left, want.top, want.right - want.left, want.bottom - want.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// Windows does so again as the touch keyboard comes or goes. Tick alone would be late: the pane would be seen in the middle.
+LRESULT CALLBACK Keep(HWND w, UINT message, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    static bool placing;   // Place makes these messages itself
+    if (RECT want; message == WM_WINDOWPOSCHANGING && g_ours && Wanted(w, want)) {
+        auto& p = *reinterpret_cast<WINDOWPOS*>(lp);
+        p.x = want.left;   // these four count only if it is moved or sized
+        p.y = want.top;
+        p.cx = want.right - want.left;
+        p.cy = want.bottom - want.top;
+    }
+    const LRESULT result = DefSubclassProc(w, message, wp, lp);
+    if (message == WM_WINDOWPOSCHANGED && g_ours && !std::exchange(placing, true)) {
+        try { Place(); } catch (...) {}
+        placing = false;
+    }
+    return result;
 }
 
 // A page exactly as large as the window lays its content out in the size Windows chose (800x750); any other size is used as it is.
@@ -447,6 +471,7 @@ void Leave() {
     g_undo->clear();
     g_done.clear();
     const HWND w = Hwnd();
+    RemoveWindowSubclass(w, Keep, 0);
     SetWindowPos(w, nullptr, g_windows.left, g_windows.top, g_windows.right - g_windows.left, g_windows.bottom - g_windows.top, SWP_NOZORDER | SWP_NOACTIVATE);
     if (g_region) SetWindowRgn(w, std::exchange(g_region, nullptr), TRUE);   // the window owns it now
     Note(L"off");
@@ -469,6 +494,7 @@ void Tick() try {
         g_ticks = 0;
         for (const auto& size : {wux::FrameworkElement::WidthProperty(), wux::FrameworkElement::HeightProperty()})   // Fit changes them
             g_undo->push_back([page = winrt::make_weak(root), size, old = root.ReadLocalValue(size)] { if (const auto p = page.get()) PutBack(p, size, old); });
+        SetWindowSubclass(Hwnd(), Keep, 0, 0);
         Note(L"on");
     }
     if (!ours) Leave();
