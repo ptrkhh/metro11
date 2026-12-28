@@ -390,7 +390,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 - No touchscreen: everything works by mouse and keyboard, and there are no edge strips.
 - Several monitors:
   - Start, charms and switcher open on the monitor where they were invoked: the corner's or edge's monitor, or for shortcuts, the foreground window's monitor.
-  - Hot corners work on every monitor. Edge strips exist only on touch displays.
+  - Hot corners work on every monitor, also where another one lies beyond the edge [U, 2026-12-28]: Windows itself stops the cursor for a moment in the outermost 6 px of such a corner. While a hint, the bar or the strip is up, up to 24 DIP over that edge still counts as on it [C]. Edge strips exist only on touch displays.
 - Per-monitor DPI aware (v2). WinJS pixel values are effective pixels at 100% scale.
 
 ## 13. Technology

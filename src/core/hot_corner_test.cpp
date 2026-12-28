@@ -54,7 +54,7 @@ int main() {
         CHECK(c.Update(60, 300, h, true, true) == CornerEvent::Open);
         CHECK(c.Update(60, 300, h, true, false, true) == CornerEvent::None && c.Active());   // the open bar stays under a press
     }
-    {   // not a corner: mid-edge, one step in, or a corner shared with another monitor   [Review Focus 5]
+    {   // not a corner: mid-edge, one step in, or one that doesn't count now   [Review Focus 5]
         HotCorner c;
         CHECK(c.Update(0, 400, h, true) == CornerEvent::None);
         CHECK(c.Update(2, 0, h, true) == CornerEvent::None);
