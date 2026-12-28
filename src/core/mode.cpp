@@ -15,10 +15,14 @@ EnterResult EnterMode(const WindowsSettings& w, const std::filesystem::path& bac
     if (!stock) {
         // No backup: Windows' current values are the originals. A broken one: Windows' defaults are the best guess.
         if (text) Log("mode: broken backup, assuming Windows' defaults");
-        stock = text ? Stock{false, EdgeSwipes{}} : Stock{w.readTaskbarAutoHide(), w.readEdgeSwipes()};
+        stock = text ? Stock{false, EdgeSwipes{}, true} : Stock{w.readTaskbarAutoHide(), w.readEdgeSwipes(), w.readSnapAssist()};
+        if (!WriteFileAtomic(backup, FormatStock(*stock))) return {};
+    } else if (!stock->snapAssist) {   // an older version's: Snap Assist is still as Windows had it
+        stock->snapAssist = w.readSnapAssist();
         if (!WriteFileAtomic(backup, FormatStock(*stock))) return {};
     }
     w.writeTaskbarAutoHide(true);
+    w.writeSnapAssist(false);
     return {true, stock->edgeSwipes && w.writeEdgeSwipes({false, false})};
 }
 
@@ -28,9 +32,10 @@ bool ExitMode(const WindowsSettings& w, const std::filesystem::path& backup) {
     std::optional<Stock> stock = ParseStock(*text);
     if (!stock) {
         Log("mode: broken backup, restoring Windows' defaults");   // the same guess EnterMode makes
-        stock = Stock{false, EdgeSwipes{}};
+        stock = Stock{false, EdgeSwipes{}, true};
     }
     bool ok = w.writeTaskbarAutoHide(stock->taskbarAutoHide);
+    if (stock->snapAssist && !w.writeSnapAssist(*stock->snapAssist)) ok = false;
     if (stock->edgeSwipes && !w.writeEdgeSwipes(*stock->edgeSwipes)) {
         w.saveEdgeSwipes(*stock->edgeSwipes);   // at least the next sign-in gets them back
         ok = false;

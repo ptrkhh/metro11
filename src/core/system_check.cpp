@@ -8,8 +8,8 @@ int wmain(int argc, wchar_t** argv) {
     const WindowsSettings w = RealWindowsSettings();
     const bool autoHide = w.readTaskbarAutoHide();
     const auto swipes = w.readEdgeSwipes();
-    std::printf("autohide=%d left=%s right=%s\n", autoHide ? 1 : 0, swipes ? (swipes->left ? "1" : "0") : "?",
-                swipes ? (swipes->right ? "1" : "0") : "?");
+    std::printf("autohide=%d left=%s right=%s assist=%d\n", autoHide ? 1 : 0, swipes ? (swipes->left ? "1" : "0") : "?",
+                swipes ? (swipes->right ? "1" : "0") : "?", w.readSnapAssist() ? 1 : 0);
     if (argc < 2 || std::wstring_view(argv[1]) != L"--flip") return 0;
 
     const auto step = [](const char* what, bool ok) {

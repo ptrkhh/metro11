@@ -43,6 +43,8 @@ struct FakeWindows {
     bool swipesWritable = true;                                  // false: the live switch refuses
     bool autoHideWritable = true;                                // false: the taskbar refuses
     std::optional<EdgeSwipes> saved;                             // the last registry-only save
+    bool assist = true;
+    bool assistWritable = true;                                  // false: the registry refuses
 
     WindowsSettings Api() {
         return {
@@ -59,6 +61,12 @@ struct FakeWindows {
                 return true;
             },
             [this](EdgeSwipes s) { saved = s; },
+            [this] { return assist; },
+            [this](bool on) {
+                if (!assistWritable) return false;
+                assist = on;
+                return true;
+            },
         };
     }
 };
@@ -68,16 +76,16 @@ int main() {
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     const auto backup = dir / L"stock-backup.txt";
-    const Stock original{false, EdgeSwipes{true, true}};
+    const Stock original{false, EdgeSwipes{true, true}, true};
 
     {   // enter, then exit: the originals come back and the backup goes
         FakeWindows win;
         const EnterResult r = EnterMode(win.Api(), backup);
         CHECK(r.ok && r.edgeSwipesOff);
-        CHECK(win.autoHide && win.swipes == EdgeSwipes{false, false});
+        CHECK(win.autoHide && win.swipes == EdgeSwipes{false, false} && !win.assist);
         CHECK(ParseStock(*ReadWholeFile(backup)) == original);
         CHECK(ExitMode(win.Api(), backup));
-        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
+        CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true} && win.assist);
         CHECK(!std::filesystem::exists(backup));
     }
     {   // entering again (a second start, or a restart after a crash) keeps the first backup
@@ -88,12 +96,42 @@ int main() {
         CHECK(ExitMode(win.Api(), backup));
         CHECK(!win.autoHide && win.swipes == EdgeSwipes{true, true});
     }
+    {   // the user had Snap Assist off: it stays off
+        FakeWindows win;
+        win.assist = false;
+        CHECK(EnterMode(win.Api(), backup).ok && !win.assist);
+        CHECK(ExitMode(win.Api(), backup) && !win.assist);
+    }
+    for (const bool assist : {true, false}) {   // an older version's backup has no Snap Assist: it is added, the rest stays
+        FakeWindows win;
+        win.autoHide = true;
+        win.swipes = EdgeSwipes{false, false};
+        win.assist = assist;
+        CHECK(WriteFileAtomic(backup, "autohide=0\nleft=1\nright=1\n"));
+        CHECK(EnterMode(win.Api(), backup).ok && !win.assist);
+        CHECK(ParseStock(*ReadWholeFile(backup)) == Stock{false, EdgeSwipes{true, true}, assist});
+        CHECK(ExitMode(win.Api(), backup) && win.assist == assist);
+    }
+    {   // one that is left by an older version, with the mode off since: Snap Assist isn't touched
+        FakeWindows win;
+        win.assist = false;
+        CHECK(WriteFileAtomic(backup, "autohide=0\nleft=1\nright=1\n"));
+        CHECK(ExitMode(win.Api(), backup) && !win.assist);
+    }
+    {   // Snap Assist can't be put back: the backup stays for another try
+        FakeWindows win;
+        CHECK(EnterMode(win.Api(), backup).ok);
+        win.assistWritable = false;
+        CHECK(!ExitMode(win.Api(), backup) && std::filesystem::exists(backup));
+        win.assistWritable = true;
+        CHECK(ExitMode(win.Api(), backup) && win.assist);
+    }
     {   // edge swipes that can't be read are left alone
         FakeWindows win;
         win.swipes = std::nullopt;
         const EnterResult r = EnterMode(win.Api(), backup);
         CHECK(r.ok && !r.edgeSwipesOff && win.autoHide);
-        CHECK(ParseStock(*ReadWholeFile(backup)) == Stock{false, std::nullopt});
+        CHECK(ParseStock(*ReadWholeFile(backup)) == Stock{false, std::nullopt, true});
         CHECK(ExitMode(win.Api(), backup));
         CHECK(!win.autoHide);
     }

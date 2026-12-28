@@ -86,8 +86,20 @@ bool WriteTaskbarAutoHide(bool on) {
     SHAppBarMessage(ABM_SETSTATE, &abd);
     return ReadTaskbarAutoHide() == on;
 }
+
+// Settings > System > Multitasking > Snap windows: "When I snap a window, suggest what I can snap next to it". No value: on.
+constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+bool ReadSnapAssist() {
+    DWORD v = 1, size = sizeof v;
+    return RegGetValueW(HKEY_CURRENT_USER, kAdvanced, L"SnapAssist", RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS || v != 0;
+}
+
+bool WriteSnapAssist(bool on) {
+    const DWORD v = on ? 1 : 0;
+    return RegSetKeyValueW(HKEY_CURRENT_USER, kAdvanced, L"SnapAssist", REG_DWORD, &v, sizeof v) == ERROR_SUCCESS;
+}
 }   // namespace
 
 WindowsSettings RealWindowsSettings() {
-    return {ReadTaskbarAutoHide, WriteTaskbarAutoHide, ReadEdgeSwipes, WriteEdgeSwipes, SaveEdgeSwipes};
+    return {ReadTaskbarAutoHide, WriteTaskbarAutoHide, ReadEdgeSwipes, WriteEdgeSwipes, SaveEdgeSwipes, ReadSnapAssist, WriteSnapAssist};
 }

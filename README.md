@@ -34,7 +34,7 @@ Nothing here is a gesture that sets off an animation. The charms, the app card a
 | In from the **right** edge | The charms: Search, Notifications, Start, Keyboard, Settings |
 | In from the **left** edge | Your last app, as a live picture under your finger. Let go, and you're in it |
 | In from the left **and back out** | The strip with all open apps |
-| In from the left, **pause, drop at a side** | That app, side by side with this one |
+| In from the left, **pause, drop at a side** | That app, side by side with this one, which makes room by itself |
 | Down from the **top** edge | The app shrinks to a card. Drop it at a side to put it there |
 | **Up** on Start | All your apps, by name or by date |
 | **Pinch** on Start or All Apps | Everything from above: your groups, or the letters A to Z |
@@ -90,7 +90,7 @@ metro11 replaces how you get around, not what Windows can do. Its charms open th
 | **Notification Center** | The Notifications charm |
 | **Quick Settings, Wi-Fi, second screen** | The buttons in the Settings charm |
 | **The touch keyboard** | The Keyboard charm, in any app |
-| **Snap layouts, Snap Assist, Task View** | As always. An app you snap stays snapped |
+| **Snap layouts, Task View** | As always. An app you snap stays snapped |
 
 Win+E, Win+L, Win+Shift+S, Win+Tab and the rest mean what they always meant.
 
@@ -211,7 +211,7 @@ It's a young project, and some things are out of reach. Better you read it here:
 - **Several displays and the x64 version** have been tried much less than one display on ARM64.
 - English only, and no screen reader support for metro11's own screens yet.
 
-**Next:** two apps side by side in one move, programs that run as administrator, and an uninstall button.
+**Next:** programs that run as administrator, and an uninstall button.
 
 ## How it's made
 

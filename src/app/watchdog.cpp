@@ -99,11 +99,11 @@ void GiveUp() {
     MessageBoxW(nullptr,
                 incomplete
                     ? L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
-                      L"It couldn't put all of Windows' own taskbar and edge-swipe settings back; the next time "
+                      L"It couldn't put all of Windows' own taskbar, edge-swipe and snap settings back; the next time "
                       L"metro11 starts, it tries again (signing out and in also brings the edge swipes back). "
                       L"Windows 8 mode stays off until you turn it on from the tray icon."
                     : L"metro11 crashed 3 times in 5 minutes, so it stopped.\n\n"
-                      L"Windows' own taskbar and edge-swipe settings are back. The next time metro11 starts, "
+                      L"Windows' own taskbar, edge-swipe and snap settings are back. The next time metro11 starts, "
                       L"Windows 8 mode is off; turn it on from the tray icon.",
                 L"metro11", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
 }

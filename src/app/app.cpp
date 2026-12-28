@@ -137,7 +137,7 @@ void ExitModeNow() {
     std::error_code ec;
     if (!ok && std::filesystem::exists(BackupPath(), ec))   // no backup just means there was nothing to restore
         g_tray.Notify(L"Windows' settings aren't all back",
-                      L"metro11 couldn't restore taskbar auto-hide or the edge swipes. It tries again the next time it "
+                      L"metro11 couldn't restore taskbar auto-hide, the edge swipes or Snap Assist. It tries again the next time it "
                       L"starts; signing out and in also brings the edge swipes back.");
 }
 

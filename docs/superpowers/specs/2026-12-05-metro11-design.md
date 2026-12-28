@@ -147,7 +147,7 @@ Four parts:
 
 **Settings we change, and restore** [C]:
 
-- Before changing a Windows setting (taskbar auto-hide; left- and right-edge swipes), record its original value. Exiting the mode restores it.
+- Before changing a Windows setting (taskbar auto-hide; left- and right-edge swipes; Snap Assist), record its original value. Exiting the mode restores it.
 - About has "Uninstall": it exits the mode, restores settings, and removes autostart. If the admin helper is installed, it also removes the helper's task and its `%ProgramFiles%\metro11` folder, which costs one UAC prompt. Then the user deletes the unzipped folder. The README also lists the manual restore steps.
 
 **Packaging** [C]:
@@ -164,6 +164,7 @@ Four parts:
 - **Entering** [U/P]:
   - Taskbar auto-hide on.
   - Windows' left- and right-edge swipes off.
+  - Snap Assist off, Windows' offer of apps for the other half after a snap [U, 2026-12-28]: the value `SnapAssist` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`, no value meaning on.
   - The Win key goes to our Start.
   - Forced maximize, charms, switcher, hot corners and shortcuts on.
 - If metro11 can't save Windows' own settings, the mode doesn't start: nothing of it runs, a notice says so, and the tray offers "Enter Windows 8 mode" again [U, 2026-12-19].
@@ -316,7 +317,7 @@ In portrait, windows snap to the top and the bottom half instead of left and rig
 
 **A maximized app makes room** [U, 2026-12-28], as in Windows 8.1: an app that is dropped on a half, by whichever gesture or by its menu, sends the maximized app that shows there to the other half. With an app from the left edge or out of the list that is the one in front; with the app in front itself, dragged from the top edge or by its title bar, the one right behind it. The dropped one is in front afterwards. In portrait the same with top and bottom. Two apps side by side stay as they are but for the one whose place is taken. If the maximized app can't be snapped (a fixed size, a dialog open, an administrator's, excluded), or Start is open over it, only the dropped one snaps, and nobody is told; if the dropped one is an administrator's, nothing moves. The maximized app goes first, so that the other one ends up in front [C].
 
-Where no app makes room, a gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
+Where no app makes room, a gesture makes one snap, and the other half shows what is behind it: Snap Assist is off in the mode (9.1). On the user's PC it never came after a snap by keys anyway, with the value 0, 1 or none (tried 2026-12-28).
 
 ### 9.8 Forced maximize [U/P]
 

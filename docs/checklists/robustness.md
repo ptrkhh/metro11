@@ -3,7 +3,7 @@
 Spec section 11 lists the required behaviour; section 14 asks for this checklist. Run it on the 2-in-1 after each plan that touches a row. Keep the latest result per row, with its date.
 
 Reading the state:
-- `build\<preset>\src\core\system_check.exe` prints `autohide=<0|1> left=<0|1> right=<0|1>`: taskbar auto-hide and Windows' own edge swipes.
+- `build\<preset>\src\core\system_check.exe` prints `autohide=<0|1> left=<0|1> right=<0|1> assist=<0|1>`: taskbar auto-hide, Windows' own edge swipes, and Snap Assist (since 2026-12-28; the rows below are older).
 - `%LOCALAPPDATA%\metro11\` holds:
   - `settings.json`.
   - `stock-backup.txt`, which exists only while the mode has changed Windows.
@@ -217,6 +217,7 @@ Commands as in plan 3's tasks. To suspend or kill the app process, use `Get-CimI
 | W43 | By mouse, drag the title bar of a maximized app and of a snapped one: down, sideways, a little and back, quickly and slowly, onto another monitor and back, with Esc; four times in a row. Then a browser's tab out of its window and back, the border between two snapped apps, a double click on a title bar, an administrator's window, an excluded app | The card follows the mouse and lands where the outline is; after a little way or with Esc the window is as before. It is always maximized or snapped in the end, also after the fourth time. The tab, the border, the administrator's and the excluded app move as Windows moves them. |  |
 | W44 | One app maximized; drop another one at the left, then at the right: by a swipe that rests, out of the strip, by its menu; also a minimized one. Then with two maximized ones: the front one from the top edge, and by its title bar with the mouse. The same in portrait, and on a second monitor | The other one goes to the other half by itself, the dropped one is in front. The log has two lines "snap:", the other one's half first. | partly 2026-12-28 (the trial build before this), in the log of the user's own drops: by a swipe that rests, left and right, 3 of 3 |
 | W45 | The same over an app that can't be snapped (of a fixed size, with a dialog open, an administrator's, an excluded one), over two apps side by side, and over Start | Only the dropped one snaps; no notice about the other one. An administrator's app that is dropped moves nothing, with a notice once. |  |
+| W46 | With Snap Assist on in Windows (Settings > System > Multitasking > Snap windows): enter the mode; snap one app with Win+Left, and one by a gesture; exit the mode; the same with it off before | `assist=0` in the mode, and no app is offered. After it `assist` is as it was before, also after a crash and a restart in between. |  |
 
 ## Without the taskbar (plan 5b)
 
