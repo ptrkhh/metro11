@@ -197,7 +197,7 @@ Four parts:
     - The undocumented `SystemParametersInfo` actions 0x92 (get) and 0x93 (set) work on a 17-DWORD touch-settings struct; the left edge is index 14, the right edge index 15.
     - The registry values `Left_Edgy_Enabled` and `Right_Edgy_Enabled` under `HKCU\Software\Microsoft\Wisp\Touch` are only win32k's saved copy. Writing them changes nothing until the next sign-in.
     - Guard against a different struct layout on other Windows builds: check the values win32k saves. If the check fails, leave Windows' swipes alone and tell the user [C].
-  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Widths [U]: left 8 DIP, right 4 DIP by default (narrowed from 6 on the device, 2026-12-12); the tray menu sets the right width, 2-8 DIP [U].
+  - Thin topmost windows of ours along the left and right edges catch touches that start there, so the app underneath doesn't react too. Both have the same width [U, 2026-12-28], 4 DIP by default (the right one was narrowed from 6 on the device, 2026-12-12; the left one was 8 until 2026-12-28); the option "Side edge width" sets it, 2-8 DIP [U].
   - On the left and right, the finger position comes from pointer messages.
   - The top edge comes from the digitizer's Raw Input (`RIDEV_INPUTSINK`, HID usage page 0x0D) [U]. Windows swallows quick swipes from the top bezel before any window sees them, so a strip can't catch them, and no app reacts to them either.
   - Slower drags from the top do reach the app and would move its window as well. So a strip lies along the top too, 12 DIP, as wide as the zone in which a swipe from the top may begin: it takes touches there and does nothing with them [U, 2026-12-25]. A tap in the topmost 12 DIP therefore does nothing; mouse, touchpad and pen reach the app.
@@ -212,6 +212,7 @@ Four parts:
 - Top-left: previous app. Slide down the left edge: the switcher list.
 - Bottom-left: Start.
 - Top-right or bottom-right: charms hint; the bar turns solid, with the charms' names, when the mouse slides along the edge or points at a charm [U, 2026-12-27].
+- A corner reaches 24 DIP along the side edge; the option "Corner size" sets it, 12-48 DIP [U, 2026-12-28; the numbers C]. Only the outermost column of pixels counts, so a click beside it reaches the app.
 - As in Windows 8.1, a corner shows a small tip of ours, and the user clicks the tip. Until the tip shows, a corner never blocks a click on the app beneath [C]. The bottom-left tip is a square as tall as the taskbar, and a shine runs over its logo about half a second after it appears [U, 2026-12-23].
 - A corner stays quiet while a mouse or touchpad button is held: dragging a window, a scrollbar or a file into it shows nothing, nor does letting go there [U, 2026-12-19]. A hint that shows already goes as a button goes down beside it [C].
 
@@ -299,7 +300,7 @@ Four parts:
   - Drag a thumbnail out [U, 2026-12-24]: dropped in the middle, its window opens full screen; at the right side or just beside the list, it snaps there; back on the list, or with Esc, nothing changes. The list stays while dragging, and an outline shows where the window would go; over the list there is none.
   - Press-and-hold: Snap left, Snap right, Close.
 - **Mouse:** top-left corner, then slide down the edge. **Keyboard:** none; Win+Tab stays Windows' own [U, 2026-12-25].
-- Windows from all monitors appear in one list [C].
+- Windows from all monitors appear in one list [C]. One that is chosen, also by the swipe, the corner or a drop at a side, comes to the monitor where that was done [U, 2026-12-28]. A full-screen video or game stays where it is [C].
 
 ### 9.7 Top-edge snap [U yes; P mechanics]
 
@@ -390,7 +391,7 @@ Mockups the user saw are in `docs/superpowers/specs/2026-12-05-metro11-mockups/`
 - No touchscreen: everything works by mouse and keyboard, and there are no edge strips.
 - Several monitors:
   - Start, charms and switcher open on the monitor where they were invoked: the corner's or edge's monitor, or for shortcuts, the foreground window's monitor.
-  - Hot corners work on every monitor, also where another one lies beyond the edge [U, 2026-12-28]: Windows itself stops the cursor for a moment in the outermost 6 px of such a corner. While a hint, the bar or the strip is up, up to 24 DIP over that edge still counts as on it [C]. Edge strips exist only on touch displays.
+  - Hot corners work on every monitor, also where another one lies beyond the edge [U, 2026-12-28]: the cursor stops there, in all of the corner's size. Windows does so only in its outermost 6 px; a low-level mouse hook does the rest, and only while there are several monitors. A drag, a touch, a pen and a program's own moves pass [C]. While a hint, the bar or the strip is up, up to 24 DIP over that edge still counts as on it [C]. Edge strips exist only on touch displays.
 - Per-monitor DPI aware (v2). WinJS pixel values are effective pixels at 100% scale.
 
 ## 13. Technology

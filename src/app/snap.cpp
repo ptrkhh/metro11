@@ -25,6 +25,7 @@ constexpr LONG kClearPx = 16;         // a snapped window ends at least so far f
 struct Snap {
     HWND window = nullptr;   // null: none is under way
     DropPlace half = DropPlace::Left;
+    HMONITOR monitor = nullptr;   // where it has to be before the keys are sent; null: anywhere
     std::function<void(bool)> done;
     std::wstring program;    // for the log
     Step step = Step::Front;
@@ -152,12 +153,15 @@ void CALLBACK OnTimer(HWND, UINT, UINT_PTR, DWORD) {   // the steps the user tri
     }
     const bool late = Late();
     switch (g_snap.step) {
-    case Step::Front:
+    case Step::Front: {
         // From the other half, Win+Left would only undo the snap: so not before it is maximized.
-        if (GetForegroundWindow() == w && IsZoomed(w)) g_snap.step = Step::Keys;   // with the next tick, as in the trial
+        const bool here = !g_snap.monitor || MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) == g_snap.monitor;
+        if (GetForegroundWindow() == w && IsZoomed(w) && here) g_snap.step = Step::Keys;   // with the next tick, as in the trial
+        else if (late && !here) Fail("it didn't come to this monitor");
         else if (late && !IsZoomed(w)) Fail("it wasn't maximized");
         else if (late) InFront("it didn't get the foreground");
         return;
+    }
     case Step::Keys:
         if (Press(FirstArrow())) g_snap.step = g_snap.half == DropPlace::Bottom ? Step::Top : Step::Snapped;
         return;
@@ -198,9 +202,9 @@ bool CanSnap(HWND w) {
     return (style & WS_THICKFRAME) && (style & WS_MAXIMIZEBOX) && IsWindowEnabled(w) && !OpenDialog(w);
 }
 
-void SnapWindow(HWND w, DropPlace half, std::function<void(bool)> done) {
+void SnapWindow(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done) {
     End(false);
-    g_snap = {.window = w, .half = half, .done = std::move(done), .program = ExeName(w), .began = GetTickCount64()};
+    g_snap = {.window = w, .half = half, .monitor = monitor, .done = std::move(done), .program = ExeName(w), .began = GetTickCount64()};
     // Asked every time, also of a maximized one: only an administrator's window refuses it (error 5). Before anything else, so
     // that such a window stays where it is.
     if (!ShowWindowAsync(w, SW_MAXIMIZE)) {

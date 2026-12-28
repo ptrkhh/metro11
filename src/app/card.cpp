@@ -37,6 +37,7 @@ constexpr uint32_t kOutlineFill = 0x33000000;
 constexpr int kOutlineMs = 167;    // from one place to the next
 
 struct Sent {                // what Windows was asked to do with a window
+    bool comes = false;      // from another monitor, maybe still on its way
     bool maximize = false;
     std::shared_ptr<bool> snapping = std::make_shared<bool>(false);   // Windows is at it. That can end after the card
 };
@@ -134,13 +135,16 @@ RECT PartOf(DropPlace place) {   // of the monitor's work area
     return r;
 }
 
+bool Here() { return MonitorFromWindow(g_card.window, MONITOR_DEFAULTTONEAREST) == g_card.monitor; }
+
 // Where the window is, or will be, by what is known in this frame.
 RECT Destination() {
     const RECT work = PartOf(DropPlace::Full);
     const SIZE size = g_card.picture->Source();
     RECT r = VisibleFrame(g_card.window);
     // Else it is minimized, or was just restored or resized, and still has the rectangle of its icon or the old one.
-    const bool real = !IsIconic(g_card.window) && std::abs(r.right - r.left - size.cx) <= 2 && std::abs(r.bottom - r.top - size.cy) <= 2;
+    // Or it is still on its way from another monitor.
+    const bool real = Here() && !IsIconic(g_card.window) && std::abs(r.right - r.left - size.cx) <= 2 && std::abs(r.bottom - r.top - size.cy) <= 2;
     // On its way to a half it is maximized, and to the bottom also at the top: neither is where it is going. The half itself can
     // be shorter: over the touch keyboard.
     if (g_card.place != DropPlace::Full && (*g_card.sent.snapping || !real)) return PartOf(g_card.place);
@@ -205,14 +209,15 @@ bool Hold(double ms) {
     return true;
 }
 
-bool Send(HWND window, DropPlace place, Sent& sent) {   // to the front, to its place. False: refused at once
+bool Send(HWND window, HMONITOR monitor, DropPlace place, Sent& sent) {   // to the front, to its place on that monitor. False: refused at once
+    EndSnap();   // the last window's: it would fail now, and the user be told so
+    sent.comes = MoveTo(window, monitor);
     if (place == DropPlace::Full) {
-        EndSnap();   // the last window's: it would fail now, and the user be told so
         sent.maximize = MaximizeAnyway(window);
         return GoTo(window, !sent.maximize);
     }
     *sent.snapping = true;
-    SnapWindow(window, place, [snapping = sent.snapping](bool) { *snapping = false; });
+    SnapWindow(window, place, sent.comes ? monitor : nullptr, [snapping = sent.snapping](bool) { *snapping = false; });
     return *sent.snapping;
 }
 }   // namespace
@@ -294,7 +299,7 @@ bool LandCard(DropPlace place) {
     const HWND window = g_card.window;
     const bool start = StartOpen();
     Sent sent;
-    if (!Send(window, place, sent)) return false;
+    if (!Send(window, g_card.monitor, place, sent)) return false;
     if (g_card.window != window) return true;   // closed meanwhile
     Outline(DropPlace::Cancel);
     g_card.held = false;
@@ -302,7 +307,7 @@ bool LandCard(DropPlace place) {
     g_card.sent = std::move(sent);
     g_card.end = place == DropPlace::Left ? "dropped left" : place == DropPlace::Right ? "dropped right" : place == DropPlace::Top ? "dropped at the top" :
                  place == DropPlace::Bottom ? "dropped at the bottom" : "landed";
-    if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != g_card.monitor) {   // it is in front, but not here
+    if (!g_card.sent.comes && !Here()) {   // it is in front, but not here
         CloseCard();
         return true;
     }
@@ -312,7 +317,7 @@ bool LandCard(DropPlace place) {
         if (front && g_card.frontMs < 0) g_card.frontMs = MsSince(letGo);
         const RECT now = Destination();
         const bool there = EqualRect(&g_card.at, &now);   // since the last frame
-        const bool filled = !*g_card.sent.snapping && (g_card.sent.maximize ? IsZoomed(w) != FALSE : FillsScreen(w));
+        const bool filled = Here() && !*g_card.sent.snapping && (g_card.sent.maximize ? IsZoomed(w) != FALSE : FillsScreen(w));
         if (MsSince(letGo) >= kLandedMs - kFrameMs || !IsWindow(w) || (ms >= kLandMs && there && front && filled)) {
             if (start && !StartOpen()) CloseStart(false);   // its background would still be fading, over the window
             CloseCard();
@@ -347,7 +352,7 @@ void LeaveCard(const RECT& to, int ms) {
 bool GoWithCard(HMONITOR monitor, HWND window, const RECT& from, DropPlace place) {
     if (!OpenCard(monitor, window)) {
         Sent sent;
-        return Send(window, place, sent);
+        return Send(window, monitor, place, sent);
     }
     MoveCard(from);
     if (LandCard(place)) return true;
