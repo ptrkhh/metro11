@@ -21,17 +21,17 @@ int main() {
 
     CHECK(InwardDip(Edge::Right, land, 144, POINT{1890, 500}) == 20.0f);
 
-    // the user's widths at 125% (120 dpi): right 4 DIP = 5 px, left 8 DIP = 10 px
-    CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, kRightStripDip), RECT{1915, 0, 1920, 1200}));
-    CHECK(Same(StripRect(Edge::Left, RECT{0, 0, 1920, 1200}, 120, kLeftStripDip), RECT{0, 0, 10, 1200}));
+    // the default width at 125% (120 dpi): 4 DIP = 5 px
+    CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, kSideStripDip), RECT{1915, 0, 1920, 1200}));
+    CHECK(Same(StripRect(Edge::Left, RECT{0, 0, 1920, 1200}, 120, kSideStripDip), RECT{0, 0, 5, 1200}));
     // half a pixel rounds up: 6 DIP at 125% is 7.5 px
     CHECK(Same(StripRect(Edge::Right, RECT{0, 0, 1920, 1200}, 120, 6.0f), RECT{1912, 0, 1920, 1200}));
 
     // the left edge of a monitor that doesn't begin at 0: beside another one, and left of the primary one
     const RECT beside{1920, -200, 4480, 1240}, before{-1280, 100, 0, 900};
-    CHECK(Same(StripRect(Edge::Left, beside, 144, kLeftStripDip), RECT{1920, -200, 1932, 1240}));
+    CHECK(Same(StripRect(Edge::Left, beside, 144, 8), RECT{1920, -200, 1932, 1240}));
     CHECK(InwardDip(Edge::Left, beside, 144, POINT{1950, 500}) == 20.0f);
-    CHECK(Same(StripRect(Edge::Left, before, 96, kLeftStripDip), RECT{-1280, 100, -1272, 900}));
+    CHECK(Same(StripRect(Edge::Left, before, 96, 8), RECT{-1280, 100, -1272, 900}));
     CHECK(InwardDip(Edge::Left, before, 96, POINT{-1280, 500}) == 0.0f);
     CHECK(InwardDip(Edge::Left, before, 96, POINT{-1200, 500}) == 80.0f);
 
@@ -39,6 +39,22 @@ int main() {
     const RECT right{1914, 0, 1920, 1280};
     CHECK(!StripShouldReturn(right, 144, 16.0f, POINT{1900, 10}));
     CHECK(StripShouldReturn(right, 144, 16.0f, POINT{1880, 10}));
+
+    // a corner between two monitors holds the cursor, the edge between the corners doesn't
+    const auto stops = [](const RECT& m, POINT to, LONG x, LONG y) { return StopsInCorner(m, 30, to) && to.x == x && to.y == y; };
+    const auto passes = [](const RECT& m, POINT to) { const POINT was = to; return !StopsInCorner(m, 30, to) && to.x == was.x && to.y == was.y; };
+    const RECT main{0, 0, 1920, 1080};
+    CHECK(stops(main, POINT{-5, 0}, 0, 0));
+    CHECK(stops(main, POINT{-40, 29}, 0, 29));
+    CHECK(passes(main, POINT{-1, 30}));
+    CHECK(passes(main, POINT{-1, 1049}));
+    CHECK(stops(main, POINT{-1, 1050}, 0, 1050));
+    CHECK(stops(main, POINT{1925, 1079}, 1919, 1079));
+    CHECK(stops(RECT{-1842, 0, 0, 1036}, POINT{3, 10}, -1, 10));
+    // the same with one above or below
+    CHECK(stops(main, POINT{10, -3}, 10, 0));
+    CHECK(stops(main, POINT{1900, 1085}, 1900, 1079));
+    CHECK(passes(main, POINT{960, -3}));
 
     // the top edge: 12 DIP at 125% is 15 px, and its last row is still less than 12 DIP in
     CHECK(Same(StripRect(Edge::Top, beside, 120, kTopStripDip), RECT{1920, -200, 4480, -185}));

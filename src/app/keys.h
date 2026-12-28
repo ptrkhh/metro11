@@ -14,6 +14,8 @@ enum class WinPress : LPARAM { Ours, OtherWindow, Hung, KeysRefused };
 // take injected ones, so the touch keyboard's Windows key stays Windows' own.
 void StartKeys(HWND target);
 void StopKeys();
+// A low-level mouse hook on that thread too, until StopKeys; null: none any more. Nothing while the keys aren't hooked.
+void HookMouse(HOOKPROC proc);
 ULONGLONG LastLeaveKey();   // GetTickCount64 of the last press of Esc or Win+S: they close Windows Search with nothing opened
 
 // For typing on Start (typing.h): from HoldKeys on, every real press and release is kept back, in order, except Win and what

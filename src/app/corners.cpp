@@ -1,11 +1,14 @@
 #include "corners.h"
 #include <shellscalingapi.h>
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <limits>
 #include "charms.h"
 #include "edge_geometry.h"
 #include "edges.h"
 #include "hot_corner.h"
+#include "keys.h"
 #include "look.h"
 #include "menu.h"
 #include "start_corner.h"
@@ -14,6 +17,7 @@
 #include "ui.h"
 
 namespace {
+std::atomic<float> g_size = kCornerDip;   // the mouse hook's thread reads it too
 HotCorner g_corner, g_left;   // the right ones; the top-left one
 float g_cornerScale = 0;   // the size it was made for: its column is the bar's width in Windows' DIPs
 float g_column = 0;        // the left one's, in Windows' DIPs from the left edge: further out, the hint or the strip goes
@@ -22,8 +26,29 @@ bool g_afterMenu = false;   // the strip has had its menu open, or a picture dra
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 
-// The cursor's monitor. Between two monitors Windows stops the cursor only in the outermost rows of a corner (6 px, measured on
-// Windows 11), so sliding on from there it soon slips over the edge: up to 24 DIP beyond still counts as on the edge.
+// Between two monitors Windows stops the cursor only in a corner's last 6 px (measured on Windows 11): hard to hit. This does the
+// same for all of its size. Not in a drag, which is on its way to the other monitor, nor for what isn't a mouse's or touchpad's
+// own move: a touch, a pen or a program can put the cursor anywhere.
+LRESULT CALLBACK StopInCorner(int code, WPARAM wp, LPARAM lp) {
+    constexpr ULONG_PTR kPenOrTouch = 0xFF515700, kItsMask = 0xFFFFFF00;   // in dwExtraInfo, as Windows documents
+    const auto* e = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp);
+    POINT from;
+    if (code == HC_ACTION && wp == WM_MOUSEMOVE && !(e->flags & LLMHF_INJECTED) && (e->dwExtraInfo & kItsMask) != kPenOrTouch && GetCursorPos(&from)) {
+        const HMONITOR m = MonitorFromPoint(from, MONITOR_DEFAULTTONEAREST), next = MonitorFromPoint(e->pt, MONITOR_DEFAULTTONULL);
+        MONITORINFO mi{sizeof mi};
+        UINT dpiX = 96, dpiY = 96;
+        POINT to = e->pt;
+        if (next && next != m && !ui::MouseButtonHeld() && GetMonitorInfoW(m, &mi) && SUCCEEDED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)) &&
+            StopsInCorner(mi.rcMonitor, std::lround(g_size * float(dpiX) / 96.0f), to)) {
+            SetCursorPos(to.x, to.y);
+            return 1;
+        }
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+// The cursor's monitor. Sliding on from a corner between two monitors, the cursor soon slips over the edge: up to 24 DIP beyond
+// still counts as on it.
 HMONITOR MonitorAt(POINT& c) {
     const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     const HMONITOR from = g_left.Active() ? g_leftMonitor : g_corner.Active() ? g_monitor : nullptr;
@@ -93,11 +118,11 @@ void PollCorners(POINT c) {
     }
     if (ui::UiScale() != g_cornerScale) {   // the charms size changed: the bar column is wider or narrower now
         g_cornerScale = ui::UiScale();
-        g_corner = HotCorner{CornerParams{8, 24, 8, look::kBarWidth * g_cornerScale}};
+        g_corner = HotCorner{CornerParams{g_size, 24, 8, look::kBarWidth * g_cornerScale}};
     }
     if (const float column = SwitcherWidth(m) + 24; column != g_column && !g_left.Active()) {   // another size, or a monitor with other proportions
         g_column = column;
-        g_left = HotCorner{CornerParams{.cornerDip = 0.1f, .barDip = column, .bottom = false}};   // only the corner's own pixel
+        g_left = HotCorner{CornerParams{.cornerDip = g_size, .barDip = column, .bottom = false}};
     }
     if (m != g_monitor) {   // the cursor went to another monitor
         if (g_corner.Active()) CharmsMouseLeave();
@@ -107,7 +132,7 @@ void PollCorners(POINT c) {
         g_monitor = m;
     }
     PollSwitcherCorner(c, m, r, scale, held);   // before the others: what it shows goes before theirs comes
-    const bool inLeftCorner = c.x == r.left && c.y == r.bottom - 1;   // the bottom-left corner: Start's tip
+    const bool inLeftCorner = c.x == r.left && float(r.bottom - 1 - c.y) / scale < g_size;   // the bottom-left corner: Start's tip
     const bool onTip = c.x >= r.left && c.x < r.left + g_tipPx && c.y >= r.bottom - g_tipPx && c.y < r.bottom;
     if (SwitcherOpen()) {
         ResetStartCorner();   // its own Start button is there; no tip comes later either, before the cursor has left
@@ -136,6 +161,12 @@ void PollCorners(POINT c) {
         break;
     }
 }
+
+void SetCornerSize(float dip) {
+    if (g_size.exchange(dip) != dip) g_cornerScale = g_column = 0;   // the next poll makes them anew
+}
+
+void RefreshCorners() { HookMouse(GetSystemMetrics(SM_CMONITORS) > 1 ? StopInCorner : nullptr); }
 
 void ResetCorners() { g_corner.Reset(); }
 void ResetSwitcherCorner() {

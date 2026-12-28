@@ -21,6 +21,14 @@ bool StripShouldReturn(const RECT& s, UINT dpi, float marginDip, POINT c) {
     return ToDip(std::max(dx, dy), dpi) > marginDip;
 }
 
+bool StopsInCorner(const RECT& m, LONG px, POINT& to) {
+    const POINT at{std::clamp(to.x, m.left, m.right - 1), std::clamp(to.y, m.top, m.bottom - 1)};
+    const bool across = to.x != at.x && (at.y < m.top + px || at.y >= m.bottom - px);
+    const bool down = to.y != at.y && (at.x < m.left + px || at.x >= m.right - px);
+    if (across || down) to = at;
+    return across || down;
+}
+
 POINT OnMonitor(float x, float y, DWORD orientation, const RECT& m) {
     float across = x, down = y;   // 0 to 1 from the screen's left and top
     if (orientation == DMDO_90) across = 1 - y, down = x;

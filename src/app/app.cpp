@@ -88,6 +88,7 @@ void UpdateTaskbars() {
 void StartModeUi() {
     StartMaximizer(g_settings.maximizeExclusions);
     StartKeys(g_hwnd);
+    RefreshCorners();
     WarmCharms();
     WarmStart(g_hwnd);
     WarmCard();
@@ -166,6 +167,7 @@ void OnDisplayChange() {
     CloseEverything(false);   // their places and sizes are the old display's
     RelayoutStart();
     RefreshEdges();
+    RefreshCorners();
 }
 
 // Everything that has a size of its own is made for it as it opens. So what is open closes, or is made anew where it is: Start,
@@ -206,7 +208,7 @@ std::vector<Option> Options() {
         float one;   // so many of them are 1 in the settings
         const wchar_t *unit, *note;
     };
-    const Kind size{{100, 120, 140}, 100, L"%", L" (Windows' scale)"}, start{{80, 100, 120, 140}, 100, L"%", size.note}, width{{2, 4, 6, 8}, 1, L" DIP", L" (default)"};
+    const Kind size{{100, 120, 140}, 100, L"%", L" (Windows' scale)"}, start{{80, 100, 120, 140}, 100, L"%", size.note}, width{{2, 4, 6, 8}, 1, L" DIP", L" (default)"}, corner{{12, 24, 36, 48}, 1, L" DIP", width.note};
     const auto option = [](const wchar_t* name, float Settings::*setting, const Kind& kind) {
         Option o{name};
         for (const int n : kind.choices) {
@@ -231,7 +233,8 @@ std::vector<Option> Options() {
     };
     return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, start),
             option(L"Switcher size", &Settings::switcherScale, size),
-            onOff(L"Hide the taskbar", &Settings::hideTaskbar), onOff(L"Battery percentage", &Settings::batteryPercent), option(L"Right edge width", &Settings::rightStripDip, width)};
+            onOff(L"Hide the taskbar", &Settings::hideTaskbar), onOff(L"Battery percentage", &Settings::batteryPercent), option(L"Corner size", &Settings::cornerDip, corner),
+            option(L"Side edge width", &Settings::sideStripDip, width)};
 }
 
 void ExportToFile() {
@@ -257,7 +260,7 @@ const Settings& CurrentSettings() { return g_settings; }
 // exclusions), so a file that was read and parsed is the base, except for "mode": it mirrors what is applied to Windows,
 // so a hand edit of it waits for the next start, and the save writes the live value back. A broken file is set aside as
 // .bad and the settings in memory are saved; a missing one is recreated from memory; one that can't be read is left
-// alone and not saved over. The right edge's width and the hidden taskbar apply at once, hand edits included.
+// alone and not saved over. The side edges' width, the corners' size and the hidden taskbar apply at once, hand edits included.
 void ChangeSettings(const std::function<void(Settings&)>& change) {
     const LoadedSettings disk = LoadSettings(SettingsPath());
     if (disk.Parsed()) {
@@ -268,7 +271,8 @@ void ChangeSettings(const std::function<void(Settings&)>& change) {
     change(g_settings);
     if (disk.unreadable) Log("app: settings.json can't be read, so the change isn't saved");
     else SaveSettings(SettingsPath(), g_settings);
-    SetRightStripWidth(g_settings.rightStripDip);
+    SetSideStripWidth(g_settings.sideStripDip);
+    SetCornerSize(g_settings.cornerDip);
     ui::SetUiScale(g_settings.charmsScale);
     ui::SetStartScale(g_settings.startScale);
     if (g_modeApplied) ShareSearchLook(g_settings);
@@ -289,7 +293,7 @@ void ShowMenu(HWND hwnd, POINT at) {
     const HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kCmdToggleMode, g_modeApplied ? L"Exit Windows 8 mode" : L"Enter Windows 8 mode");
     std::vector<Option> options = Options();
-    std::rotate(options.begin(), options.end() - 1, options.end());   // the right edge's width stays the first one here
+    std::rotate(options.begin(), options.end() - 1, options.end());   // the side edges' width stays the first one here
     std::vector<std::function<void()>> choose;   // by the command, from kCmdChoice on
     for (const Option& o : options) {
         const HMENU choices = CreatePopupMenu();   // destroyed with the menu
@@ -457,7 +461,8 @@ int RunApp() {
     EnableMouseInPointer(TRUE);   // mouse input arrives as WM_POINTER*, like touch and pen
     const LoadedSettings loaded = LoadSettings(SettingsPath());
     g_settings = loaded.settings;
-    SetRightStripWidth(g_settings.rightStripDip);
+    SetSideStripWidth(g_settings.sideStripDip);
+    SetCornerSize(g_settings.cornerDip);
     ui::SetUiScale(g_settings.charmsScale);
     ui::SetStartScale(g_settings.startScale);
     if (!loaded.existed) SaveSettings(SettingsPath(), g_settings);

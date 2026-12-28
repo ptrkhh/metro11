@@ -10,7 +10,8 @@
 struct Settings {
     bool mode = true;                               // Windows 8 mode on
     std::vector<std::wstring> maximizeExclusions;   // exe names forced maximize leaves alone, e.g. L"vlc.exe"
-    float rightStripDip = kRightStripDip;           // the right edge strip's width; the tray menu sets it [U]
+    float sideStripDip = kSideStripDip;             // the width of the touch strips at the left and the right edge; the tray menu sets it [U]
+    float cornerDip = kCornerDip;                   // so far along the edge from a corner counts as in it, for the mouse ("Corner size") [U]
     float charmsScale = 1.0f;                       // our charms, pane and menus drawn larger than Windows' scale [U]
     uint32_t startBackground = kStartSchemes[kDefaultScheme].background;   // Personalize [U], 0xFFRRGGBB
     uint32_t startAccent = kStartSchemes[kDefaultScheme].accent;           // Personalize [U]
@@ -23,12 +24,12 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 
-// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"rightStripDip":4,"charmsScale":1,
+// settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"sideStripDip":4,"cornerDip":24,"charmsScale":1,
 //                 "startBackground":"#180052","startAccent":"#4617B4","startWallpaper":false,"startScale":1,
 //                 "switcherScale":1,"appsByDate":false,"hideTaskbar":false,"batteryPercent":false}
 std::string SettingsToJson(const Settings& s);
 // nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults; other
-// keys are ignored, an old file's "tilesOpenNewWindow" too.
+// keys are ignored, an old file's "tilesOpenNewWindow" too. Its "rightStripDip" counts if there is no "sideStripDip" yet.
 std::optional<Settings> SettingsFromJson(const std::string& json);
 
 std::filesystem::path SettingsPath();   // DataDir()\settings.json

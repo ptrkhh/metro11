@@ -195,6 +195,8 @@ That's all: one file, nothing to install. From then on metro11 starts when you s
 | Win+Q | Search |
 | Arrows, Enter, Esc | Get around in all of it |
 
+The corners reach a little way along the edge; *Corner size* in the options sets how far. With several monitors they work on each one, also in the middle between two.
+
 Clicks at the edges of the screen still go to your app: the scroll bar at the right, the tabs at the top, the X in the corner.
 
 ## What it can't do

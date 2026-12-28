@@ -11,7 +11,7 @@ inline constexpr UINT kEdgesRefreshMessage = WM_APP + 3;   // a strip asks the a
 void StartEdges(HWND app);
 void StopEdges();
 void RefreshEdges();            // displays, DPI, touch devices or Windows' edge swipes may have changed: rebuilds the strips if so
-void SetRightStripWidth(float dip);   // the tray menu's choice; a new one rebuilds the strips if they're up
+void SetSideStripWidth(float dip);   // of the left and the right ones: the tray menu's choice; a new one rebuilds the strips if they're up
 void PollEdges(POINT cursor);   // every ~50 ms: a click-through strip comes back once the cursor is 16 DIP away; one near a mouse's drag lets it through
 void LoseSwipe();               // a swipe under way ends as if Windows had taken the touch away: instead of PollEdges on the secure desktop
 void OnRawTouch(HRAWINPUT input);   // WM_INPUT from a touchscreen: touch is in use, so the strips catch it again; and the swipe from the top
