@@ -54,12 +54,11 @@ const char* Take(HWND window, HWND notify, bool minimized, bool maximizing, Cloc
     winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(),
                                                               reinterpret_cast<IInspectable**>(winrt::put_abi(wrapped))));
 
-    while (IsIconic(window) || (maximizing && !IsZoomed(window))) {
-        if (Clock::now() >= until) return IsIconic(window) ? "it is still minimized" : "it isn't maximized yet";
+    const auto elsewhere = [&] { return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(notify, MONITOR_DEFAULTTONEAREST); };
+    while (IsIconic(window) || elsewhere() || (maximizing && !IsZoomed(window))) {
+        if (Clock::now() >= until) return IsIconic(window) ? "it is still minimized" : elsewhere() ? "it is on another monitor" : "it isn't maximized yet";
         Sleep(kPollMs);
     }
-    if (MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(notify, MONITOR_DEFAULTTONEAREST))
-        return "it is on another monitor";
 
     wgc::GraphicsCaptureItem item{nullptr};
     winrt::check_hresult(winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>()->CreateForWindow(
