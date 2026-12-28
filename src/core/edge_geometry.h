@@ -26,6 +26,17 @@ POINT OnMonitor(float x, float y, DWORD orientation, const RECT& monitor);
 // The cursor is about to go from `monitor` to `to`, on another one. True if it would leave within `px` of a corner, along the
 // edge that it crosses: then `to` becomes the place on that edge, where it is to stop.
 bool StopsInCorner(const RECT& monitor, LONG px, POINT& to);
+// Sliding from a corner that opens something along its side edge, with another monitor beyond: a finger doesn't go straight, so the
+// edge holds the cursor. Not once it has gone further in than `columnPx`, or has pushed across by `pushPx` more than it went along.
+class EdgeSlide {
+public:
+    // Fed with every move, from `from` on `monitor` to `to`. True if the edge holds it: then `to` becomes the place on the edge.
+    bool Holds(const RECT& monitor, LONG cornerPx, LONG columnPx, LONG pushPx, POINT from, POINT& to);
+
+private:
+    enum class Side { None, Left, Right } side_ = Side::None;
+    LONG push_ = 0;
+};
 // Where a panel of Windows' that lies at `r` on `from` belongs on `to`: at the same side, or as far in the middle. It keeps its
 // size, as its content does, unless it fills `from` from side to side, or nearly: then it fills `to`, with the same margins.
 RECT OnOtherMonitor(const RECT& r, const RECT& from, const RECT& to);

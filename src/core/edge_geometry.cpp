@@ -47,6 +47,27 @@ bool StopsInCorner(const RECT& m, LONG px, POINT& to) {
     return across || down;
 }
 
+bool EdgeSlide::Holds(const RECT& m, LONG cornerPx, LONG columnPx, LONG pushPx, POINT from, POINT& to) {
+    const bool top = from.y < m.top + cornerPx, bottom = from.y >= m.bottom - cornerPx;
+    if (from.x == m.left && top) {   // the bottom-left corner has only Start's tip: no sliding there
+        side_ = Side::Left;
+        push_ = 0;
+    } else if (from.x == m.right - 1 && (top || bottom)) {
+        side_ = Side::Right;
+        push_ = 0;
+    }
+    if (side_ == Side::None) return false;
+    const auto beyond = [&](LONG x) { return side_ == Side::Left ? m.left - x : x - (m.right - 1); };   // negative: inside
+    push_ = std::max(0L, push_ + beyond(to.x) - std::abs(to.y - from.y));
+    if (-beyond(from.x) > columnPx || push_ > pushPx) {
+        side_ = Side::None;
+        return false;
+    }
+    if (beyond(to.x) <= 0) return false;
+    to = {std::clamp(to.x, m.left, m.right - 1), std::clamp(to.y, m.top, m.bottom - 1)};
+    return true;
+}
+
 POINT OnMonitor(float x, float y, DWORD orientation, const RECT& m) {
     float across = x, down = y;   // 0 to 1 from the screen's left and top
     if (orientation == DMDO_90) across = 1 - y, down = x;

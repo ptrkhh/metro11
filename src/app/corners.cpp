@@ -20,35 +20,39 @@ namespace {
 std::atomic<float> g_size = kCornerDip;   // the mouse hook's thread reads it too
 HotCorner g_corner, g_left;   // the right ones; the top-left one
 float g_cornerScale = 0;   // the size it was made for: its column is the bar's width in Windows' DIPs
-float g_column = 0;        // the left one's, in Windows' DIPs from the left edge: further out, the hint or the strip goes
+std::atomic<float> g_column = 0;   // the left one's, in Windows' DIPs from the left edge: further out, the hint or the strip goes
 HMONITOR g_monitor = nullptr, g_leftMonitor = nullptr;   // where the cursor was last; ... and g_left saw it
 bool g_afterMenu = false;   // the strip has had its menu open, or a picture dragged out, and the cursor hasn't been back on the strip since
 StartCorner g_tip;
 LONG g_tipPx = 0;   // the side of the tip's window, from its last showing
 
 // Between two monitors Windows stops the cursor only in a corner's last 6 px (measured on Windows 11): hard to hit. This does the
-// same for all of its size. Not in a drag, which is on its way to the other monitor, nor for what isn't a mouse's or touchpad's
-// own move: a touch, a pen or a program can put the cursor anywhere.
+// same for all of its size, and while the cursor slides on from there along the side edge. Not in a drag, which is on its way to
+// the other monitor, nor for what isn't a mouse's or touchpad's own move: a touch, a pen or a program can put the cursor anywhere.
 LRESULT CALLBACK StopInCorner(int code, WPARAM wp, LPARAM lp) {
+    static EdgeSlide slide;
     constexpr ULONG_PTR kPenOrTouch = 0xFF515700, kItsMask = 0xFFFFFF00;   // in dwExtraInfo, as Windows documents
     const auto* e = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp);
     POINT from;
     if (code == HC_ACTION && wp == WM_MOUSEMOVE && !(e->flags & LLMHF_INJECTED) && (e->dwExtraInfo & kItsMask) != kPenOrTouch && GetCursorPos(&from)) {
-        const HMONITOR m = MonitorFromPoint(from, MONITOR_DEFAULTTONEAREST), next = MonitorFromPoint(e->pt, MONITOR_DEFAULTTONULL);
+        const HMONITOR m = MonitorFromPoint(from, MONITOR_DEFAULTTONEAREST), next = MonitorFromPoint(e->pt, MONITOR_DEFAULTTONEAREST);
         MONITORINFO mi{sizeof mi};
         UINT dpiX = 96, dpiY = 96;
         POINT to = e->pt;
-        if (next && next != m && !ui::MouseButtonHeld() && GetMonitorInfoW(m, &mi) && SUCCEEDED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)) &&
-            StopsInCorner(mi.rcMonitor, std::lround(g_size * float(dpiX) / 96.0f), to)) {
-            SetCursorPos(to.x, to.y);
-            return 1;
+        if (!ui::MouseButtonHeld() && GetMonitorInfoW(m, &mi) && SUCCEEDED(GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) {
+            const auto px = [&](float dip) { return std::lround(dip * float(dpiX) / 96.0f); };
+            const bool holds = slide.Holds(mi.rcMonitor, px(g_size), px(g_column), px(100), from, to);
+            if (next != m && (holds || StopsInCorner(mi.rcMonitor, px(g_size), to))) {
+                SetCursorPos(to.x, to.y);
+                return 1;
+            }
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
 }
 
-// The cursor's monitor. Sliding on from a corner between two monitors, the cursor soon slips over the edge: up to 24 DIP beyond
-// still counts as on it.
+// The cursor's monitor. Sliding on from a corner between two monitors, a pen soon slips over the edge, which only holds a mouse or
+// touchpad: up to 24 DIP beyond still counts as on it.
 HMONITOR MonitorAt(POINT& c) {
     const HMONITOR m = MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST);
     const HMONITOR from = g_left.Active() ? g_leftMonitor : g_corner.Active() ? g_monitor : nullptr;
@@ -163,7 +167,7 @@ void PollCorners(POINT c) {
 }
 
 void SetCornerSize(float dip) {
-    if (g_size.exchange(dip) != dip) g_cornerScale = g_column = 0;   // the next poll makes them anew
+    if (g_size.exchange(dip) != dip) g_column = g_cornerScale = 0;   // the next poll makes them anew
 }
 
 void RefreshCorners() { HookMouse(GetSystemMetrics(SM_CMONITORS) > 1 ? StopInCorner : nullptr); }
