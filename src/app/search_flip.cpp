@@ -15,6 +15,7 @@
 #include "look.h"
 #include "new_apps.h"
 #include "pane.h"
+#include "panel_place.h"
 #include "search_opening.h"
 #include "splash.h"
 #include "start.h"
@@ -175,7 +176,7 @@ void SearchFlipForeground(HWND w) {
         g_now.openedMs = GetTickCount64();
         g_now.old = WindowsOnScreen();
         g_now.before = WindowInFront();
-        g_now.monitor = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+        g_now.monitor = PanelMonitor(w);
         g_now.mon = ui::MonitorOf(g_now.monitor, ui::StartScale());
         ui::OutOfPictures();   // the charms, as Search was opened from them
         TakeScreen(g_now.mon.px, g_cover->Hwnd(), g_generation);

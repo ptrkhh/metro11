@@ -9,6 +9,7 @@
 #include "key_hold.h"
 #include "keys.h"
 #include "pane.h"
+#include "panel_place.h"
 #include "ui.h"
 
 namespace {
@@ -108,6 +109,7 @@ void TypeToSearch(HWND window, wchar_t first) {
     g_timer = SetTimer(nullptr, 0, USER_TIMER_MINIMUM, Tick);
     if (!g_timer) return Finish("no timer");
     if (GetForegroundWindow() != window) return Finish("Start wasn't in front");
+    PanelTo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
     if (!Send(in)) {   // or only the first of them: Win doesn't stay down
         in = {KeyInput('S', true), KeyInput(VK_LWIN, true)};
         Send(in);

@@ -21,6 +21,24 @@ bool StripShouldReturn(const RECT& s, UINT dpi, float marginDip, POINT c) {
     return ToDip(std::max(dx, dy), dpi) > marginDip;
 }
 
+RECT OnOtherMonitor(const RECT& r, const RECT& from, const RECT& to) {
+    const auto place = [](LONG& a, LONG& z, LONG from0, LONG from1, LONG to0, LONG to1) {
+        const LONG size = z - a, before = a - from0, after = from1 - z;
+        if (before * 10 < size && after * 10 < size) {
+            a = to0 + before;
+            z = to1 - after;
+            return;
+        }
+        const LONG now = std::min(size, to1 - to0);
+        a = to0 + std::lround(double(before) / double(before + after) * double(to1 - to0 - now));
+        z = a + now;
+    };
+    RECT at = r;
+    place(at.left, at.right, from.left, from.right, to.left, to.right);
+    place(at.top, at.bottom, from.top, from.bottom, to.top, to.bottom);
+    return at;
+}
+
 bool StopsInCorner(const RECT& m, LONG px, POINT& to) {
     const POINT at{std::clamp(to.x, m.left, m.right - 1), std::clamp(to.y, m.top, m.bottom - 1)};
     const bool across = to.x != at.x && (at.y < m.top + px || at.y >= m.bottom - px);

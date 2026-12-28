@@ -16,6 +16,7 @@
 #include "look.h"
 #include "maximizer.h"
 #include "mode.h"
+#include "panel_place.h"
 #include "raw_touch.h"
 #include "search_flip.h"
 #include "start.h"
@@ -314,6 +315,7 @@ bool SamePlace(const Strip& a, const Strip& b) {
 }
 
 void OnForeground(HWND w) {
+    PanelForeground(w);   // first: the others ask where it is
     RaiseEdges();
     SeeForeground(w);
     AttentionForeground(w);
