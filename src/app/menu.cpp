@@ -23,6 +23,7 @@ constexpr UINT_PTR kStepTimer = 1;    // on the menu's window, while notificatio
 constexpr double kStepMs = 2;         // a step begins none after this long, as in apps_page.cpp
 constexpr UINT kLiftMs = 100;         // how often a step that waits for a finger to go looks
 constexpr float kAhead = 12 * look::kMenuNote;   // so far beyond what is seen they are drawn; twice as far they go again
+constexpr ULONGLONG kWheelMs = 500;   // a click so soon after a notch only stops the list; then that creeps to its end, for as long again [C]
 constexpr float kWheelVelocity = 500; // DIP/s per notch of the mouse wheel: about three notifications [C]
 
 struct Spot {   // what lies under a pointer
@@ -284,6 +285,7 @@ void ScrollTo(float position) {
 // lies where this one's was.
 void Dismiss(int row, std::optional<POINT> at = {}) {
     Log("menu: a notification dismissed");
+    Unpress();   // by Delete: a finger that holds one below would open the next one
     const std::function<void()> dismiss = g_items[size_t(row)].dismiss;
     g_items.erase(g_items.begin() + row);
     g_notes.erase(g_notes.begin() + row);
@@ -368,7 +370,8 @@ bool MenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             g_pan = {};
             if (at.row >= 0 && at.row < g_rows.scrolling) {
                 const bool finger = pi.pointerType != PT_MOUSE;   // the mouse doesn't drag it
-                if (finger && g_coastMs && Moving()) g_pressed = {};   // this touch only stops it
+                // This press only stops it: what the user saw there has moved on. The mouse can't miss any more once it only creeps.
+                if (g_coastMs && Moving() && (finger || GetTickCount64() - g_coastMs < kWheelMs)) g_pressed = {};
                 ScrollTo(Scrolled());
                 g_pan = {.can = finger, .at = p, .from = Scrolled()};
                 g_pan.velocity.Add(p.y, pi.dwTime);
@@ -468,7 +471,8 @@ void OpenMenu(HMONITOR monitor, float size, D2D1_RECT_F anchor, bool below, std:
               std::function<void()> outside, bool keyboard) {
     if (!g_layer) {
         g_layer = std::make_unique<ui::Layer>(0, MenuMessage);
-        g_scroller = std::make_unique<Scroller>();
+        // What a scroll brings into view is only known, and drawn, once the compositor tells: it can be later than the next step.
+        g_scroller = std::make_unique<Scroller>([] { if (g_open) KeepStepping(); });
         g_panel = ui::Compositor().CreateContainerVisual();
         g_layer->Root().Children().InsertAtTop(g_panel);
     }

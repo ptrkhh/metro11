@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <functional>
 #include <winrt/Windows.UI.Composition.Interactions.h>
 #include "ui.h"
 
@@ -7,7 +8,7 @@
 // so no frame is dropped. UI thread only, after ui::Init. Lives as long as the app.
 class Scroller {
 public:
-    Scroller();
+    explicit Scroller(std::function<void()> moved = nullptr);   // `moved` runs each time Position() has the compositor's news
     Scroller(const Scroller&) = delete;
     Scroller& operator=(const Scroller&) = delete;
     void SetEnd(float end);              // the furthest it scrolls; 0 or less: not at all
@@ -29,6 +30,7 @@ private:
     struct Owner;
     void Slide(float to, int ms, const ui::wuc::CompositionEasingFunction& curve);
     winrt::Windows::UI::Composition::Interactions::InteractionTracker tracker_{nullptr};
+    std::function<void()> moved_;
     float position_ = 0;
     ULONGLONG movedMs_ = 0;
 };

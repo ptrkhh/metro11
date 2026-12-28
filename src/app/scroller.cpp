@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace wuc = winrt::Windows::UI::Composition;
 namespace wuci = winrt::Windows::UI::Composition::Interactions;
@@ -18,11 +19,12 @@ struct Scroller::Owner : winrt::implements<Owner, wuci::IInteractionTrackerOwner
         const float x = std::clamp(args.Position().x, 0.0f, tracker.MaxPosition().x);
         if (std::abs(x - scroller.position_) > 0.2f) scroller.movedMs_ = GetTickCount64();   // it settles back at an end by 0.1 DIP
         scroller.position_ = x;
+        if (scroller.moved_) scroller.moved_();
     }
     Scroller& scroller;
 };
 
-Scroller::Scroller() {
+Scroller::Scroller(std::function<void()> moved) : moved_(std::move(moved)) {
     tracker_ = wuci::InteractionTracker::CreateWithOwner(ui::Compositor(), winrt::make<Owner>(*this));
     tracker_.MinPosition({0, 0, 0});
     tracker_.MaxPosition({0, 0, 0});
