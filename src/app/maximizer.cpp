@@ -95,7 +95,7 @@ void MaybeMaximize(HWND w, bool later = false) {
     if (f.maximized || f.arranged) g_full.insert(w);
     else g_full.erase(w);
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
-    if (w == Snapping()) return LookLater(w);   // on its way to a half it can be neither maximized nor snapped for a moment
+    if (Snapping(w)) return LookLater(w);   // on its way to a half it can be neither maximized nor snapped for a moment
     f.exe = ExeName(w);
     if (!NeedsMaximize(f, g_exclusions)) return;
     if (g_guard.GaveUp(uintptr_t(w), f.shrunk)) return;
@@ -196,6 +196,8 @@ bool FillsScreen(HWND w) {
     return f.maximized || f.arranged || f.coversMonitor || g_guard.GaveUp(uintptr_t(w), f.shrunk) ||
            IsExcluded(f.exe, g_exclusions) || (f.shrunk.cx && !IsManaged(f, g_exclusions));   // shrunk, and not ours to maximize
 }
+
+bool IsLeftAlone(HWND w) { return IsExcluded(ExeName(w), g_exclusions); }
 
 bool WillMaximize(HWND w) {
     WindowFacts f = Facts(w);

@@ -9,6 +9,7 @@
 #include "launch.h"
 #include "maximizer.h"
 #include "same_text.h"
+#include "start.h"
 #include "ui.h"
 #include "windows.h"
 
@@ -19,7 +20,7 @@ constexpr UINT kTickMs = 15;
 enum class Step { Front, Keys, Top, Snapped };
 constexpr ULONGLONG kLimitMs[][4] = {{500, 1000, 2250, 2500}, {1500, 2000, 2250, 2500}};   // each is over so long after the beginning at the latest; the same with the second try
 constexpr ULONGLONG kComesMs = 250;   // to come back to the front takes so long at most
-constexpr ULONGLONG kAgainMs = 450;   // so long after the keys nothing comes of them any more. On the device Windows took 78 ms at most
+constexpr ULONGLONG kAgainMs = 450;   // so long after the keys nothing comes of them any more. On the device Windows took 78 ms as a rule, 297 ms at most
 constexpr LONG kClearPx = 16;         // a snapped window ends at least so far from the edge across, however large it has to be
 
 struct Snap {
@@ -33,6 +34,7 @@ struct Snap {
     bool second = false;     // the second try has begun: it was brought back to the front, or the keys were sent again
     bool pressed = false;    // and keys were sent since: there is no more to try
     ULONGLONG backMs = 0;    // when it was brought back; 0: it wasn't, or has got there
+    HWND next = nullptr;     // this one only makes room for that one, which goes to the other half then, whatever comes of this
 } g_snap;
 UINT_PTR g_timer = 0;
 bool g_toldAdmin = false, g_toldOther = false;
@@ -43,7 +45,9 @@ bool KeyHeld() {   // by the user: one that would change our keys, or that Alt+T
     return false;
 }
 ULONGLONG Ms() { return GetTickCount64() - g_snap.began; }
-bool Late() { return Ms() > kLimitMs[g_snap.second][int(g_snap.step)]; }
+// One that only makes room has kAgainMs for its keys, and again after each of them: the next one must not come to the front while
+// they can still do something, for they would snap that one, and to the wrong half. They are never sent again.
+bool Late() { return g_snap.next ? Ms() - g_snap.sentMs >= kAgainMs : Ms() > kLimitMs[g_snap.second][int(g_snap.step)]; }
 const char* Name() { return g_snap.half == DropPlace::Left ? "left" : g_snap.half == DropPlace::Right ? "right" : g_snap.half == DropPlace::Top ? "top" : "bottom"; }
 
 bool Lies(DropPlace half) {   // snapped, and there: its frame changes a moment after Windows says that it is snapped
@@ -60,15 +64,22 @@ bool Lies(DropPlace half) {   // snapped, and there: its frame changes a moment 
     }
 }
 
-void End(bool snapped) {
+DropPlace Across(DropPlace half) {
+    return half == DropPlace::Left ? DropPlace::Right : half == DropPlace::Right ? DropPlace::Left : half == DropPlace::Top ? DropPlace::Bottom : DropPlace::Top;
+}
+
+void Begin(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done, HWND next = nullptr);
+
+void End(bool snapped, bool goOn = true) {   // goOn false: what was to come after it doesn't either
     if (g_timer) KillTimer(nullptr, std::exchange(g_timer, 0));
-    const auto done = std::exchange(g_snap, {}).done;   // over before anyone hears of it: they may begin the next one
-    if (done) done(snapped);
+    Snap was = std::exchange(g_snap, {});   // over before anyone hears of it: they may begin the next one
+    if (goOn && IsWindow(was.next)) return Begin(was.next, Across(was.half), was.monitor, std::move(was.done));
+    if (was.done) was.done(snapped && !was.next);   // it tells of the one that was dropped
 }
 
 void Fail(const char* why, bool admin = false) {
     Log("snap: %ls %s: %s after %llu ms%s", g_snap.program.c_str(), Name(), why, Ms(), g_snap.second ? ", at the second try" : "");
-    if (!std::exchange(admin ? g_toldAdmin : g_toldOther, true))
+    if (!g_snap.next && !std::exchange(admin ? g_toldAdmin : g_toldOther, true))   // no word of one that only had to make room
         NotifyStart(admin ? L"Windows doesn't let metro11 snap apps that run as administrator." : L"Windows didn't snap this app.", L"The app isn't snapped");
     End(false);
 }
@@ -138,7 +149,7 @@ WORD FirstArrow() { return g_snap.half == DropPlace::Left ? VK_LEFT : g_snap.hal
 // The same keys once more, if the last ones left the window where it was. Only then: at the top already, Win+Alt+Up would do
 // something else, and Win+Alt+Down restores a maximized window.
 void PressAgain(WORD arrow) {
-    if (g_snap.pressed || Ms() - g_snap.sentMs < kAgainMs || !(arrow == VK_DOWN ? Lies(DropPlace::Top) : IsZoomed(g_snap.window))) return;
+    if (g_snap.next || g_snap.pressed || Ms() - g_snap.sentMs < kAgainMs || !(arrow == VK_DOWN ? Lies(DropPlace::Top) : IsZoomed(g_snap.window))) return;
     if (!InFront("it lost the foreground")) return;
     if (!g_snap.second) return BeginSecond("the same keys again");   // that takes a moment: whether they are still needed, the next tick sees
     if (Press(arrow)) Log("snap: %ls %s: the same keys sent again after %llu ms", g_snap.program.c_str(), Name(), Ms());
@@ -194,17 +205,9 @@ void CALLBACK OnTimer(HWND, UINT, UINT_PTR, DWORD) {   // the steps the user tri
         }
     }
 }
-}   // namespace
 
-bool CanSnap(HWND w) {
-    const LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
-    // A minimized window's dialogs don't show, but most disable it.
-    return (style & WS_THICKFRAME) && (style & WS_MAXIMIZEBOX) && IsWindowEnabled(w) && !OpenDialog(w);
-}
-
-void SnapWindow(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done) {
-    End(false);
-    g_snap = {.window = w, .half = half, .monitor = monitor, .done = std::move(done), .program = ExeName(w), .began = GetTickCount64()};
+void Begin(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done, HWND next) {
+    g_snap = {.window = w, .half = half, .monitor = monitor, .done = std::move(done), .program = ExeName(w), .began = GetTickCount64(), .next = next};
     // Asked every time, also of a maximized one: only an administrator's window refuses it (error 5). Before anything else, so
     // that such a window stays where it is.
     if (!ShowWindowAsync(w, SW_MAXIMIZE)) {
@@ -216,8 +219,35 @@ void SnapWindow(HWND w, DropPlace half, HMONITOR monitor, std::function<void(boo
     if (!g_timer) Fail("there is no timer");
 }
 
-HWND Snapping() { return g_snap.window; }
-void EndSnap() { End(false); }
+// The app that shows where w leaves room, if it is maximized: it takes the other half (spec 9.7). That is the topmost one on the
+// monitor, not counting w, which can be in front of it. Null: there is none, or it can't be snapped.
+HWND FullBeside(HWND w, HMONITOR monitor) {
+    if (StartOpen()) return nullptr;
+    for (const HWND other : SwitchableWindows()) {   // from the top down. A small floating video covers no app
+        if (other == w || IsIconic(other) || !HasPicture(other) || (GetWindowLongPtrW(other, GWL_EXSTYLE) & WS_EX_TOPMOST)) continue;
+        if (MonitorFromWindow(other, MONITOR_DEFAULTTONEAREST) != monitor) continue;
+        if (!IsZoomed(other) || !CanSnap(other) || IsLeftAlone(other)) return nullptr;
+        // Nobody makes room for an administrator's window, which can't be snapped: it refuses even this, which changes nothing.
+        return SetWindowPos(w, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS) ? other : nullptr;
+    }
+    return nullptr;
+}
+}   // namespace
+
+bool CanSnap(HWND w) {
+    const LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
+    // A minimized window's dialogs don't show, but most disable it.
+    return (style & WS_THICKFRAME) && (style & WS_MAXIMIZEBOX) && IsWindowEnabled(w) && !OpenDialog(w);
+}
+
+void SnapWindow(HWND w, DropPlace half, HMONITOR monitor, std::function<void(bool)> done) {
+    EndSnap();
+    if (const HWND full = FullBeside(w, monitor ? monitor : MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST))) Begin(full, Across(half), monitor, std::move(done), w);
+    else Begin(w, half, monitor, std::move(done));
+}
+
+bool Snapping(HWND w) { return w && (w == g_snap.window || w == g_snap.next); }
+void EndSnap() { End(false, false); }
 
 void StopSnap() {
     EndSnap();

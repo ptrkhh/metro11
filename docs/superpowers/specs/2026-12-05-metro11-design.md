@@ -283,7 +283,7 @@ Four parts:
 
 - **Swipe in from the left edge:** the previous window (second in most-recent order) follows the finger as a live thumbnail card.
   - Let go past a threshold: switch to it. It is always maximized then, whatever it was before [U, 2026-12-26].
-  - Pause first, and then drop it at the left or right side: it snaps there. With two apps side by side it takes that one's place [U, 2026-12-26].
+  - Pause first, and then drop it at the left or right side: it snaps there. With two apps side by side it takes that one's place [U, 2026-12-26]; with one maximized, that one makes room (9.7).
   - A quick flick switches straight away.
   - Drag back to the edge: the switcher list opens. On the way back it slides in with the finger, the nearer the more, and out again if the finger turns [U, 2026-12-26].
   - Swipes soon after each other go further back through the windows, as in Windows 8. After a few seconds in one window, the next swipe brings the one before it again [U, 2026-12-24].
@@ -314,7 +314,9 @@ All snapping, here and in the switcher, is Windows 11's own snap, so Windows and
 
 In portrait, windows snap to the top and the bottom half instead of left and right, in every gesture and in the menu [U, 2026-12-26]. The keys are Win+Alt+Up and, for the bottom, Win+Alt+Down right after it: Win+Alt+Down alone only restores a maximized window (tried on the device).
 
-Each gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
+**A maximized app makes room** [U, 2026-12-28], as in Windows 8.1: an app that is dropped on a half, by whichever gesture or by its menu, sends the maximized app that shows there to the other half. With an app from the left edge or out of the list that is the one in front; with the app in front itself, dragged from the top edge or by its title bar, the one right behind it. The dropped one is in front afterwards. In portrait the same with top and bottom. Two apps side by side stay as they are but for the one whose place is taken. If the maximized app can't be snapped (a fixed size, a dialog open, an administrator's, excluded), or Start is open over it, only the dropped one snaps, and nobody is told; if the dropped one is an administrator's, nothing moves. The maximized app goes first, so that the other one ends up in front [C].
+
+Where no app makes room, a gesture makes one snap. Windows' Snap Assist then offers windows for the other half, if the user has it switched on in Windows; it is on by default [C].
 
 ### 9.8 Forced maximize [U/P]
 
