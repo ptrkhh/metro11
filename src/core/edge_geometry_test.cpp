@@ -56,6 +56,55 @@ int main() {
     CHECK(stops(main, POINT{1900, 1085}, 1900, 1079));
     CHECK(passes(main, POINT{960, -3}));
 
+    // sliding on from there: corners of 30 px, a column of 200, a push of 100
+    const RECT leftward{-1842, 0, 0, 1036};
+    const auto slide = [](EdgeSlide& s, const RECT& m, POINT& at, LONG dx, LONG dy, int times = 1) {   // how often the edge held it
+        int held = 0;
+        for (; times > 0; --times) {
+            POINT to{at.x + dx, at.y + dy};
+            held += s.Holds(m, 30, 200, 100, at, to);
+            at = to;
+        }
+        return held;
+    };
+    {   // down from the top left, askew all the way: it stays on the edge
+        EdgeSlide s;
+        POINT at{0, 0};
+        CHECK(slide(s, main, at, -4, 10, 90) == 90 && at.x == 0 && at.y == 900);
+    }
+    {   // the right edge, from both corners
+        EdgeSlide s;
+        POINT at{-1, 5};
+        CHECK(slide(s, leftward, at, 9, 10, 90) == 90 && at.x == -1 && at.y == 905);
+        at = {-1, 1035};
+        CHECK(slide(s, leftward, at, 9, -10, 90) == 90 && at.x == -1 && at.y == 135);
+    }
+    {   // a push across goes through, a small one doesn't, nor do several with sliding in between
+        EdgeSlide s;
+        POINT at{0, 0};
+        slide(s, main, at, 0, 10, 20);
+        CHECK(slide(s, main, at, -20, 2, 5) == 5 && at.x == 0);
+        CHECK(slide(s, main, at, 0, 10, 10) == 0);
+        CHECK(slide(s, main, at, -20, 2, 5) == 5 && at.x == 0);
+        CHECK(slide(s, main, at, -20, 2) == 0 && at.x == -20);
+    }
+    {   // in among what has opened, and back over the edge: held. Further in it is over, and the edge is open again
+        EdgeSlide s;
+        POINT at{0, 0};
+        slide(s, main, at, 0, 10, 20);
+        slide(s, main, at, 15, 5, 10);
+        CHECK(slide(s, main, at, -15, 5, 11) == 1 && at.x == 0);
+        slide(s, main, at, 25, 5, 10);
+        slide(s, main, at, -25, 5, 10);
+        CHECK(slide(s, main, at, -5, 10) == 0 && at.x == -5);
+    }
+    {   // not from beside the corner, from the middle of the edge or from the bottom left
+        for (POINT at : {POINT{1, 0}, POINT{0, 30}, POINT{0, 1079}}) {
+            EdgeSlide s;
+            CHECK(slide(s, main, at, -4, at.y > 500 ? -10 : 40) == 0 && at.x < 0);
+        }
+    }
+
     // Windows' panels on another monitor, as they lay on the user's main one: Search, Notification Center, Quick Settings
     const RECT second{-1842, 0, 0, 1036};
     CHECK(Same(OnOtherMonitor(RECT{460, 142, 1460, 1080}, main, second), RECT{-1421, 98, -421, 1036}));
