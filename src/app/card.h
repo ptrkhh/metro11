@@ -21,6 +21,11 @@ void CardSwipeEnd(SwipeResult result);
 bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down);   // DIPs from the monitor's top left
 void TopSwipeTrack(D2D1_POINT_2F finger);
 void TopSwipeEnd(SwipeResult result);
+// The same with the mouse, by the window's title bar: Windows has just begun to move it, as the app said that its title bar is
+// there. That ends, and the card follows the mouse until the button is up, also onto another monitor. It counts from where the
+// drag began, whichever way it goes. Nothing happens, so Windows moves it, for a touch, a drag of the window's border and an
+// administrator's window.
+void TitleDrag(HWND window);
 
 // Any card: Open, then Move as often as needed, the first time for where it begins; then Land or Leave, once.
 bool OpenCard(HMONITOR monitor, HWND window);   // instead of the last one. False: there is none, as Windows gives no picture of the window

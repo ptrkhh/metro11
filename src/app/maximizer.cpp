@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include "card.h"
 #include "files.h"
 #include "snap.h"
 #include "start.h"
@@ -18,6 +19,7 @@ std::vector<std::wstring> g_exclusions;
 std::unordered_map<HWND, std::wstring> g_exeNames;   // per window: a window's process doesn't change
 FightGuard g_guard;
 HWND g_moving = nullptr;   // the window in a move or resize, if any
+std::unordered_set<HWND> g_full;    // the windows that were maximized or snapped when last seen; a move that begins may have undone it already
 std::unordered_set<HWND> g_later;   // the windows to look at again
 UINT_PTR g_timer = 0;               // runs only while there are any
 
@@ -90,6 +92,8 @@ void Unmaximize(HWND w) {
 void MaybeMaximize(HWND w, bool later = false) {
     WindowFacts f = Facts(w);
     if (f.maximized) g_guard.Full(uintptr_t(w));
+    if (f.maximized || f.arranged) g_full.insert(w);
+    else g_full.erase(w);
     if (!NeedsMaximize(f, {})) return;   // the cheap checks first: the exe name needs a process handle
     if (w == Snapping()) return LookLater(w);   // on its way to a half it can be neither maximized nor snapped for a moment
     f.exe = ExeName(w);
@@ -126,16 +130,24 @@ void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG chil
         g_guard.Forget(uintptr_t(w));
         g_exeNames.erase(w);
         g_later.erase(w);
+        g_full.erase(w);
         if (g_moving == w) g_moving = nullptr;
         return;
     }
     if (GetAncestor(w, GA_ROOT) != w) return;
     switch (event) {
-    case EVENT_SYSTEM_MOVESIZESTART:
+    case EVENT_SYSTEM_MOVESIZESTART: {
         g_moving = w;
+        WindowFacts f = Facts(w);
+        f.exe = ExeName(w);
+        // Not a tab that is dragged out of a browser's window: it has a window of its own by then, and may go into another one.
+        if (g_full.contains(w) && IsManaged(f, g_exclusions) && !g_guard.GaveUp(uintptr_t(w), f.shrunk)) TitleDrag(w);
         return;
+    }
     case EVENT_SYSTEM_MOVESIZEEND:   // a move or resize that didn't end in a snap ends maximized
         g_moving = nullptr;
+        // It was the user, not the app that fights: three quick drags are no reason to give up. {1, 1}: nor to begin again.
+        if (!g_guard.GaveUp(uintptr_t(w), {1, 1})) g_guard.Forget(uintptr_t(w));
         break;
     case EVENT_OBJECT_SHOW:             // a window appears
     case EVENT_OBJECT_UNCLOAKED:        // a Store app or a window on another desktop becomes visible
@@ -203,6 +215,7 @@ void StopMaximizer() {
     g_hooks.clear();
     g_exeNames.clear();
     g_later.clear();
+    g_full.clear();
     if (g_timer) KillTimer(nullptr, g_timer);
     g_timer = 0;
     g_guard = FightGuard{};
