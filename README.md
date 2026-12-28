@@ -184,6 +184,7 @@ That's all: one file, nothing to install. From then on metro11 starts when you s
 | Bottom left corner | Start |
 | Top left corner | Your last app; slide down for the strip |
 | Right corners | The charms |
+| Drag a title bar | Snap the app to a side, or take it to another monitor |
 | Right-click a tile | Its menu: notifications, size, uninstall, unpin and more |
 | Ctrl + wheel | Zoom out |
 

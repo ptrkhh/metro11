@@ -308,6 +308,7 @@ Four parts:
 - Drop it at the left or right side: it snaps there.
 - Drop it anywhere else: it goes back to maximized. It never closes the app [U].
 - Let go less than 120 DIP from the edge: the window goes back as it was, also a snapped one [C].
+- The mouse does the same with a window's title bar [U, 2026-12-28; the mechanics C]. Clicks and drags at the top edge still belong to the app: only when Windows begins to move a maximized or snapped window, because the app said that its title bar is there, that move ends and the card follows the mouse. So a browser's tab can be dragged as ever, and a window without a title bar can't be dragged. It counts from where the drag began, in any direction, also onto another monitor. Esc ends it.
 
 All snapping, here and in the switcher, is Windows 11's own snap, so Windows and forced maximize both treat the result as snapped [P]. Windows has no public snap API. Sending Win+Left or Win+Right to the window is the known route [C].
 
@@ -324,7 +325,7 @@ Each gesture makes one snap. Windows' Snap Assist then offers windows for the ot
 - Apply the rule when a window appears, when it is restored, and when a move or resize ends without a snap.
 - Work from outside the apps, through window events [P]. Elevated windows only with the admin helper [P].
 - A window that is maximized, but was then made smaller by its app, is maximized again, after a second [U, 2026-12-24].
-- Never fight an app: give up on a window after a few failed attempts [C].
+- Never fight an app: give up on a window after a few failed attempts [C]. A move by the user is no such attempt.
 - The settings file holds an exclusion list of apps. No UI for it in v1 [C].
 - Maximize on the monitor the window is on [C].
 

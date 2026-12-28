@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -63,10 +64,10 @@ struct Card {
         float x = 0, y = 0;  // where it is, in DIPs
         SwipePause pause;
     } swipe;
-    struct {                 // of the finger that drags it down from the top edge
-        bool on = false;
+    struct {                 // of the finger that drags it down from the top edge, or the mouse by the title bar
+        bool on = false, mouse = false;
         RECT window{};       // where the window is
-        float from = -1;     // the finger's way down as the card opened, DIPs; less than 0: not known yet
+        D2D1_POINT_2F from{-1, -1};   // where the finger or the mouse was as the card opened, DIPs; less than 0: not known yet
     } top;
     int shown = 0;           // frames with the picture
     // once it lands
@@ -196,11 +197,63 @@ void AimSwipe() {   // the switcher's strip and the outline. Once the finger has
     else AimAtSwipe();
 }
 
+// In a TitleDrag the windows under the mouse must not hear of its moves and its button: g_below lies over them and takes those.
+void Shield(bool on) {
+    const LONG_PTR ex = GetWindowLongPtrW(g_below->Hwnd(), GWL_EXSTYLE);
+    SetWindowLongPtrW(g_below->Hwnd(), GWL_EXSTYLE, on ? ex & ~LONG_PTR(WS_EX_TRANSPARENT) : ex | WS_EX_TRANSPARENT);
+}
+
+bool OpenTopCard(HMONITOR monitor, HWND window, bool mouse) {
+    if (!OpenCard(monitor, window)) return false;
+    const ui::Monitor& mon = g_card.mon;
+    RECT r = VisibleFrame(window);
+    OffsetRect(&r, -mon.px.left, -mon.px.top);
+    // With the mouse's first step Windows makes a maximized window small, often before we hear of the drag. The end of the move
+    // maximizes it again (maximizer.cpp), under the card: so that is where it is.
+    if (mouse && Here() && !IsZoomed(window) && !IsWindowArranged(window)) {
+        r = PartOf(DropPlace::Full);
+        g_card.size = {std::lround(float(r.right - r.left) * kWidth), std::lround(float(r.bottom - r.top) * kWidth)};
+    }
+    g_card.top.on = true;
+    g_card.top.mouse = mouse;
+    g_card.top.window = r;
+    g_gap.Brush(ui::Compositor().CreateColorBrush(ui::ColorOf(CurrentSettings().startBackground)));
+    g_gap.Offset({float(r.left) / mon.scale, float(r.top) / mon.scale, 0});   // on another monitor than the window's, nothing is seen of it
+    g_gap.Size({float(r.right - r.left) / mon.scale, float(r.bottom - r.top) / mon.scale});
+    if (mouse) Shield(true);
+    return true;
+}
+
+bool LeftButtonHeld() { return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0; }
+
+// No window has the mouse in a TitleDrag, so it is asked in every frame. False: this card is no longer held.
+bool FollowMouse() {
+    POINT at{};
+    if (!GetCursorPos(&at) || (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {   // the secure desktop is up, or the user wants none of it
+        TopSwipeEnd(SwipeResult::Lost);
+        return false;
+    }
+    const bool held = LeftButtonHeld();
+    const HMONITOR monitor = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
+    const bool other = monitor != g_card.monitor;
+    if (other) {
+        if (!OpenTopCard(monitor, g_card.window, true)) return false;
+        g_card.top.from = {std::numeric_limits<float>::max(), 0};   // it has come far enough, wherever it is let go
+    }
+    const RECT& px = g_card.mon.px;
+    TopSwipeTrack({float(at.x - px.left) / g_card.mon.scale, float(at.y - px.top) / g_card.mon.scale});
+    if (held) return !other;   // the new card has frames of its own
+    Shield(false);
+    TopSwipeEnd(SwipeResult::Commit);
+    return false;
+}
+
 bool Hold(double ms) {
     if (!IsWindow(g_card.window)) {   // its picture went with it
         CloseCard();
         return false;
     }
+    if (g_card.top.mouse && !FollowMouse()) return false;
     ++g_card.frames;
     g_card.gapMs = std::max(g_card.gapMs, ms - g_card.heldMs);
     g_card.heldMs = ms;
@@ -369,6 +422,7 @@ void CloseCard() {
     g_layer->Hide();
     ui::JumpOpacity(g_outline, 0);
     g_gap.IsVisible(false);
+    Shield(false);
     const Card card = std::exchange(g_card, Card{});
     if (card.held && card.swipe.on) {   // under the finger: the strip goes with it
         g_finger = {};
@@ -435,30 +489,35 @@ bool TopSwipeBegin(HMONITOR monitor, D2D1_POINT_2F down) {
     const POINT at{mon.px.left + std::lround(down.x * mon.scale), mon.px.top + std::lround(down.y * mon.scale)};
     if (WindowsViewAt(at)) return false;
     for (const HWND w : SwitchableWindows()) {   // the topmost there, also if another one is in front
-        RECT r = VisibleFrame(w);
+        const RECT r = VisibleFrame(w);
         if (IsIconic(w) || !PtInRect(&r, at)) continue;
-        if (!OpenCard(monitor, w)) return false;
-        OffsetRect(&r, -mon.px.left, -mon.px.top);
-        g_card.top.on = true;
-        g_card.top.window = r;
-        g_gap.Brush(ui::Compositor().CreateColorBrush(ui::ColorOf(CurrentSettings().startBackground)));
-        g_gap.Offset({float(r.left) / mon.scale, float(r.top) / mon.scale, 0});
-        g_gap.Size({float(r.right - r.left) / mon.scale, float(r.bottom - r.top) / mon.scale});
-        return true;
+        return OpenTopCard(monitor, w, false);
     }
     return false;
+}
+
+void TitleDrag(HWND w) {
+    if (TouchedLately() || !LeftButtonHeld() || SwitchableOf(w) != w || !CanSnap(w)) return;
+    if (StartOpen() || SplashOpen() || SwitcherOpen() || CharmsShowing() || MenuOpen() || CardOpen()) return;
+    CURSORINFO cursor{sizeof cursor};
+    if (!GetCursorInfo(&cursor)) return;
+    for (const LPCWSTR size : {IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW})
+        if (cursor.hCursor == LoadCursorW(nullptr, size)) return;   // by its border
+    if (!PostMessageW(w, WM_CANCELMODE, 0, 0)) return;   // an administrator's
+    OpenTopCard(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), w, true);
 }
 
 void TopSwipeTrack(D2D1_POINT_2F finger) {
     auto& top = g_card.top;
     if (!g_card.held || !top.on) return;   // it closed under the finger
-    if (top.from < 0) top.from = finger.y;
+    if (top.from.x < 0) top.from = finger;
+    const float way = top.mouse ? std::hypot(finger.x - top.from.x, finger.y - top.from.y) : finger.y - top.from.y;
     // It begins on the window's own pixels, wherever the finger is by then, and at the end its top middle is at the finger. In
     // between each of its sides is so much of the way from the one place to the other: the finger is always on it.
     const LONG x = std::lround(finger.x * g_card.mon.scale), y = std::lround(finger.y * g_card.mon.scale), left = x - g_card.size.cx / 2;
     const RECT card{left, y, left + g_card.size.cx, y + g_card.size.cy};
-    MoveCard(Mix(top.window, card, std::clamp((finger.y - top.from) / kShrinkDip, 0.0f, 1.0f)));
-    if (finger.y >= SwipeParams{}.commitDip) AimCard({x, y});
+    MoveCard(Mix(top.window, card, std::clamp(way / kShrinkDip, 0.0f, 1.0f)));
+    if ((top.mouse ? way : finger.y) >= SwipeParams{}.commitDip) AimCard({x, y});
     else Outline(DropPlace::Cancel);   // let go here, it goes back
 }
 
