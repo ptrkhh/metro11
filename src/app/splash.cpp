@@ -17,6 +17,7 @@
 #include "new_apps.h"
 #include "start.h"
 #include "window_picture.h"
+#include "windows.h"
 
 namespace {
 namespace wuc = winrt::Windows::UI::Composition;
@@ -45,6 +46,9 @@ struct Launch {   // the one the splash is up for
     bool opens = false;            // something opens in the app: maybe in a window it had already
     bool maximize = false;         // a snapped window of the app's that comes to the front is still to be maximized: once
     HWND growing = nullptr;        // the window that Windows was asked to maximize, until it is
+    HMONITOR monitor = nullptr;    // the splash's: the app opens there
+    std::vector<HWND> moved;       // the app's windows that Windows was asked to move there
+    HWND coming = nullptr;         // the last of them, until it is there
     bool flipped = false, failed = false;   // failed: Windows couldn't start the app, or refused to switch to it
     ui::Monitor mon;
     wuc::ContainerVisual picture{nullptr};   // where the picture of an open app's window goes, on the card's back
@@ -163,6 +167,15 @@ void DecideCharms(const LaunchSight& sight) {
     }
 }
 
+// The app opens on the splash's monitor, wherever its window was or Windows put it. Once for each: one that goes back may.
+bool Bring(HWND w) {
+    Launch& l = g_launch;
+    if (!w || std::find(l.moved.begin(), l.moved.end(), w) != l.moved.end() || !MoveTo(w, l.monitor)) return false;
+    l.moved.push_back(w);
+    l.coming = w;
+    return true;
+}
+
 void Look() {
     Launch& l = g_launch;
     const LaunchSight sight = LookForApp(*l.app, *l.apps, l.before, l.came);
@@ -170,19 +183,21 @@ void Look() {
     if (sight.inFront) l.came = sight.inFront;
     if (l.window) std::erase(l.before, l.window);   // an old one that came forward still counts once another of the app's does
     DecideCharms(sight);
+    if (Bring(l.window)) Log("splash: %ls opened on another monitor: it comes to this one", l.app->name.c_str());
+    if (!IsWindow(l.coming) || MonitorFromWindow(l.coming, MONITOR_DEFAULTTONEAREST) == l.monitor) l.coming = nullptr;
     if (l.maximize && sight.inFront && IsWindowArranged(sight.inFront) && !IsZoomed(sight.inFront)) {   // its old one, or one that came back where it was
         l.maximize = false;   // the user may snap it again
         if (MaximizeAnyway(sight.inFront)) l.growing = sight.inFront;
     }
-    if (!IsWindow(l.growing) || IsZoomed(l.growing)) l.growing = nullptr;   // until then the splash stays: a snapped window counts as settled too
+    if (!IsWindow(l.growing) || (IsZoomed(l.growing) && l.growing != l.coming)) l.growing = nullptr;   // until then the splash stays: a snapped window counts as settled too
     // A window switched to only has to be in front, also if the charms took over since. It can have the foreground while
     // it is still minimized. Until then it doesn't count as settled: a slow app's isn't raised yet.
     const LaunchLook look{.flipped = l.flipped,
                           .failed = l.failed,
                           .other = sight.other && sight.other != l.front,
                           .window = sight.window != nullptr,
-                          .settled = sight.settled && !l.switched && !l.growing,
-                          .front = l.switched && l.came && !IsIconic(l.came) && !l.growing};
+                          .settled = sight.settled && !l.switched && !l.growing && !l.coming,
+                          .front = l.switched && l.came && !IsIconic(l.came) && !l.growing && !l.coming};
     const ULONGLONG ms = GetTickCount64() - l.startMs;
     if (l.wait.Look(ms, look) == LaunchAnswer::Wait) return;
     Log("splash: %ls after %llu ms, window=%d settled=%d front=%d other=%d failed=%d", l.app->name.c_str(), ms, look.window,
@@ -266,6 +281,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     g_covered = std::move(covered);
     g_launch.apps = std::move(apps);   // the rest is as CloseSplash left it: empty
     g_launch.app = &app;
+    g_launch.monitor = m;
     g_launch.before = WindowsOnScreen();
     const ui::Monitor mon = g_launch.mon = ui::MonitorOf(m, ui::StartScale());
     const wuc::ContainerVisual root = g_layer->Root();
@@ -273,12 +289,13 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
     ui::JumpOpacity(root, 1);
     g_layer->Place(m, {0, 0, mon.w, mon.h}, ui::StartScale());
     const bool came = window && open;
-    bool maximizing = false;
+    bool maximizing = false, comes = false;
     if (window && !came) {   // before SwitchTo restores it
         const bool was = IsZoomed(window) != FALSE;
+        comes = Bring(window);   // a maximized one is so again there
         maximizing = maximize && MaximizeAnyway(window);
-        if (maximizing) g_launch.growing = window;
-        TakePicture(window, g_layer->Hwnd(), generation, maximizing && !was);
+        if (maximizing || (was && comes)) g_launch.growing = window;
+        TakePicture(window, g_layer->Hwnd(), generation, was ? comes : maximizing);
     }
     g_launch.maximize = maximize && !maximizing;
     const uint32_t color = app.tileColor ? app.tileColor : CurrentSettings().startAccent;
@@ -307,7 +324,7 @@ void OpenSplash(HMONITOR m, const App& app, std::shared_ptr<const std::vector<Ap
         return;
     }
     NoteAppOpened(app.id);
-    const Switched switched = window ? SwitchTo(window, app.name, !maximizing) : Switched::No;
+    const Switched switched = window ? SwitchTo(window, app.name, !maximizing && !comes) : Switched::No;
     if (switched == Switched::No) {
         ShellOpen(L"shell:AppsFolder\\" + app.id, app.name, g_layer->Hwnd(), generation);
         return;

@@ -134,7 +134,7 @@ bool MoveTo(HWND w, HMONITOR monitor) {
         const LONG x = std::clamp(work.left + a.left - old.left, work.left, work.right - wide), y = std::clamp(work.top + a.top - old.top, work.top, work.bottom - high);
         return RECT{x, y, x + wide, y + high};
     };
-    const bool icon = IsIconic(w) != FALSE, zoomed = IsZoomed(w) || (icon && (p.flags & WPF_RESTORETOMAXIMIZED));
+    const bool icon = IsIconic(w) != FALSE, zoomed = IsZoomed(w) || (icon && (p.flags & WPF_RESTORETOMAXIMIZED)) || WillMaximize(w);   // the last: Windows may have been asked to already
     if (icon || zoomed) {
         // It goes there in its normal size, and is maximized there. Some apps (Beeper) go back to where they were within 15 ms if
         // their monitor changes while they are maximized. The placement alone doesn't move one that was minimized from a half.

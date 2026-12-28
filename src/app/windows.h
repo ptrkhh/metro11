@@ -25,7 +25,7 @@ RecentWindows& Recent();          // of windows as numbers, fed with SeeForegrou
 void SeeForeground(HWND w);       // the foreground hook's: w has come to the front
 HWND PreviousWindow();            // what a swipe brings now. Null: there is no other window
 
-// Windows is asked to move it to that monitor: maximized it is so again there, a minimized one comes back there, any other keeps its
+// Windows is asked to move it to that monitor: maximized, or about to be, it is so there, a minimized one comes back there, any other keeps its
 // size if there is room. False: it is there already, fills the screen without being maximized (a video, a game), or Windows refused.
 bool MoveTo(HWND w, HMONITOR monitor);
 HWND OpenDialog(HWND w);          // the dialog that is open over it and gets its input. Null: none

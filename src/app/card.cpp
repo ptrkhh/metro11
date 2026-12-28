@@ -267,7 +267,7 @@ bool Send(HWND window, HMONITOR monitor, DropPlace place, Sent& sent) {   // to 
     sent.comes = MoveTo(window, monitor);
     if (place == DropPlace::Full) {
         sent.maximize = MaximizeAnyway(window);
-        return GoTo(window, !sent.maximize);
+        return GoTo(window, !sent.maximize && !sent.comes);   // MoveTo has restored it
     }
     *sent.snapping = true;
     SnapWindow(window, place, sent.comes ? monitor : nullptr, [snapping = sent.snapping](bool) { *snapping = false; });
