@@ -10,7 +10,7 @@ Full screen, finger first, and gone again with one tap.
 <p align="center">
 <img alt="Windows 11, 24H2 or newer" src="https://img.shields.io/badge/Windows%2011-24H2%20or%20newer-4617B4">
 <img alt="ARM64 and x64" src="https://img.shields.io/badge/ARM64%20%7C%20x64-native-180052">
-<img alt="C++20" src="https://img.shields.io/badge/C%2B%2B20-1.1%20MB-555555">
+<img alt="C++20" src="https://img.shields.io/badge/C%2B%2B20-1.5%20MB-555555">
 </p>
 
 ![Start opens over the mail app, a finger flicks the tiles sideways, a tapped tile flips over and becomes the browser, and a swipe from the left edge brings the mail back](docs/media/start.webp)
@@ -19,7 +19,7 @@ Windows 8.1 had the best touch interface Windows ever had. You swiped, and thing
 
 metro11 brings that way of working back: for the apps you use today, on the Windows you have today.
 
-**[Touch](#it-follows-your-finger) · [Motion](#it-moves-like-the-original) · [Every day](#made-for-every-day) · [Windows 11](#windows-11-stays-windows-11) · [No taskbar](#no-taskbar-if-you-like) · [Get it](#get-it) · [Limits](#what-it-cant-do)**
+**[Touch](#it-follows-your-finger) · [Motion](#it-moves-like-the-original) · [Live tiles](#the-tiles-are-alive) · [Every day](#made-for-every-day) · [Windows 11](#windows-11-stays-windows-11) · [No taskbar](#no-taskbar-if-you-like) · [Get it](#get-it) · [Limits](#what-it-cant-do)**
 
 ---
 
@@ -53,6 +53,19 @@ Windows 8.1 felt alive because of how things moved: fast at first, then settling
 
 ![A finger pulls the app down from the top edge; it becomes a card, and dropped at the side it stands beside another app](docs/media/snap.webp)
 
+## The tiles are alive
+
+Windows 8.1's live tiles only worked for apps that were made for them, and most weren't. metro11 uses what your apps send already: their notifications.
+
+![Tiles turn through their apps' notifications; a tile is held, and its menu lists all of them](docs/media/tiles.webp)
+
+- **They take turns.** A tile shows its app's notifications one after the other, six seconds each, with the number at the bottom. A new one slides in as it arrives, but never under your finger.
+- **Hold a tile, and they're all there.** Tap one to open it. The X dismisses one, *Clear notifications* all of that app's, in Windows' Notification Center, too.
+- **A tap on the tile opens the app,** whatever it shows at that moment.
+- **You decide.** *Turn live tile off* keeps an app's tile still. Small tiles show only the number.
+
+metro11 reads the notifications on your PC, for the tiles alone. Their texts are never saved, logged or sent anywhere.
+
 ## Made for every day
 
 **I use metro11 every day, on my own 2-in-1.** A new interface is only worth something if you can rely on it, so that came first here, not last.
@@ -60,7 +73,7 @@ Windows 8.1 felt alive because of how things moved: fast at first, then settling
 - **Windows comes back as it was.** *Exit Windows 8 mode* gives you stock Windows 11 again, right away. Every Windows setting that metro11 touches is written down first and put back after.
 - **It never traps you.** A watchdog looks after metro11. If it crashes, it's back in a second. If Start ever hangs, it's restarted in about three. Three crashes in five minutes, and Windows is put back as it was and metro11 stays off.
 - **It keeps going** when Explorer restarts, when the PC sleeps, when you turn the screen or change its scale.
-- **It stays out of the way.** One program of 1.1 MB, native on ARM64 and x64. While you work in an app it uses about 1% of one processor core.
+- **It stays out of the way.** One program of 1.5 MB, native on ARM64 and x64. While you work in an app it uses about 1% of one processor core.
 - **It minds its own business.** No administrator rights, no account, no telemetry. metro11 never goes online.
 - **It leaves your apps alone.** Nothing is loaded into them, and no Windows file is changed.
 
@@ -135,10 +148,21 @@ And when you turn the PC, everything turns with it: Start [in portrait](docs/med
 
 ## Get it
 
-> [!NOTE]
-> There is no finished download yet. Until the first release, you build it yourself.
+You need Windows 11 24H2 or newer.
 
-You need Windows 11 24H2 or newer, on ARM64 or x64.
+1. Download [the latest release](https://github.com/ptrkhh/metro11/releases/latest): `arm64` for Snapdragon and other ARM PCs, `x64` for Intel and AMD.
+2. Unzip it into a folder where it can stay, and start `metro11.exe`. Windows 8 mode begins at once.
+
+That's all: one file, nothing to install. From then on metro11 starts when you sign in. Its icon in the taskbar has a menu with everything important: leave the mode, enter it again, sizes, quit.
+
+**If Windows warns you:** the program isn't signed, so SmartScreen may ask first (*More info*, *Run anyway*). Smart App Control blocks unsigned programs without a choice; metro11 can't run while it is on.
+
+**To get a newer version:** *Quit* in its menu, put the new file in the old one's place, and start it. Your Start and your settings stay.
+
+**To get rid of it:** *Quit* in its menu, switch metro11 off under *Settings > Apps > Startup*, and delete the folder. Its own settings are in `%LOCALAPPDATA%\metro11`.
+
+<details>
+<summary>Build it yourself</summary>
 
 1. Install [Visual Studio's Build Tools](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, including the tools for your processor.
 2. In a PowerShell window:
@@ -149,13 +173,9 @@ You need Windows 11 24H2 or newer, on ARM64 or x64.
    powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Arch arm64 -Config Release   # or: -Arch x64
    ```
 
-3. Start `build\arm64-release\src\app\metro11.exe` (or `x64-release`). Windows 8 mode begins at once.
+3. Start `build\arm64-release\src\app\metro11.exe` (or `x64-release`).
 
-From then on metro11 starts when you sign in. Its icon in the taskbar has a menu with everything important: leave the mode, enter it again, sizes, quit.
-
-**If Windows warns you:** the program isn't signed, so SmartScreen may ask first (*More info*, *Run anyway*). Smart App Control blocks unsigned programs without a choice; metro11 can't run while it is on.
-
-**To get rid of it:** *Quit* in its menu, switch metro11 off under *Settings > Apps > Startup*, and delete the folder. Its own settings are in `%LOCALAPPDATA%\metro11`.
+</details>
 
 ## Mouse and keyboard
 
@@ -164,7 +184,7 @@ From then on metro11 starts when you sign in. Its icon in the taskbar has a menu
 | Bottom left corner | Start |
 | Top left corner | Your last app; slide down for the strip |
 | Right corners | The charms |
-| Right-click a tile | Its menu: size, uninstall, unpin and more |
+| Right-click a tile | Its menu: notifications, size, uninstall, unpin and more |
 | Ctrl + wheel | Zoom out |
 
 | Key | |
@@ -188,7 +208,7 @@ It's a young project, and some things are out of reach. Better you read it here:
 - **Several displays and the x64 version** have been tried much less than one display on ARM64.
 - English only, and no screen reader support for metro11's own screens yet.
 
-**Next:** your apps' notifications on their tiles, flipping through as they did in Windows 8.1. Then the first download.
+**Next:** two apps side by side in one move, programs that run as administrator, and an uninstall button.
 
 ## How it's made
 
@@ -207,4 +227,4 @@ To Microsoft's Windows 8 team for the ideas, and for [WinJS](https://github.com/
 
 metro11 has nothing to do with Microsoft and isn't supported by it. It contains no files of Windows 8: everything you see is drawn anew. Windows is a trademark of Microsoft.
 
-<sub>In the clips and pictures, Start, the charms, the strip and the cards are metro11's own code at its real speed. The user, the apps' windows and some of the icons are made up for them. The light circle is the finger.</sub>
+<sub>In the clips and pictures, Start, the charms, the strip and the cards are metro11's own code at its real speed. The user, the notifications, the apps' windows and some of the icons are made up for them. The light circle is the finger.</sub>
