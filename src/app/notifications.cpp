@@ -179,7 +179,7 @@ public:
     void Forget() { seen_ = false; }   // the next look reads the list, changed or not
     void Look(bool begin) {
         const Clock::time_point start = Clock::now();
-        if (begin) allowed_ = Allowed();
+        if (begin || !allowed_) allowed_ = Allowed();   // as the user signs in it can fail at first
         if (!allowed_) return Publish({});
         int rc = SQLITE_OK;
         HRESULT hr = S_OK;
@@ -326,12 +326,14 @@ void Run() {
     winrt::init_apartment();
     Watcher watcher;
     Clock::time_point next{};
+    bool on = false;   // at the last turn: then the database may be open, and one more turn closes it
     std::unique_lock lock(g_lock);
     for (;;) {
         const auto news = [] { return g_begin || !g_removing.empty(); };
-        if (g_on) g_wake.wait_until(lock, next, news);
+        if (g_on || on) g_wake.wait_until(lock, next, news);
         else g_wake.wait(lock, news);
-        const bool on = g_on, begin = std::exchange(g_begin, false);
+        on = g_on;
+        const bool begin = std::exchange(g_begin, false);
         const std::optional<uint32_t> gone = g_removing.empty() ? std::nullopt : std::optional(g_removing.front());
         lock.unlock();
         if (!on) {
