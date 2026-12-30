@@ -24,7 +24,7 @@ inline constexpr uint32_t kBarColor = 0xFF111111;
 
 // Clock box: bottom-left while the bar is open.
 inline constexpr float kClockLeft = 48, kClockBottom = 56, kClockHeight = 120, kClockPadX = 24, kClockGap = 16;
-inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22, kClockPercent = 11;
+inline constexpr float kClockTime = 80, kClockDate = 20, kClockIcon = 22, kClockNumber = 11;
 inline constexpr float kClockTimeUp = 0.0625f * kClockTime;   // Segoe UI Light's digits lie so much below the middle of their line
 inline constexpr uint32_t kClockColor = 0xE0000000;
 // The programs' icons beside it (icon_box.h), in a box of its colour. A picture whose own pixels make up something from

@@ -1,5 +1,8 @@
 #include "status.h"
+#include <winsock2.h>
 #include <windows.h>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
 #include <winrt/Windows.Foundation.h>
@@ -40,10 +43,17 @@ struct Network GetNetwork() {
         n.wifi = p.IsWlanConnectionProfile();
         n.name = n.wifi ? L"Wi-Fi" : L"Ethernet";   // if Windows keeps the real one to itself
         if (const winrt::hstring name = n.wifi ? p.WlanConnectionProfileDetails().GetConnectedSsid() : p.ProfileName(); !name.empty()) n.name = name;
+        if (const NetworkAdapter a = p.NetworkAdapter()) n.adapter = a.NetworkAdapterId();
     } catch (const winrt::hresult_error& e) {
         Log("status: no network details (0x%08lx)", static_cast<unsigned long>(e.code().value));
     }
     return n;
+}
+
+std::optional<uint64_t> NetworkBytes(const GUID& adapter) {
+    MIB_IF_ROW2 row{};
+    if (ConvertInterfaceGuidToLuid(&adapter, &row.InterfaceLuid) != NO_ERROR || GetIfEntry2(&row) != NO_ERROR) return std::nullopt;
+    return row.InOctets + row.OutOctets;
 }
 
 Battery GetBattery() {

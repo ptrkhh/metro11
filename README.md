@@ -105,7 +105,7 @@ One switch, *Hide the taskbar*, and it is gone completely: also when the mouse t
 | Switching between apps | The left edge: your last app, or the strip with all of them |
 | Pinned apps | Start |
 | Programs' icons, also the hidden ones | Beside the clock, whenever the charms are open. Tap, double-tap or hold them as before |
-| Clock, network, battery | The clock box, bottom left |
+| Clock, network, battery | The clock box, bottom left. If you like, with the network's speed and the battery's percentage |
 | Quick Settings, notifications, touch keyboard | The charms |
 | A blinking app that wants you | It looks in from the left edge for a moment. Tap it, and you're there |
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include "look.h"
@@ -13,8 +14,10 @@ struct Network {
     bool connected = false, wifi = false;
     bool internet = false;   // false too while a network asks to sign in first
     std::wstring name;   // the Wi-Fi network, or the connection's profile name
+    GUID adapter{};      // for NetworkBytes; all 0: unknown
 };
 Network GetNetwork();   // needs no location permission (probe, 2026-12-11)
+std::optional<uint64_t> NetworkBytes(const GUID& adapter);   // so many down and up together, ever; 0.2 ms, but up to 11 while the PC is busy (probe, 2026-12-30)
 inline wchar_t NetworkGlyph(const Network& n) {
     if (!n.connected) return glyph::kNoNetwork;
     return n.wifi ? n.internet ? glyph::kWifi : glyph::kWifiLimited : n.internet ? glyph::kEthernet : glyph::kEthernetLimited;

@@ -20,16 +20,17 @@ struct Settings {
     float switcherScale = 1.0f;    // the switcher drawn larger than Windows' scale ("Switcher size") [U]
     bool appsByDate = false;       // All Apps sorted by date installed, not by name
     bool hideTaskbar = false;      // no taskbar at all while the mode is on ("Hide the taskbar") [U]
-    bool batteryPercent = false;   // a number below the clock box's battery ("Battery percentage") [U]
+    bool clockNumbers = false;     // below the clock box's symbols: the network's speed, the battery's percentage ("Battery % and network speed") [U]
     bool operator==(const Settings&) const = default;
 };
 
 // settings.json: {"version":1,"mode":true,"maximizeExclusions":["vlc.exe"],"sideStripDip":4,"cornerDip":24,"charmsScale":1,
 //                 "startBackground":"#180052","startAccent":"#4617B4","startWallpaper":false,"startScale":1,
-//                 "switcherScale":1,"appsByDate":false,"hideTaskbar":false,"batteryPercent":false}
+//                 "switcherScale":1,"appsByDate":false,"hideTaskbar":false,"clockNumbers":false}
 std::string SettingsToJson(const Settings& s);
 // nullopt if the text isn't a JSON object, or a known key has the wrong type. Missing keys keep their defaults; other
-// keys are ignored, an old file's "tilesOpenNewWindow" too. Its "rightStripDip" counts if there is no "sideStripDip" yet.
+// keys are ignored, an old file's "tilesOpenNewWindow" too. Its "rightStripDip" counts if there is no "sideStripDip" yet,
+// and its "batteryPercent" if there is no "clockNumbers".
 std::optional<Settings> SettingsFromJson(const std::string& json);
 
 std::filesystem::path SettingsPath();   // DataDir()\settings.json
