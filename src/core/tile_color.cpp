@@ -60,6 +60,19 @@ std::optional<std::wstring> ManifestToastActivator(std::string_view xml, std::ws
     return FirstAttribute(part.empty() ? xml : part, "ToastNotificationActivation", "ToastActivatorCLSID");
 }
 
+std::optional<std::wstring> ManifestStartAddress(std::string_view xml, std::wstring_view appId) {
+    // Edge's own notes: "parameters?...;profile-directory?Default;start-url?https://...;handlers?..."
+    // ponytail: an address with a ';' of its own is cut off there, so that web app's notifications stay on Edge's tile.
+    constexpr std::wstring_view kKey = L";start-url?", kAnd = L"&amp;";
+    auto about = FirstAttribute(ApplicationPart(xml, appId), "AppExtension", "Description");
+    if (!about) return std::nullopt;
+    for (size_t at = 0; (at = about->find(kAnd, at)) != std::wstring::npos; ++at) about->replace(at, kAnd.size(), L"&");
+    const size_t key = about->find(kKey);
+    if (key == std::wstring::npos) return std::nullopt;
+    const size_t from = key + kKey.size();
+    return about->substr(from, about->find(L';', from) - from);
+}
+
 std::optional<uint32_t> ManifestColor(std::wstring_view value) {
     if (const auto c = ParseHexColor(value)) return c;
     if (SameText(value, L"white")) return 0xFFFFFFFFu;

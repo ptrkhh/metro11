@@ -9,7 +9,7 @@ using namespace winrt::Windows::Data::Xml::Dom;
 
 namespace {
 constexpr size_t kMostText = 200;
-constexpr std::wstring_view kEdge = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!";   // then App, or a website
+constexpr std::wstring_view kEdge = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!";   // then EdgeAddress
 
 // `line` behind `to`, with one space for each run of spaces and line breaks, and none at the ends.
 void Add(std::wstring& to, std::wstring_view line) {
@@ -79,9 +79,14 @@ std::optional<Note> ParseToast(std::wstring_view xml, const NoteData& data) {
 
 int64_t UnixOfFileTime(int64_t fileTime) { return fileTime / 10'000'000 - 11'644'473'600; }   // in this order nothing overflows
 
+std::wstring_view EdgeAddress(std::wstring_view sender) {
+    return SameText(sender.substr(0, kEdge.size()), kEdge) ? sender.substr(kEdge.size()) : std::wstring_view();
+}
+
 bool BelongsTo(const Note& note, std::wstring_view tileApp, std::wstring_view tileName) {
+    if (!note.webApp.empty()) return SameText(note.webApp, tileApp);
     if (SameText(note.app, tileApp)) return true;
-    if (SameText(std::wstring_view(note.app).substr(0, kEdge.size()), kEdge))
+    if (!EdgeAddress(note.app).empty())
         return SameText(tileApp, L"MSEdge") || SameText(tileApp, std::wstring(kEdge) + L"App");
     return !note.appName.empty() && SameText(note.appName, tileName);
 }

@@ -256,7 +256,7 @@ Four parts:
   - Power: Sleep, Hibernate (as in the Power charm) [U, 2026-12-24], Shut down, Restart.
   - Search: opens Windows Search, over Start, which stays open as with the Search charm [U, 2026-12-27].
 - **Tiles:** small, medium, wide and large, with the app's icon and name.
-  - **Notifications** [U, 2026-12-27]: a medium, wide or large tile shows its app's notifications, those in Windows' Notification Center, in turn with its icon: all of them, 6 seconds each, a large tile three at a time. Every tile with notifications has their number at the bottom right; a small one shows only that. A tap still opens the app.
+  - **Notifications** [U, 2026-12-27]: a medium, wide or large tile shows its app's notifications, those in Windows' Notification Center, in turn with its icon: all of them, 6 seconds each, a large tile three at a time. Every tile with notifications has their number at the bottom right; a small one shows only that. A tap still opens the app. Edge sends the notifications of the web apps it installed (Gmail, say): they are on the web app's own tile, not Edge's [U, 2026-12-30], also if that tile isn't on Start [C]. Those of websites in a tab are on Edge's tile.
   - They are read from Windows' own database, read-only, and only while Start is open; Windows' privacy setting for notifications counts. Their texts are never logged or stored. If the database can't be read, tiles show icon and name [C].
   - Store apps: background colour from the package manifest; the picture is the app's icon, not the package's own tile images [C, plan 4a].
   - Desktop apps, and Store apps with a transparent background: a colour picked from the icon, as Windows 8.1 did.

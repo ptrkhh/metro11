@@ -65,4 +65,12 @@ int main() {
     CHECK(BelongsTo(Note{.app = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App"}, L"MSEdge", L""));
     const Note named{.app = site.app, .appName = L"example.org"};   // Edge's goes to Edge's tile only, whatever its name
     CHECK(!BelongsTo(named, L"Else", L"example.org"));
+    // an installed web app's: its own tile, and not Edge's
+    const Note web{.app = L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!https://example.org/mail?a=1", .webApp = L"example.org-01234567_x!App"};
+    CHECK(BelongsTo(web, L"Example.org-01234567_x!App", L"Mail") && !BelongsTo(web, L"MSEdge", L"Browser"));
+    CHECK(!BelongsTo(web, L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App", L""));
+    CHECK(EdgeAddress(web.app) == L"https://example.org/mail?a=1" && EdgeAddress(site.app) == L"https://example.org/");
+    // a website's in a tab has a code before its address: no web app has that as its own
+    CHECK(EdgeAddress(L"Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!CgdE_AQ https://example.org/") == L"CgdE_AQ https://example.org/");
+    CHECK(EdgeAddress(L"MSEdge").empty() && EdgeAddress(L"Some.App_1!https://example.org/").empty() && EdgeAddress(L"").empty());
 }

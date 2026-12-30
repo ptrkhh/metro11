@@ -41,6 +41,18 @@ int main() {
     CHECK(ManifestToastActivator(toasts, L"https://example.org/") == L"01234567-89ab-cdef-0123-456789abcdef");
     CHECK(!ManifestToastActivator(manifest, L"App").has_value() && !ManifestToastActivator("", L"App").has_value());
 
+    // the start address of one of Edge's web apps
+    const auto web = [](std::string about) {
+        return "<Package><Applications><Application Id=\"App\" uap10:HostId=\"PWA\"><uap:VisualElements Description=\"X\"/><Extensions>"
+               "<uap3:Extension Category=\"windows.appExtension\">\n<uap3:AppExtension Name=\"com.ms.webapp.internals.4\" DisplayName=\"Edge\" "
+               "Description=\"" + about + "\"/></uap3:Extension></Extensions></Application></Applications></Package>";
+    };
+    const std::string about = "parameters?--app-id=x --y=z;profile-directory?Default;start-url?https://example.org/mail?a=1";
+    CHECK(ManifestStartAddress(web(about), L"App") == L"https://example.org/mail?a=1");
+    CHECK(ManifestStartAddress(web(about + "&amp;b=2&amp;c=3;handlers?protocol_handlers"), L"App") == L"https://example.org/mail?a=1&b=2&c=3");
+    CHECK(!ManifestStartAddress(web(about), L"Other") && !ManifestStartAddress(web("parameters?x"), L"App") && !ManifestStartAddress(web(""), L"App"));
+    CHECK(!ManifestStartAddress(manifest, L"App") && !ManifestStartAddress("", L"App"));
+
     // its value: "#RRGGBB" or a colour name; "transparent" and unknown names are no colour
     CHECK(ManifestColor(L"#0182c3") == 0xFF0182C3u);
     CHECK(ManifestColor(L"white") == 0xFFFFFFFFu);

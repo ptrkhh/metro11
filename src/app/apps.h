@@ -21,6 +21,7 @@ struct App {
     std::wstring arguments;        // what its shortcut gives that program (System.Link.Arguments); mostly empty
     std::wstring packageFullName;  // packaged apps only
     uint32_t tileColor = 0;        // 0xFFRRGGBB; 0: none of its own (or its icon isn't loaded yet), so Start uses the accent
+    std::wstring webAddress;       // a web app's that Edge installed: its start address (or its icon isn't loaded yet)
     std::shared_ptr<const Pixels> icon;   // kIconPx square; null until loaded. The next lists share it
     int64_t installed = 0;         // Unix time; 0: unknown (or not looked up yet)
 };

@@ -275,6 +275,9 @@ private:
             note->id = row.id;
             note->app = row.sender;
             if (!FindApp(*apps, row.sender)) note->appName = sender.name;
+            if (const std::wstring_view address = EdgeAddress(row.sender); !address.empty())
+                if (const auto its = std::ranges::find_if(*apps, [&](const App& a) { return a.webAddress == address; }); its != apps->end())
+                    note->webApp = its->id;
             note->arrived = UnixOfFileTime(row.arrived);
             if (note->opens == Note::Opens::Activator && !sender.activator) {   // nobody to tell
                 note->opens = Note::Opens::App;

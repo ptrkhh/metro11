@@ -84,22 +84,21 @@ Pixels Icon(const std::wstring& id) {   // unplated, kIconPx square, premultipli
     return p;
 }
 
-std::optional<uint32_t> ManifestTileColor(const App& a) {   // packaged apps: the manifest's BackgroundColor
-    const size_t bang = a.id.find(L'!');
-    if (a.packageFullName.empty() || bang == std::wstring::npos) return std::nullopt;
-    const auto xml = PackageManifest(a.packageFullName);
-    if (!xml) return std::nullopt;
-    const auto value = ManifestBackground(*xml, std::wstring_view(a.id).substr(bang + 1));
-    return value ? ManifestColor(*value) : std::nullopt;
-}
-
-void LoadIcon(App& a) {   // and its tile colour
+void LoadIcon(App& a) {   // and its tile colour and web address
     std::optional<uint32_t> color;
     if (Pixels icon = Icon(a.id); !icon.Empty()) {
         color = IconColor(icon.bgra.data(), icon.w, icon.h);
         a.icon = std::make_shared<const Pixels>(std::move(icon));
     }
-    a.tileColor = ManifestTileColor(a).value_or(color.value_or(0));
+    const size_t bang = a.id.find(L'!');
+    if (!a.packageFullName.empty() && bang != std::wstring::npos)
+        if (const auto xml = PackageManifest(a.packageFullName)) {
+            const std::wstring_view id = std::wstring_view(a.id).substr(bang + 1);
+            if (const auto value = ManifestBackground(*xml, id))
+                if (const auto its = ManifestColor(*value)) color = its;
+            a.webAddress = ManifestStartAddress(*xml, id).value_or(L"");
+        }
+    a.tileColor = color.value_or(0);
 }
 
 int64_t Created(const std::wstring& path) {   // Unix time; 0: no such file or folder
@@ -166,6 +165,7 @@ void RefreshApps(HWND notify, std::vector<std::wstring> pinned) {
                     if (const App* old = FindApp(*previous, a.id)) {
                         a.icon = old->icon;
                         a.tileColor = old->tileColor;
+                        a.webAddress = old->webAddress;
                         a.installed = old->installed;
                     }
                 if (previous->empty()) Publish(notify, apps, false);   // Start needn't stay empty until the icons are there
