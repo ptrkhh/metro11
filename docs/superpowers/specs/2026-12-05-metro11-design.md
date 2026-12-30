@@ -236,10 +236,10 @@ Four parts:
 - **Search charm:** opens Windows Search (Win+S) [U].
 - **Settings charm:** opens our pane, in Start's background colour from Personalize [U, 2026-12-27]. Title "Settings", subtitle "Windows 8 mode".
   - Items: Personalize (Start colours and background): a background colour and an accent colour from Windows 8.1's palette, and "Show my desktop background on Start" [U, 2026-12-19]; Options, with what the tray menu has: the sizes of the charms, Start and the switcher, the right edge's width, export and import of the Start layout, Quit [U, 2026-12-26], "Hide the taskbar" [U, 2026-12-27], "Battery % and network speed" [U, 2026-12-30]; Exit Windows 8 mode; About.
-  - Six quick buttons, each with its current value under the icon: The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].
+  - Six quick buttons, each with its current value under the icon, kept up to date while the pane is open, without a background until touched, as Windows 8's [U, 2026-12-30]. The pane stays on screen under the Windows panels they open, and closes once the user moves on to anything else [U, 2026-12-13].
     - Wi-Fi (network name): Windows' network list [U/P].
     - Volume (level): Quick Settings [P].
-    - Screen: Quick Settings [P].
+    - Screen (brightness in percent [U, 2026-12-30]; "Screen" without a built-in screen [C]): Quick Settings [P].
     - Second screen: Windows' own list (Win+P) [P]; Notifications was here before it became a charm.
     - Power: our own menu with Sleep, Shut down and Restart [P], and Hibernate where Windows' own menu shows it [U, 2026-12-24]. Shut down and Restart must install pending Windows updates, as Windows' own do (for example `InitiateShutdown` with `SHUTDOWN_INSTALL_UPDATES`) [C]. On a PC with only Modern Standby, Sleep turns the display off, which enters standby and locks the PC as Windows' own Sleep does [C; tried on the 2-in-1, 2026-12-11].
     - Keyboard (input language): Windows' input switcher, through Win+Space [U]. It switches to the next keyboard at once; Windows 11 can't show its list without switching.

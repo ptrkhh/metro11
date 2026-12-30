@@ -6,6 +6,7 @@ enum class Page { Settings, About, Personalize, Options };
 // The Settings charm's pane (spec 9.4) and its other pages, at the right edge of `monitor`. UI thread only.
 void OpenPane(HMONITOR monitor, Page page);
 void RedrawPane();   // in place, if open: what it shows or the Charms size has changed. The keyboard stays on its item
+void PollPane();     // every ~50 ms: the volume, the brightness, the network and the language, as they are changed in Windows' panels
 void ClosePane(bool animate);
 bool PaneOpen();
 bool PaneTakeForeground();   // false: Windows refused, or it isn't open

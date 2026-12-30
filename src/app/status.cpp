@@ -5,6 +5,8 @@
 #include <iphlpapi.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
+#include <winioctl.h>
+#include <ntddvdeo.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <atomic>
@@ -91,6 +93,15 @@ std::optional<Volume> GetVolume() {
     volume->GetMasterVolumeLevelScalar(&level);
     volume->GetMute(&muted);
     return Volume{int(std::lround(level * 100)), muted != FALSE};
+}
+
+std::optional<int> GetBrightness() {   // not from the power scheme: it can keep an older value (probe, 2026-12-30)
+    const winrt::file_handle lcd{CreateFileW(L"\\\\.\\LCD", 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr)};
+    DISPLAY_BRIGHTNESS b{};
+    DWORD size = 0;
+    if (!lcd || !DeviceIoControl(lcd.get(), IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS, nullptr, 0, &b, sizeof b, &size, nullptr) || size < sizeof b)
+        return std::nullopt;
+    return b.ucDisplayPolicy == DISPLAYPOLICY_AC ? b.ucACBrightness : b.ucDCBrightness;
 }
 
 std::wstring InputLanguage(HWND window) {

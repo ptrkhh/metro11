@@ -49,7 +49,7 @@ inline constexpr float kPaneWidth = 346, kPanePad = 32, kPaneTop = 32, kPaneBott
 inline constexpr float kPaneTitle = 26.67f, kPaneSubtitle = 14.67f, kPaneItem = 18.67f, kPaneSmall = 12;
 inline constexpr float kPaneItemHeight = 40;
 inline constexpr float kQuickHeight = 72, kQuickGap = 6, kQuickIcon = 24, kQuickValue = 12;
-inline constexpr uint32_t kQuickColor = 0x21FFFFFF;   // a quick tile or a button, over that colour: 13% white
+inline constexpr uint32_t kButtonColor = 0x21FFFFFF;   // a button on the Options page, over that colour: 13% white
 
 // Popup menus (Power, account, a tile's): white, as Windows 8.1's.
 inline constexpr float kMenuWidth = 180, kMenuItemHeight = 40, kMenuPadX = 16, kMenuPadY = 8, kMenuText = 14.67f;

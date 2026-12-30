@@ -403,6 +403,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 PollEdges(cursor);
                 PollCorners(cursor);
                 PollPanels();
+                PollPane();
                 PollAttention();
             } else {
                 LoseSwipe();

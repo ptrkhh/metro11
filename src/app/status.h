@@ -36,4 +36,5 @@ struct Volume {
     bool muted = false;
 };
 std::optional<Volume> GetVolume();          // the default output; nullopt if there is none
+std::optional<int> GetBrightness();         // the built-in screen's, in percent; nullopt if there is none
 std::wstring InputLanguage(HWND window);    // "ENG": the keyboard language of window's thread, as Windows 8 showed it

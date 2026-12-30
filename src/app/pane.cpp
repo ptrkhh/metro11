@@ -1,5 +1,6 @@
 #include "pane.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -46,10 +47,21 @@ struct Item {   // something to tap, click or reach with the keyboard
     wuc::SpriteVisual visual{nullptr};
 };
 
+struct Quick {   // a quick button of the Settings page
+    Action action;
+    wchar_t icon = 0;
+    std::wstring value;   // under the icon
+    bool operator==(const Quick&) const = default;
+};
+
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};   // the pane's content; its Offset.x slides it in and out
 wuc::SpriteVisual g_highlight{nullptr};
 std::vector<Item> g_items;
+std::array<Quick, 6> g_quick{{{Action::WiFi}, {Action::Volume}, {Action::Screen}, {Action::Project, glyph::kProject, L"Second screen"},
+                              {Action::Power, glyph::kPower, L"Power"}, {Action::Language, glyph::kKeyboard}}};
+size_t g_firstQuick = 0;   // its place in g_items; the others follow it
+unsigned g_polls = 0;
 Page g_page = Page::Settings;
 bool g_open = false;
 bool g_paneActive = false;   // the pane has the foreground (see OnForeground)
@@ -147,6 +159,29 @@ void AddLink(float y, const std::wstring& text, float size, std::function<void()
     });
 }
 
+void ReadQuick(bool all) {   // into g_quick. Not `all`: only what Quick Settings' sliders change, the rest takes longer to ask for
+    const auto set = [](size_t i, wchar_t icon, std::wstring value) {
+        g_quick[i].icon = icon;
+        g_quick[i].value = std::move(value);
+    };
+    const auto volume = GetVolume();
+    set(1, volume && volume->muted ? glyph::kMute : glyph::kVolume, volume ? std::to_wstring(volume->percent) : L"No sound");
+    const auto brightness = GetBrightness();
+    set(2, glyph::kBrightness, brightness ? std::to_wstring(*brightness) : L"Screen");
+    if (!all) return;
+    const Network net = GetNetwork();
+    set(0, NetworkGlyph(net), net.connected ? net.name : L"Not connected");
+    const std::wstring language = InputLanguage(ui::PreviousForeground());
+    set(5, glyph::kKeyboard, language.empty() ? L"Keyboard" : language);
+}
+
+// As Windows 8's they have no background of their own: only the highlight, while one is touched or pointed at.
+void DrawQuick(ID2D1DeviceContext* dc, const Quick& q, float w, float h) {
+    ui::Glyph(dc, q.icon, look::kQuickIcon, {0, 6, w, 40}, look::kText);
+    ui::Text(dc, q.value, look::kQuickValue, DWRITE_FONT_WEIGHT_NORMAL, {4, 44, w - 4, h - 6}, look::kText,
+             DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+}
+
 void BuildSettings() {
     const float pad = look::kPanePad, top = look::kPaneTop, right = look::kPaneWidth - pad;
     const HMONITOR m = g_monitor;
@@ -157,37 +192,17 @@ void BuildSettings() {
     AddLink(top + 88 + 2 * look::kPaneItemHeight, L"Exit Windows 8 mode", look::kPaneItem, [m] { Do(Action::ExitMode, m); });
     AddLink(top + 88 + 3 * look::kPaneItemHeight, L"About", look::kPaneItem, [m] { Do(Action::About, m); });
 
-    // Six quick buttons above "Change PC settings", each with its value under the icon.
-    const Network net = GetNetwork();
-    const auto volume = GetVolume();
-    const std::wstring language = InputLanguage(ui::PreviousForeground());
-    struct Quick {
-        Action action;
-        wchar_t icon;
-        std::wstring value;
-    };
-    const Quick quick[] = {
-        {Action::WiFi, NetworkGlyph(net), net.connected ? net.name : L"Not connected"},
-        {Action::Volume, volume && volume->muted ? glyph::kMute : glyph::kVolume,
-         volume ? std::to_wstring(volume->percent) : L"No sound"},
-        {Action::Screen, glyph::kBrightness, L"Screen"},
-        {Action::Project, glyph::kProject, L"Second screen"},
-        {Action::Power, glyph::kPower, L"Power"},
-        {Action::Language, glyph::kKeyboard, language.empty() ? L"Keyboard" : language},
-    };
+    // Six quick buttons above "Change PC settings".
+    ReadQuick(true);
+    g_firstQuick = g_items.size();
     const float linkTop = g_mon.h - look::kPaneBottom - look::kPaneItemHeight;
     const float qw = (look::kPaneWidth - 2 * pad - 2 * look::kQuickGap) / 3, qh = look::kQuickHeight;
     const float gridTop = linkTop - 16 - 2 * qh - look::kQuickGap;
     for (int i = 0; i < 6; ++i) {
         const float x = pad + float(i % 3) * (qw + look::kQuickGap), y = gridTop + float(i / 3) * (qh + look::kQuickGap);
-        const Quick q = quick[i];
+        const Quick& q = g_quick[size_t(i)];
         if (q.action == Action::Power) g_powerRect = {x, y, x + qw, y + qh};
-        AddItem({x, y, x + qw, y + qh}, [q, m] { Do(q.action, m); }, [q, qw, qh](ID2D1DeviceContext* dc) {
-            ui::FillRect(dc, {0, 0, qw, qh}, look::kQuickColor);
-            ui::Glyph(dc, q.icon, look::kQuickIcon, {0, 6, qw, 40}, look::kText);
-            ui::Text(dc, q.value, look::kQuickValue, DWRITE_FONT_WEIGHT_NORMAL, {4, 44, qw - 4, qh - 6}, look::kText,
-                     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        });
+        AddItem({x, y, x + qw, y + qh}, [action = q.action, m] { Do(action, m); }, [&](ID2D1DeviceContext* dc) { DrawQuick(dc, q, qw, qh); });
     }
     AddLink(linkTop, L"Change PC settings", look::kPaneSubtitle, [m] { Do(Action::PcSettings, m); });
 }
@@ -284,7 +299,7 @@ void BuildOptions() {
         float x = pad;
         for (const Choice& c : choices) {
             AddItem({x, y, x + w, y + h}, c.choose, [&](ID2D1DeviceContext* dc) {
-                ui::FillRect(dc, {0, 0, w, h}, c.chosen ? accent : look::kQuickColor);
+                ui::FillRect(dc, {0, 0, w, h}, c.chosen ? accent : look::kButtonColor);
                 if (c.chosen) Frame(dc, w, h, 2, look::kText);   // the accent can be the pane's colour, or close to it
                 ui::Text(dc, c.name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, c.chosen ? ButtonTextColor(accent) : look::kText,
                          DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -443,6 +458,18 @@ void RedrawPane() {
     if (!g_open) return;
     g_layer->Show(false);   // at once: Start, laid out anew, lies over it
     OpenPane(g_monitor, g_page);
+}
+
+void PollPane() {
+    if (!g_open || g_page != Page::Settings) return;
+    const auto was = g_quick;
+    ReadQuick(++g_polls % 20 == 0);
+    for (size_t i = 0; i < g_quick.size(); ++i) {
+        if (g_quick[i] == was[i]) continue;
+        const Item& item = g_items[g_firstQuick + i];   // only its picture: opening the page anew would take the foreground from Windows' panel
+        const float w = item.rect.right - item.rect.left, h = item.rect.bottom - item.rect.top;
+        item.visual.Brush(ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) { DrawQuick(dc, g_quick[i], w, h); }).Brush());
+    }
 }
 
 void ClosePane(bool animate) {
