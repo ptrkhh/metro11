@@ -1,5 +1,6 @@
 #include "charms.h"
 #include <shlwapi.h>
+#include <winrt/Windows.System.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -7,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include "actions.h"
 #include "app.h"
@@ -39,7 +41,7 @@ constexpr struct {
                           {Action::TouchKeyboard, L"Keyboard", glyph::kKeyboard},
                           {Action::Settings, L"Settings", glyph::kSettings}};
 constexpr UINT_PTR kHoldTimer = 1;   // on the bar, while a press on Start may become a hold
-constexpr double kSpeedMs = 1000, kFirstSpeedMs = 500;   // from one number for the network's speed to the next; to the first [C]
+constexpr double kSpeedMs = 1000, kSpeedHiddenMs = 5000, kSpeedAgainMs = 500;   // from one count of the network's bytes to the next: with the clock box, without it, while there is no speed yet [C]
 constexpr ULONGLONG kStayMs = 2000, kLeftMs = 500;   // how long the clock and the icons stay after the mouse has left the bar; and them [C]
 
 State g_state = State::Hidden;
@@ -60,10 +62,15 @@ std::array<wuc::SpriteVisual, kCharmCount> g_icons{nullptr, nullptr, nullptr, nu
 std::array<wuc::SpriteVisual, kCharmCount> g_labels{nullptr, nullptr, nullptr, nullptr, nullptr};
 wuc::ContainerVisual g_clockPanel{nullptr};
 
-GUID g_adapter{};                 // the clock box shows this one's speed; all 0: no speed
-std::optional<uint64_t> g_bytes;  // what it had moved at g_counted
-Clock::time_point g_counted;
-wuc::SpriteVisual g_speed{nullptr};   // the number; null: none yet since the box was drawn
+GUID g_adapter{};   // the connection's; all 0: none
+struct Count {
+    GUID adapter{};
+    std::optional<uint64_t> bytes;
+    Clock::time_point at;
+} g_count;                            // the last one
+bool g_counting = false;              // the next one is on its way
+std::wstring g_speedText;             // from the one before the last to the last; empty: not known
+wuc::SpriteVisual g_speed{nullptr};   // it, in the clock box
 D2D1_POINT_2F g_speedAt{};
 
 float RestX() { return ui::Snap(g_mon.w - look::kBarWidth, g_mon.scale); }   // the panel's x with the bar fully in; whole pixels, so the charms stay sharp
@@ -160,6 +167,19 @@ void Prepare(HMONITOR m) {
     Unpress();
 }
 
+void DrawSpeed() {   // below the network's symbol, instead of the one before
+    if (g_speed) g_clockPanel.Children().Remove(g_speed);
+    g_speed = nullptr;
+    if (!CurrentSettings().clockNumbers || g_speedText.empty() || g_count.adapter != g_adapter) return;
+    const float w = 2 * look::kClockPadX + look::kClockIcon, h = 16;   // around the symbol's middle
+    g_speed = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
+        ui::Text(dc, g_speedText, look::kClockNumber, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, look::kText, DWRITE_TEXT_ALIGNMENT_CENTER,
+                 DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    });
+    g_speed.Offset({g_speedAt.x, g_speedAt.y, 0});
+    g_clockPanel.Children().InsertAtTop(g_speed);
+}
+
 // The clock box as of now, at the bottom-left of g_monitor, still hidden. Returns where.
 D2D1_RECT_F PrepareClock() {
     g_clockPanel.Children().RemoveAll();
@@ -194,31 +214,39 @@ D2D1_RECT_F PrepareClock() {
     const float top = ui::Snap(g_mon.h - look::kClockBottom - h, g_mon.scale);
     box.Offset({left, top, 0});
     g_clockPanel.Children().InsertAtTop(box);
+    g_adapter = net.adapter;
     g_speed = nullptr;
     g_speedAt = {left, ui::Snap(top + middle - 11, g_mon.scale)};
-    if (const GUID adapter = numbers && net.connected ? net.adapter : GUID{}; adapter != std::exchange(g_adapter, adapter)) g_bytes.reset();
+    DrawSpeed();
     const D2D1_RECT_F at{left, top, left + box.Size().x, top + box.Size().y};
     g_clock->Place(g_monitor, at);
     return at;
 }
 
-// The network's speed below its symbol, down and up together, anew every second while the clock box is up. Not under a finger that
-// still pulls the bar in: asking can take 11 ms.
-void ShowSpeed() {
-    if (g_adapter == GUID{} || (g_state != State::Open && !g_stayUntil) || MsSince(g_counted) < (g_speed ? kSpeedMs : kFirstSpeedMs)) return;
-    const std::optional<uint64_t> bytes = NetworkBytes(g_adapter), before = std::exchange(g_bytes, bytes);
-    const double ms = MsSince(std::exchange(g_counted, Clock::now()));
-    const bool known = bytes && before && *bytes >= *before && ms < 2 * kSpeedMs;   // else the last count is from an earlier opening, or the adapter began anew
-    if (g_speed) g_clockPanel.Children().Remove(g_speed);
-    g_speed = nullptr;
-    if (!known) return;
-    const float w = 2 * look::kClockPadX + look::kClockIcon, h = 16;   // around the symbol's middle
-    g_speed = ui::Sprite(w, h, g_mon.scale, [&](ID2D1DeviceContext* dc) {
-        ui::Text(dc, SpeedText(*bytes - *before, ms), look::kClockNumber, DWRITE_FONT_WEIGHT_NORMAL, {0, 0, w, h}, look::kText,
-                 DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    });
-    g_speed.Offset({g_speedAt.x, g_speedAt.y, 0});
-    g_clockPanel.Children().InsertAtTop(g_speed);
+bool ClockShown() { return g_state == State::Open || g_state == State::Tracking || g_stayUntil; }
+
+// Every ~50 ms. Counts the network's bytes all the time the option is on, so that the clock box has their speed as it opens [U]:
+// seldom while it is hidden, then every second. On a thread, as asking can take longer than a frame.
+void CountBytes() {
+    const double wait = g_count.bytes && g_speedText.empty() ? kSpeedAgainMs : ClockShown() ? kSpeedMs : kSpeedHiddenMs;
+    if (!CurrentSettings().clockNumbers || g_counting || MsSince(g_count.at) < wait) return;
+    g_counting = true;
+    std::thread([adapter = g_adapter, ui = winrt::Windows::System::DispatcherQueue::GetForCurrentThread()] {
+        const bool look = NetworkChanged();
+        Count now{look ? GetNetwork().adapter : adapter};
+        now.bytes = NetworkBytes(now.adapter);
+        now.at = Clock::now();
+        ui.TryEnqueue([look, now] {
+            g_counting = false;
+            if (look) g_adapter = now.adapter;
+            const Count last = std::exchange(g_count, now);
+            const double ms = std::chrono::duration<double, std::milli>(now.at - last.at).count();
+            // Not over a pause (the PC was locked or asleep), nor if it is another adapter, or one that began anew.
+            const bool known = now.bytes && last.bytes && now.adapter == last.adapter && *now.bytes >= *last.bytes && ms < 2 * kSpeedHiddenMs;
+            g_speedText = known ? SpeedText(*now.bytes - *last.bytes, ms) : L"";
+            if (ClockShown()) DrawSpeed();
+        });
+    }).detach();
 }
 
 void ShowClock() {   // with the programs' icons: fading in, or in place of those that have stayed
@@ -498,7 +526,7 @@ void CharmsMouseLeave() {
 }
 
 void PollCharms(POINT c) {
-    ShowSpeed();
+    CountBytes();
     if (!g_stayUntil) return;
     RECT clock;
     const bool on = IconsTouched() || OnIcons(c) || (GetWindowRect(g_clock->Hwnd(), &clock) && PtInRect(&clock, c));

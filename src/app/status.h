@@ -17,7 +17,8 @@ struct Network {
     GUID adapter{};      // for NetworkBytes; all 0: unknown
 };
 Network GetNetwork();   // needs no location permission (probe, 2026-12-11)
-std::optional<uint64_t> NetworkBytes(const GUID& adapter);   // so many down and up together, ever; 0.2 ms, but up to 11 while the PC is busy (probe, 2026-12-30)
+std::optional<uint64_t> NetworkBytes(const GUID& adapter);   // so many down and up together, ever; 0.5 ms, but up to 11 while the PC is busy (probe, 2026-12-30)
+bool NetworkChanged();   // whether GetNetwork, which takes 8 ms, may say something else since the last call; true at first
 inline wchar_t NetworkGlyph(const Network& n) {
     if (!n.connected) return glyph::kNoNetwork;
     return n.wifi ? n.internet ? glyph::kWifi : glyph::kWifiLimited : n.internet ? glyph::kEthernet : glyph::kEthernetLimited;

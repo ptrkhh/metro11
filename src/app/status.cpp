@@ -7,6 +7,7 @@
 #include <endpointvolume.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#include <atomic>
 #include <cmath>
 #include <cwctype>
 #include "files.h"
@@ -54,6 +55,21 @@ std::optional<uint64_t> NetworkBytes(const GUID& adapter) {
     MIB_IF_ROW2 row{};
     if (ConvertInterfaceGuidToLuid(&adapter, &row.InterfaceLuid) != NO_ERROR || GetIfEntry2(&row) != NO_ERROR) return std::nullopt;
     return row.InOctets + row.OutOctets;
+}
+
+bool NetworkChanged() {
+    using winrt::Windows::Networking::Connectivity::NetworkInformation;
+    static std::atomic<bool> changed = true;
+    try {
+        [[maybe_unused]] static const winrt::event_token told = [] {
+            CO_MTA_USAGE_COOKIE mta;   // so that Windows can still tell us once the calling thread has ended
+            winrt::check_hresult(CoIncrementMTAUsage(&mta));
+            return NetworkInformation::NetworkStatusChanged([](const auto&) { changed = true; });
+        }();
+    } catch (const winrt::hresult_error&) {
+        return true;   // nobody will tell, so look each time
+    }
+    return changed.exchange(false);
 }
 
 Battery GetBattery() {
