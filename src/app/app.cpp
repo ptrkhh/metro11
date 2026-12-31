@@ -235,7 +235,8 @@ std::vector<Option> Options() {
     };
     return {option(L"Charms size", &Settings::charmsScale, size), option(L"Start size", &Settings::startScale, start),
             option(L"Switcher size", &Settings::switcherScale, size),
-            onOff(L"Hide the taskbar", &Settings::hideTaskbar), onOff(L"Battery % and network speed", &Settings::clockNumbers), option(L"Corner size", &Settings::cornerDip, corner),
+            onOff(L"Hide the taskbar", &Settings::hideTaskbar), onOff(L"Battery % and network speed", &Settings::clockNumbers),
+            onOff(L"Clear notifications when opening a tile", &Settings::clearNotesOnOpen), option(L"Corner size", &Settings::cornerDip, corner),
             option(L"Side edge width", &Settings::sideStripDip, width)};
 }
 

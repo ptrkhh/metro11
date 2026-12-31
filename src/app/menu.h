@@ -9,7 +9,7 @@ struct MenuItem {
     std::wstring name;
     std::function<void()> invoke;
     bool checked = false;   // a tick before the name; every name in a menu with a tick lines up
-    bool line = false;      // a thin line above it
+    bool line = false;      // a thin line above it, unless it is the first
     // With `dismiss` it is a notification, `name` its header. They come first. None of their words get into the log.
     std::wstring text, time;
     std::function<void()> dismiss = nullptr;   // its X: it goes, and the menu stays open

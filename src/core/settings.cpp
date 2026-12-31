@@ -28,6 +28,7 @@ std::string SettingsToJson(const Settings& s) {
     o.SetNamedValue(L"appsByDate", JsonValue::CreateBooleanValue(s.appsByDate));
     o.SetNamedValue(L"hideTaskbar", JsonValue::CreateBooleanValue(s.hideTaskbar));
     o.SetNamedValue(L"clockNumbers", JsonValue::CreateBooleanValue(s.clockNumbers));
+    o.SetNamedValue(L"clearNotesOnOpen", JsonValue::CreateBooleanValue(s.clearNotesOnOpen));
     return winrt::to_string(o.Stringify());
 }
 
@@ -64,7 +65,7 @@ std::optional<Settings> SettingsFromJson(const std::string& json) {
         if (v.ValueType() != JsonValueType::String) return std::nullopt;
         if (const auto c = ParseHexColor(v.GetString())) *color = *c;   // other text: the default
     }
-    for (const auto [key, on] : {std::pair{L"startWallpaper", &s.startWallpaper}, std::pair{L"appsByDate", &s.appsByDate}, std::pair{L"hideTaskbar", &s.hideTaskbar}, std::pair{L"batteryPercent", &s.clockNumbers}, std::pair{L"clockNumbers", &s.clockNumbers}}) {   // "batteryPercent": an old file's
+    for (const auto [key, on] : {std::pair{L"startWallpaper", &s.startWallpaper}, std::pair{L"appsByDate", &s.appsByDate}, std::pair{L"hideTaskbar", &s.hideTaskbar}, std::pair{L"batteryPercent", &s.clockNumbers}, std::pair{L"clockNumbers", &s.clockNumbers}, std::pair{L"clearNotesOnOpen", &s.clearNotesOnOpen}}) {   // "batteryPercent": an old file's
         if (!o.HasKey(key)) continue;
         const IJsonValue v = o.GetNamedValue(key);
         if (v.ValueType() != JsonValueType::Boolean) return std::nullopt;

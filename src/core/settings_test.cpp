@@ -150,6 +150,12 @@ int main() {
     CHECK(old && old->clockNumbers);
     CHECK(SettingsToJson(*old).find("\"clockNumbers\":true") != std::string::npos && SettingsToJson(*old).find("batteryPercent") == std::string::npos);
     CHECK(!SettingsFromJson("{\"batteryPercent\":true,\"clockNumbers\":false}")->clockNumbers);
+    // "Clear notifications when opening a tile" [U]: off at first; saved and read; missing: off; of the wrong type: broken
+    CHECK(!Settings{}.clearNotesOnOpen && !SettingsFromJson("{\"mode\":true}")->clearNotesOnOpen);
+    Settings clears;
+    clears.clearNotesOnOpen = true;
+    CHECK(SettingsToJson(clears).find("\"clearNotesOnOpen\":true") != std::string::npos && SettingsFromJson(SettingsToJson(clears)) == clears);
+    CHECK(!SettingsFromJson("{\"clearNotesOnOpen\":1}").has_value());
     // the old tray toggle's key (now each tile's own "newWindow") is ignored, whatever its value
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":true}") == Settings{});
     CHECK(SettingsFromJson("{\"tilesOpenNewWindow\":\"yes\"}") == Settings{});

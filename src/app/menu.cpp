@@ -188,7 +188,7 @@ wuc::SpriteVisual DrawItems(float w, float pad) {   // on the menu's colour, wit
                 ui::Glyph(dc, glyph::kTick, look::kMenuTick,
                           {look::kMenuPadX - 4, top, look::kMenuPadX + look::kMenuTick + 4, top + look::kMenuItemHeight},
                           look::kMenuTextColor);
-            if (const float y = ui::Snap(top, g_mon.scale); items[i].line)
+            if (const float y = ui::Snap(top, g_mon.scale); items[i].line && i > 0)
                 ui::FillRect(dc, {look::kMenuPadX, y, w - look::kMenuPadX, y + ui::Snap(1, g_mon.scale)}, look::kMenuLine);
         }
     });

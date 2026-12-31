@@ -206,6 +206,10 @@ void AddAppItems(std::vector<MenuItem>& items, const App& app, std::optional<Til
     items.push_back({L"Run as administrator", [app] { RunAppAsAdmin(app); }});
 }
 
+MenuItem NewWindowItem(const App& app, std::optional<TileRef> tile) {   // the first command, below a tile's notifications [U]
+    return {.name = L"Open new window", .invoke = [id = app.id, tile] { OpenNewWindow(id, tile); }, .line = true};
+}
+
 // A notification of `app` in its tile's menu. It has its own copy: a tap opens just this one, also if it has gone since.
 MenuItem NoteItem(const Note& note, const std::wstring& app, TileRef tile, int64_t now) {
     const auto open = [note, app, tile] {
@@ -342,7 +346,10 @@ void OpenTileMenu(int tile, bool keyboard) {
         items.push_back(NoteItem(n, t.app, ref, std::time(nullptr)));
         ids.push_back(n.id);
     }
-    if (!ids.empty()) items.push_back({.name = L"Clear notifications", .invoke = [ids] { RemoveNotes(ids); }, .line = true, .ofNotes = true});
+    const auto apps = Apps();
+    const App* app = FindApp(*apps, t.app);   // null: the Desktop tile, or an app uninstalled just now
+    if (app && !t.newWindow) items.push_back(NewWindowItem(*app, ref));
+    if (!ids.empty()) items.push_back({.name = L"Clear notifications", .invoke = [ids] { RemoveNotes(ids); }, .line = items.back().dismiss != nullptr, .ofNotes = true});
     if (!desktop) items.push_back({t.liveOff ? L"Turn live tile on" : L"Turn live tile off", turn(&Tile::liveOff)});
     items.push_back(size(L"Small", TileSize::Small));
     items.back().line = !desktop;
@@ -350,8 +357,7 @@ void OpenTileMenu(int tile, bool keyboard) {
     items.push_back(size(L"Wide", TileSize::Wide));
     items.push_back(size(L"Large", TileSize::Large));
     if (!desktop) items.push_back({L"Always open a new window", turn(&Tile::newWindow), t.newWindow, true});
-    const auto apps = Apps();
-    if (const App* app = FindApp(*apps, t.app)) AddAppItems(items, *app, ref);   // not the Desktop tile, nor an app uninstalled just now
+    if (app) AddAppItems(items, *app, ref);
     items.push_back({L"Unpin from Start", [ref] { ChangeLayout([ref](StartLayout& l) { UnpinTile(l, ref); }); }, false, true});
     const float scrolled = ScrollPosition();
     OpenMenu(StartMonitor(), ui::StartScale(),
@@ -379,7 +385,7 @@ void OpenAppMenu(int row, bool keyboard) {
     const auto apps = Apps();
     const App* app = FindApp(*apps, view.app);
     if (!app) return;   // just uninstalled: the new list takes its row away
-    std::vector<MenuItem> items;
+    std::vector<MenuItem> items{NewWindowItem(*app, {})};
     if (IsPinned(Layout(), app->id))
         items.push_back({L"Unpin from Start", [id = app->id] { ChangeLayout([&id](StartLayout& l) { UnpinApp(l, id); }); }});
     else

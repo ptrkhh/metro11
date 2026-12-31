@@ -19,14 +19,14 @@ void ChangeLayout(const std::function<void(StartLayout&)>& change);
 // then Start has it, and shows it if it is open. False: start.json couldn't be read at the start, or copied or saved
 // over now, and the layout is as it was.
 bool ReplaceLayout(StartLayout layout);
-// The menu at a shown tile, an index in TileViews(): its app's notifications (as they are now: what comes later isn't in it) with
-// "Clear notifications", "Turn live tile off", its size, "Always open a new window", the items about its app that All Apps' menu
+// The menu at a shown tile, an index in TileViews(): its app's notifications (as they are now: what comes later isn't in it),
+// "Open new window" unless the tile always does, "Clear notifications", "Turn live tile off", its size, "Always open a new window", the items about its app that All Apps' menu
 // has too, Unpin from Start.
 void OpenTileMenu(int tile, bool keyboard);
 // The menu at a shown group, an index in GroupViews(): "Name group", which opens a box over its name's line (name_box.h).
 void OpenGroupMenu(int group);
 
-// The menu at an app's row, an index in AppRowViews(): Pin to Start or Unpin from Start (all its tiles), Uninstall, and for a
+// The menu at an app's row, an index in AppRowViews(): Open new window, Pin to Start or Unpin from Start (all its tiles), Uninstall, and for a
 // program Open file location and Run as administrator. It stays about that app, also when a new app list moves the rows.
 void OpenAppMenu(int row, bool keyboard);
 

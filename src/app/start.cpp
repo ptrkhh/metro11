@@ -27,6 +27,7 @@
 #include "motion.h"
 #include "name_box.h"
 #include "new_apps.h"
+#include "notifications.h"
 #include "pan_velocity.h"
 #include "pane.h"
 #include "program_icons.h"
@@ -380,21 +381,26 @@ bool FlipFromSearch(HWND w) {
     return true;
 }
 
-void InvokeRow(int i) {
+void InvokeRow(int i, bool newWindow = false) {
     const AppRow row = AppRowViews()[size_t(i)];
     const auto apps = Apps();
-    if (const App* app = FindApp(*apps, row.app)) OpenApp(*app, apps, FindAppWindow(*app, *apps), row.plate, row.visual, AppPlate(*app));
+    if (const App* app = FindApp(*apps, row.app)) OpenApp(*app, apps, newWindow ? nullptr : FindAppWindow(*app, *apps), row.plate, row.visual, AppPlate(*app));
     else Log("start: %ls isn't installed any more", row.app.c_str());   // the new list takes its row away
 }
 
-void InvokeTile(int i) {
+void InvokeTile(int i, bool newWindow = false, bool mayClear = true) {
     if (i < 0 || size_t(i) >= TileViews().size()) return;
     const TileView tile = TileViews()[size_t(i)];
     const HMONITOR m = StartMonitor();
     const auto apps = Apps();
     const App* app = tile.app == kDesktopTile ? nullptr : FindApp(*apps, tile.app);
     if (app) {   // it starts, or its window comes forward: its tile becomes its splash
-        const bool newWindow = Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
+        newWindow = newWindow || Layout().groups[tile.ref.group].tiles[tile.ref.tile].newWindow;
+        if (mayClear && CurrentSettings().clearNotesOnOpen) {   // the tile flips as it is: OnNotes comes later
+            std::vector<uint32_t> ids;
+            for (const Note& n : TileNotes(i)) ids.push_back(n.id);
+            RemoveNotes(std::move(ids));
+        }
         OpenApp(*app, apps, newWindow ? nullptr : FindAppWindow(*app, *apps), tile.rect, tile.visual, FlatTile(i));
         return;
     }
@@ -853,10 +859,21 @@ void SortAllApps(bool byDate) {
     RedrawStart();   // the button says the order
 }
 
-void OpenTile(TileRef tile) {
+namespace {
+int ShownTile(TileRef tile) {   // an index in TileViews(); -1: it isn't there any more
     const auto& all = TileViews();
     const auto at = std::find_if(all.begin(), all.end(), [tile](const TileView& t) { return t.ref == tile; });
-    if (at != all.end()) InvokeTile(int(at - all.begin()));
+    return at == all.end() ? -1 : int(at - all.begin());
+}
+}   // namespace
+
+void OpenTile(TileRef tile) { InvokeTile(ShownTile(tile), false, false); }
+
+void OpenNewWindow(const std::wstring& app, std::optional<TileRef> tile) {
+    if (tile) return InvokeTile(ShownTile(*tile), true);
+    const auto& all = AppRowViews();
+    const auto at = std::find_if(all.begin(), all.end(), [&app](const AppRow& r) { return r.app == app; });
+    if (at != all.end()) InvokeRow(int(at - all.begin()), true);
 }
 
 void OpenBehindFlip(const std::wstring& id, std::optional<TileRef> tile, const wchar_t* by,
