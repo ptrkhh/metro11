@@ -24,7 +24,7 @@
 The user, 2026-12-23:
 - **Tile commands** sit in a small white menu at the tile, for tap-and-hold and right-click alike [U]. No command bar, one tile at a time. A tap outside it only closes it and starts nothing [U, added while building].
 - **"Always open a new window"** is a switch on each tile, in that menu [U]. It is off for every tile, File Explorer included: a tap goes to the open window, as in Windows 8.1 [U]. It replaces the tray's "Tiles always open a new window".
-- **No one-time "Open new window"** item [U].
+- **No one-time "Open new window"** item [U]. (Changed by the user on 2027-01-01: there is one, see spec 9.5.)
 - **The design as a whole** [U: "sounds good"]: the menu, moving, the zoomed-out view, group names, export and import, and the small fixes below.
 - **Order** [U]: this plan, then 4c (All Apps). Push to GitHub only after both.
 - **The flip for an open app** [U, added while building]: the tile's back shows the last state of the app's window instead of the logo. It replaces "the flip only when an app starts". Where a picture is difficult, a minimized window say, the logo shows, as when an app starts.

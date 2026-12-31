@@ -62,7 +62,7 @@ Windows 8.1's live tiles only worked for apps that were made for them, and most 
 - **They take turns.** A tile shows its app's notifications one after the other, six seconds each, with the number at the bottom. A new one slides in as it arrives, but never under your finger.
 - **Hold a tile, and they're all there.** Tap one to open it. The X dismisses one, *Clear notifications* all of that app's, in Windows' Notification Center, too.
 - **A tap on the tile opens the app,** whatever it shows at that moment.
-- **You decide.** *Turn live tile off* keeps an app's tile still. Small tiles show only the number.
+- **You decide.** *Turn live tile off* keeps an app's tile still. If you like, opening a tile clears its app's notifications. Small tiles show only the number.
 
 metro11 reads the notifications on your PC, for the tiles alone. Their texts are never saved, logged or sent anywhere.
 
@@ -141,7 +141,7 @@ And when you turn the PC, everything turns with it: Start [in portrait](docs/med
 - Windows 8.1's colours, or your own desktop picture behind the tiles
 - Sizes for Start, the charms and the app strip, each for itself
 - Your Start layout saved to a file, and loaded again on another PC
-- *Always open a new window*, tile by tile
+- *Open new window* in the menu of every app, or *Always open a new window*, tile by tile
 - If you use [Windhawk](https://windhawk.net), a small mod that makes [Windows Search look like Windows 8.1's](src/mod/search-look.wh.cpp), with Windows' own results
 
 ![Start with its groups of tiles](docs/media/start.png)
