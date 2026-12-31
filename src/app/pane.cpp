@@ -19,7 +19,9 @@
 #include "look.h"
 #include "menu.h"
 #include "motion.h"
+#include "pan_velocity.h"
 #include "power.h"
+#include "scroller.h"
 #include "splash.h"
 #include "start.h"
 #include "start_background.h"
@@ -35,16 +37,19 @@ namespace wuc = winrt::Windows::UI::Composition;
 constexpr wchar_t kReleases[] = L"https://github.com/ptrkhh/metro11/releases";
 
 // By Page: its name for the log, and the least height it fits in, in DIPs. A screen that is lower at the Charms size gets the
-// pane drawn smaller, by as much as it takes.
+// pane drawn smaller, by as much as it takes. Options scrolls instead [U]: this only keeps a few of its rows in sight.
 constexpr struct {
     const char* name;
     float height;
-} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 816}};
+} kPages[] = {{"settings", 518}, {"about", 260}, {"personalize", 612}, {"options", 400}};
+constexpr float kScrollTop = look::kPaneTop + 48;   // below the title: what scrolls is cut off there
+constexpr float kWheelVelocity = 500;   // DIP/s per notch of the mouse wheel: about two options [C]
 
 struct Item {   // something to tap, click or reach with the keyboard
-    D2D1_RECT_F rect;   // DIPs from the pane's top-left
+    D2D1_RECT_F rect;   // DIPs from the pane's top-left, with nothing scrolled
     std::function<void()> invoke;
     wuc::SpriteVisual visual{nullptr};
+    bool scrolls = false;   // it is in g_content
 };
 
 struct Quick {   // a quick button of the Settings page
@@ -56,6 +61,8 @@ struct Quick {   // a quick button of the Settings page
 
 std::unique_ptr<ui::Layer> g_layer;
 wuc::ContainerVisual g_panel{nullptr};   // the pane's content; its Offset.x slides it in and out
+wuc::ContainerVisual g_content{nullptr};   // what scrolls, laid out from the pane's top-left too; null: this page has no such part
+std::unique_ptr<Scroller> g_scroller;
 wuc::SpriteVisual g_highlight{nullptr};
 std::vector<Item> g_items;
 std::array<Quick, 6> g_quick{{{Action::WiFi}, {Action::Volume}, {Action::Screen}, {Action::Project, glyph::kProject, L"Second screen"},
@@ -71,6 +78,13 @@ ui::Monitor g_mon{};   // at that size
 int g_focus = -1, g_hover = -1, g_pressed = -1;   // an item, or -1
 float g_downX = 0, g_downY = 0;
 std::optional<UINT32> g_pointer;   // the pointer whose first button made the press
+struct Pan {                 // g_pointer, if it is a finger or pen on the part that scrolls
+    bool can = false;        // it is
+    bool on = false;         // it has moved too far for a tap, up or down: it scrolls, and chooses nothing
+    D2D1_POINT_2F at{};      // where it went down, or began to scroll
+    float from = 0;          // the scroll then
+    PanVelocity velocity;
+} g_pan;
 unsigned g_generation = 0;   // so an old close animation can't hide a newer opening
 D2D1_RECT_F g_powerRect{};   // the Power button, in pane DIPs
 
@@ -118,10 +132,17 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND w, LONG, LONG, DWORD, DWOR
 
 float PanelX() { return ui::Snap(g_mon.w - look::kPaneWidth, g_mon.scale); }   // whole pixels, so the pane's text stays sharp
 
+float Scrolled() { return g_content ? std::min(g_scroller->Position(), g_scroller->End()) : 0; }   // a new page's end counts at once
+wuc::ContainerVisual Into(bool scrolls) { return scrolls ? g_content : g_panel; }
+
 void SetHighlight() {
     const int i = g_pressed >= 0 ? g_pressed : g_hover >= 0 ? g_hover : g_focus;
     g_highlight.IsVisible(i >= 0);
     if (i < 0) return;
+    if (const wuc::ContainerVisual on = Into(g_items[size_t(i)].scrolls); g_highlight.Parent() != on) {   // it scrolls along
+        g_highlight.Parent().Children().Remove(g_highlight);
+        on.Children().InsertAtTop(g_highlight);
+    }
     const D2D1_RECT_F& r = g_items[size_t(i)].rect;
     g_highlight.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
     g_highlight.Size({r.right - r.left, r.bottom - r.top});
@@ -130,6 +151,7 @@ void SetHighlight() {
 
 void Unpress() {
     g_pointer.reset();
+    g_pan = {};
     if (const int i = std::exchange(g_pressed, -1); i >= 0) ui::Press(g_items[size_t(i)].visual, false);
     SetHighlight();
 }
@@ -140,14 +162,15 @@ void AddText(const std::wstring& text, float size, DWRITE_FONT_WEIGHT weight, ui
         ui::Text(dc, text, size, weight, {0, 0, w, h}, argb, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     });
     v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
-    g_panel.Children().InsertAtTop(v);
+    Into(g_content != nullptr).Children().InsertAtTop(v);
 }
 
 void AddItem(D2D1_RECT_F r, std::function<void()> invoke, const ui::DrawFn& draw) {
     const wuc::SpriteVisual v = ui::Sprite(r.right - r.left, r.bottom - r.top, g_mon.scale, draw);
     v.Offset({ui::Snap(r.left, g_mon.scale), ui::Snap(r.top, g_mon.scale), 0});
-    g_panel.Children().InsertAtTop(v);
-    g_items.push_back({r, std::move(invoke), v});
+    const bool scrolls = g_content != nullptr;
+    Into(scrolls).Children().InsertAtTop(v);
+    g_items.push_back({r, std::move(invoke), v, scrolls});
 }
 
 // A line of text across the pane that does something, like Windows 8.1's "Control Panel" or "PC info".
@@ -285,13 +308,23 @@ void BuildPersonalize() {
     });
 }
 
-// What the tray menu has too: app.cpp has the lists, and does the work.
+// What the tray menu has too: app.cpp has the lists, and does the work. Where the screen is too low for all of it, it scrolls,
+// below the title.
 void BuildOptions() {
     const float pad = look::kPanePad, gap = look::kQuickGap, h = look::kPaneItemHeight;
-    const float apart = std::clamp(8 + (g_mon.h - kPages[int(Page::Options)].height) / 7, 8.0f, 24.0f);   // closer together on a low screen
+    const std::vector<Option> options = Options();
+    const float rows = float(options.size() + 1), top = look::kPaneTop + 72, end = h + look::kPaneBottom;   // `end`: Quit's part
+    const float apart = std::clamp(8 + (g_mon.h - top - rows * (32 + h + 8) - end) / (rows + 1), 8.0f, 24.0f);   // closer together on a low screen
     const uint32_t accent = CurrentSettings().startAccent;
     AddPageTitle(L"Options");
-    float y = look::kPaneTop + 72;
+    const wuc::Compositor c = ui::Compositor();
+    const wuc::ContainerVisual window = c.CreateContainerVisual();
+    window.Size({look::kPaneWidth, g_mon.h});
+    window.Clip(c.CreateInsetClip(0, kScrollTop, 0, 0));
+    g_panel.Children().InsertAtTop(window);
+    g_content = c.CreateContainerVisual();
+    window.Children().InsertAtTop(g_content);
+    float y = top;
     const auto row = [&](const wchar_t* name, const std::vector<Choice>& choices) {   // side by side under their name
         AddText(name, look::kPaneSubtitle, DWRITE_FONT_WEIGHT_NORMAL, look::kText, {pad, y, look::kPaneWidth - pad, y + 24});
         y += 32;
@@ -308,16 +341,21 @@ void BuildOptions() {
         }
         y += h + apart;
     };
-    for (const Option& o : Options()) row(o.name, o.choices);
+    for (const Option& o : options) row(o.name, o.choices);
     row(L"Start layout", {{.name = L"Export", .choose = ExportToFile}, {.name = L"Import", .choose = ImportFromFile}});
-    AddLink(g_mon.h - look::kPaneBottom - h, L"Quit metro11", look::kPaneSubtitle, QuitNow);
+    AddLink(std::max(y, g_mon.h - end), L"Quit metro11", look::kPaneSubtitle, QuitNow);
+    g_scroller->SetEnd(y + end - g_mon.h);
+    g_scroller->ScrollTo(Scrolled());   // where it was before a choice, unless that made it shorter
+    g_scroller->Carry(g_content, g_mon.scale, L"Offset.Y");
 }
 
 int ItemAt(D2D1_POINT_2F p) {   // p: DIPs from the monitor's top-left
     const float x = p.x - PanelX();
     for (size_t i = 0; i < g_items.size(); ++i) {
-        const D2D1_RECT_F& r = g_items[i].rect;
-        if (x >= r.left && x < r.right && p.y >= r.top && p.y < r.bottom) return int(i);
+        const auto& [r, invoke, visual, scrolls] = g_items[i];
+        if (scrolls && p.y < kScrollTop) continue;   // gone below the title
+        const float y = scrolls ? p.y + Scrolled() : p.y;
+        if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return int(i);
     }
     return -1;
 }
@@ -325,6 +363,36 @@ int ItemAt(D2D1_POINT_2F p) {   // p: DIPs from the monitor's top-left
 void Invoke(int i) {
     const auto invoke = g_items[size_t(i)].invoke;   // a copy: invoking may rebuild g_items
     invoke();
+}
+
+void ShowFocus() {   // the keyboard's item is in sight, with its option's name above it
+    const Item& on = g_items[size_t(g_focus)];
+    if (on.scrolls) g_scroller->ScrollTo(std::clamp(Scrolled(), on.rect.bottom + look::kPaneBottom - g_mon.h, on.rect.top - look::kPaneTop - 104));
+}
+
+void PanTo(D2D1_POINT_2F p, DWORD ms) {
+    g_pan.velocity.Add(p.y, ms);
+    if (!g_pan.on) {
+        const float dx = std::abs(p.x - g_pan.at.x), dy = std::abs(p.y - g_pan.at.y);
+        if (std::hypot(dx, dy) < look::kTapSlop) return;
+        if (dx > dy) {   // sideways: it may be closing the pane
+            g_pan = {};
+            return;
+        }
+        g_pan.on = true;
+        g_pan.at = p;   // from here, so the page doesn't jump by the slop
+        if (const int i = std::exchange(g_pressed, -1); i >= 0) ui::Press(g_items[size_t(i)].visual, false);
+        g_focus = -1;   // Enter must not choose what has gone from the screen
+    }
+    g_scroller->ScrollTo(g_pan.from - (p.y - g_pan.at.y));
+}
+
+void OnWheel(int delta) {
+    if (g_pointer || (delta > 0 ? Scrolled() <= 0 : Scrolled() >= g_scroller->End())) return;
+    g_focus = g_hover = -1;
+    if (delta % WHEEL_DELTA == 0) g_scroller->ScrollBy(-float(delta / WHEEL_DELTA) * kWheelVelocity);
+    else g_scroller->ScrollStep(-float(delta) * look::kTouchpadDip);   // a touchpad's fine steps
+    SetHighlight();
 }
 
 bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
@@ -350,16 +418,30 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             g_pressed = at;
             g_downX = p.x;
             g_downY = p.y;
-            if (at >= 0) ui::Press(g_items[size_t(at)].visual, true);
+            if (g_content && g_scroller->End() > 0 && pi.pointerType != PT_MOUSE && p.x >= PanelX() && p.y >= kScrollTop) {   // the mouse doesn't drag it
+                if (GetTickCount64() - g_scroller->MovedMs() < 100) g_pressed = -1;   // this press only stops it: what the user saw there has moved on
+                g_pan = {.can = true, .at = p, .from = Scrolled()};
+                g_pan.velocity.Add(p.y, pi.dwTime);
+                g_scroller->ScrollTo(g_pan.from);
+            }
+            if (g_pressed >= 0) ui::Press(g_items[size_t(g_pressed)].visual, true);
         } else if (msg == WM_POINTERUPDATE) {
             // the first button let go while another is held: no release of its own will come
             if (g_pointer == id && !IS_POINTER_FIRSTBUTTON_WPARAM(wp)) Unpress();
+            if (g_pointer == id && g_pan.can) PanTo(p, pi.dwTime);
             g_hover = pi.pointerType == PT_MOUSE ? at : -1;
         } else {
             if (g_pointer != id) return true;
+            const bool canceled = !info || IS_POINTER_CANCELED_WPARAM(wp);
+            if (g_pan.can && !canceled) PanTo(p, pi.dwTime);   // it can lift past the slop with no update having reported it
             const int pressed = g_pressed;
+            const Pan pan = g_pan;
             Unpress();   // so the Power button doesn't stay pressed under its menu
-            if (!info || IS_POINTER_CANCELED_WPARAM(wp)) return true;
+            if (canceled) return true;
+            if (pan.on) {   // the fling; a finger that stopped before lifting has none
+                g_scroller->ScrollBy(-pan.velocity.Velocity());
+                return true;
+            }
             const float dx = p.x - g_downX, dy = p.y - g_downY;
             if (dx > look::kSwipeBackDip && dx > std::abs(dy)) {   // swiped back to the right
                 CloseCharms(true);
@@ -381,6 +463,11 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
         g_hover = -1;
         SetHighlight();
         return false;
+    case WM_POINTERWHEEL:
+    case WM_MOUSEWHEEL:
+        if (!g_content) return false;
+        OnWheel(GET_WHEEL_DELTA_WPARAM(wp));
+        return true;
     case WM_KEYDOWN: {
         if (wp == VK_ESCAPE || (wp == VK_BACK && g_page != Page::Settings)) {
             if (g_page != Page::Settings) {
@@ -400,6 +487,7 @@ bool PaneMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT&) {
             Invoke(g_focus);
             return true;
         }
+        if (g_focus >= 0) ShowFocus();
         SetHighlight();
         return true;
     }
@@ -418,6 +506,9 @@ void OpenPane(HMONITOR m, Page page) {
     if (!g_open) ui::RememberForeground();
     if (!g_layer) {
         g_layer = std::make_unique<ui::Layer>(0, PaneMessage);
+        g_scroller = std::make_unique<Scroller>([] {   // what the mouse is on moves away; its next move says what is there now
+            if (g_open && std::exchange(g_hover, -1) >= 0) SetHighlight();
+        });
         g_panel = ui::Compositor().CreateContainerVisual();
         g_layer->Root().Children().InsertAtTop(g_panel);
     }
@@ -429,10 +520,15 @@ void OpenPane(HMONITOR m, Page page) {
     g_size = std::min(ui::UiScale(), ui::MonitorOf(m, 1).h / kPages[int(page)].height);
     const float was = std::exchange(g_mon, ui::MonitorOf(m, g_size)).scale;
     g_page = page;
-    if (!redraw) g_focus = -1;   // a redraw has the same items: the keyboard keeps its place
+    if (!redraw) {   // a redraw has the same items: the keyboard and the scroll keep their place
+        g_focus = -1;
+        g_scroller->ScrollHome();
+    }
     g_hover = g_pressed = -1;
     g_pointer.reset();   // the items are made anew
+    g_pan = {};
     g_panel.Children().RemoveAll();
+    g_content = nullptr;
     g_items.clear();
     g_panel.Children().InsertAtTop(ui::Fill(look::kPaneWidth, g_mon.h, CurrentSettings().startBackground));
     if (page == Page::Settings) BuildSettings();
